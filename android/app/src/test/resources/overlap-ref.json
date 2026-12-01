@@ -1,0 +1,216 @@
+{
+ "duration": 111.03,
+ "overlap_s": 15.0,
+ "turns": [
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的部分。",
+   "start": 1.6,
+   "end": 8.63
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利演示。",
+   "start": 9.23,
+   "end": 15.77
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "我负责签到和接待，客户来了先登记，再带他们去演示区参观。",
+   "start": 16.37,
+   "end": 21.99
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。",
+   "start": 22.59,
+   "end": 28.4
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。",
+   "start": 29.0,
+   "end": 34.5
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "签到台八点半就要有人，资料袋我今晚会提前装好。",
+   "start": 35.1,
+   "end": 40.13
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？",
+   "start": 40.53,
+   "end": 46.82
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "价格的问题我来回答吧，我对报价单比较熟悉。",
+   "start": 45.62,
+   "end": 49.71
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "不对，价格还是让销售来说，我们只介绍功能就好。",
+   "start": 48.71,
+   "end": 53.38
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "对对对。",
+   "start": 52.58,
+   "end": 53.46
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "那我就只讲产品功能和演示效果，不提具体价格。",
+   "start": 53.76,
+   "end": 58.31
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "嗯嗯。",
+   "start": 56.81,
+   "end": 57.7
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "下午客户多，演示区可能会排队，要不要加一台设备？",
+   "start": 58.61,
+   "end": 64.35
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "我觉得要加，上次展会就排了很长的队。",
+   "start": 62.95,
+   "end": 66.77
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "设备我今晚去仓库再拿一台，明早调试好。",
+   "start": 65.57,
+   "end": 69.69
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "好，那就这么定了，大家辛苦。",
+   "start": 70.09,
+   "end": 73.32
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "没问题。",
+   "start": 72.72,
+   "end": 73.8
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "明天见。",
+   "start": 73.4,
+   "end": 74.58
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？",
+   "start": 74.98,
+   "end": 81.28
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "价格的问题我来回答吧，我对报价单比较熟悉。",
+   "start": 80.08,
+   "end": 84.16
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "不对，价格还是让销售来说，我们只介绍功能就好。",
+   "start": 83.16,
+   "end": 87.84
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "对对对。",
+   "start": 87.04,
+   "end": 87.91
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "那我就只讲产品功能和演示效果，不提具体价格。",
+   "start": 88.21,
+   "end": 92.77
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "嗯嗯。",
+   "start": 91.27,
+   "end": 92.16
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "下午客户多，演示区可能会排队，要不要加一台设备？",
+   "start": 93.07,
+   "end": 98.8
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "我觉得要加，上次展会就排了很长的队。",
+   "start": 97.4,
+   "end": 101.22
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "设备我今晚去仓库再拿一台，明早调试好。",
+   "start": 100.02,
+   "end": 104.14
+  },
+  {
+   "speaker": "S1",
+   "voice": "Tingting",
+   "text": "好，那就这么定了，大家辛苦。",
+   "start": 104.54,
+   "end": 107.77
+  },
+  {
+   "speaker": "S2",
+   "voice": "Eddy (中文（中国大陆）)",
+   "text": "没问题。",
+   "start": 107.17,
+   "end": 108.25
+  },
+  {
+   "speaker": "S6",
+   "voice": "Sandy (中文（中国大陆）)",
+   "text": "明天见。",
+   "start": 107.85,
+   "end": 109.03
+  }
+ ]
+}

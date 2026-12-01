@@ -1,0 +1,38 @@
+/* 手机录音页（html[data-client="mobile"]，见 core/client-profile.js）：说话内容是主角，其余都让位。
+   2026-11-20 真机（362×740）实测：正文区只剩 16px 一行——「说话人」面板默认展开占 212px，
+   录音时还显示导入 / 设置区 111px，「回到最新文字」按钮占 44px，操作区分两行 113px。 */
+
+/* 录音时用不上的导入、转写开关、设置，收起。 */
+html[data-client="mobile"] body.recording #home .card-bottom { display: none; }
+
+/* 「说话人」面板：默认收起；点「说话人」按钮后从底部弹出、盖在正文上，不再把正文挤掉。 */
+html[data-client="mobile"] #home #recordSpeakers {
+  position: fixed; left: 8px; right: 8px; bottom: calc(136px + env(safe-area-inset-bottom)); /* 停在操作行上方，保存 / 暂停始终点得到 */
+  z-index: 40; max-height: min(55vh, 420px); margin: 0;
+  box-shadow: 0 12px 40px rgba(16, 23, 36, .22);
+}
+
+/* 「回到最新文字」：浮在正文右下角，不占正文高度。 */
+html[data-client="mobile"] body.recording #home .reading-area { position: relative; }
+html[data-client="mobile"] body.recording #home #followLatest {
+  position: absolute; right: 8px; bottom: 8px; z-index: 5; margin: 0;
+  min-height: 32px; padding: 0 12px; font-size: 12px; box-shadow: 0 4px 14px rgba(16, 23, 36, .16);
+}
+
+/* 操作区压成一行：说话人人数、计时、暂停、保存、不保存。 */
+html[data-client="mobile"] body.recording #home .live-actions { flex-wrap: nowrap; gap: 4px; padding-block: 6px; }
+html[data-client="mobile"] body.recording #home .live-actions button { min-height: 44px; padding-inline: 8px; flex: none; } /* 触屏可点区域不低于 44px */
+html[data-client="mobile"] body.recording #home .live-actions .record-progress { flex: 1 0 auto; min-width: max-content; }
+html[data-client="mobile"] body.recording #home .live-actions #timer { font-size: 18px; white-space: nowrap; }
+html[data-client="mobile"] body.recording #home #recordState { display: none; }
+html[data-client="mobile"] body.recording #stop { min-width: 56px; }
+html[data-client="mobile"] body.recording #discard { padding-inline: 4px; }
+/* 「说话人」按钮只留图标和人数（文字仍在，读屏照常读出）。 */
+html[data-client="mobile"] #recordSpeakersToggle { font-size: 0; gap: 4px; padding-inline: 6px; }
+html[data-client="mobile"] #recordSpeakersToggle #recordSpeakerCount { font-size: 13px; }
+
+/* 手机横屏（高度很矮）：录音时收起录音名称和波形，把高度留给正文；名称可以录完再改。
+   2026-11-20 实测 600×340 时正文只剩 10px。 */
+@media (max-height: 480px) {
+  html[data-client="mobile"] body.recording #home :is(.record-name, .card-top .wave) { display: none; }
+}

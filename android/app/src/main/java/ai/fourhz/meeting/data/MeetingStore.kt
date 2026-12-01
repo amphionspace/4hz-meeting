@@ -1,0 +1,116 @@
+package ai.fourhz.meeting.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.RandomAccessFile
+
+/** 会议转写状态。 */
+enum class MeetingStatus { COMPLETE, INCOMPLETE, AUDIO_ONLY }
+
+/** 转写不完整的原因，详情页按它说明。 */
+enum class IncompleteReason { NETWORK, SERVICE, NOT_WAITED, STOPPED_IMPORT, INTERRUPTED, NOT_CONNECTED }
+
+data class SavedSpeaker(val id: String, val label: Int, val name: String)
+data class SavedLine(val speakerId: String, val start: Double, val end: Double, val text: String)
+
+data class Meeting(
+    val id: String,
+    val title: String,
+    val createdAt: Long,
+    val durationSeconds: Double,
+    val status: MeetingStatus,
+    val reason: IncompleteReason?,
+    val imported: Boolean,
+    val speakers: List<SavedSpeaker>,
+    val lines: List<SavedLine>,
+    /** 本场说话人编号 → 记住的人（人物 id）。 */
+    val personIds: Map<String, String> = emptyMap(),
+) {
+    fun speakerName(id: String) = speakers.firstOrNull { it.id == id }?.name ?: "未确认说话人"
+}
+
+/**
+ * 会议保存在应用私有目录：meetings/<id>/meeting.json + audio.wav。
+ * 录音过程中写 audio.pcm（每块都落盘），结束时补上 WAV 头改名为 audio.wav；App 被杀后下次启动用 [recoverInterrupted] 找回。
+ */
+class MeetingStore(context: Context) {
+    private val root = File(context.filesDir, "meetings").apply { mkdirs() }
+
+    fun dir(id: String) = File(root, id)
+    fun audio(id: String) = File(dir(id), "audio.wav")
+    fun pcm(id: String) = File(dir(id), "audio.pcm")
+
+    fun list(): List<Meeting> = root.listFiles().orEmpty().mapNotNull { load(it.name) }.sortedByDescending { it.createdAt }
+
+    fun load(id: String): Meeting? = try {
+        parse(JSONObject(File(dir(id), "meeting.json").readText()))
+    } catch (e: Exception) { null }
+
+    fun save(meeting: Meeting) {
+        val dir = dir(meeting.id).apply { mkdirs() }
+        val tmp = File(dir, "meeting.json.tmp")
+        tmp.writeText(toJson(meeting).toString())
+        if (!tmp.renameTo(File(dir, "meeting.json"))) throw IllegalStateException("保存失败")
+    }
+
+    fun delete(id: String) = dir(id).deleteRecursively()
+
+    /** 把录音时写的 audio.pcm 补上 WAV 头，改名为 audio.wav。返回时长（秒）。 */
+    fun finishAudio(id: String): Double {
+        val pcm = pcm(id)
+        if (!pcm.exists()) return audio(id).takeIf { it.exists() }?.let { (it.length() - 44) / 32000.0 } ?: 0.0
+        val wav = audio(id)
+        RandomAccessFile(wav, "rw").use { out ->
+            out.setLength(0)
+            out.write(wavHeader(pcm.length()))
+            pcm.inputStream().use { input -> input.copyTo(object : java.io.OutputStream() {
+                override fun write(b: Int) = out.write(b)
+                override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+            }) }
+        }
+        pcm.delete()
+        return (wav.length() - 44) / 32000.0
+    }
+
+    /** 上次 App 意外退出时留下的录音：补成会议（转写不完整），返回找回的会议。 */
+    fun recoverInterrupted(): List<Meeting> = root.listFiles().orEmpty().filter { File(it, "audio.pcm").exists() }.mapNotNull { dir ->
+        val id = dir.name
+        val existing = load(id)
+        val duration = finishAudio(id)
+        if (duration < 1 && existing == null) { dir.deleteRecursively(); return@mapNotNull null }
+        val meeting = (existing ?: Meeting(id, defaultTitle(dir.lastModified()), dir.lastModified(), duration, MeetingStatus.INCOMPLETE,
+            IncompleteReason.INTERRUPTED, false, emptyList(), emptyList()))
+            .copy(durationSeconds = duration, status = if (existing?.lines?.isNotEmpty() == true) MeetingStatus.INCOMPLETE else MeetingStatus.AUDIO_ONLY, reason = IncompleteReason.INTERRUPTED)
+        save(meeting); meeting
+    }
+
+    companion object {
+        fun defaultTitle(time: Long): String = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(time)) + " 未命名会议"
+
+        fun wavHeader(dataBytes: Long, rate: Int = 16000): ByteArray {
+            val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()); b.putInt((36 + dataBytes).toInt()); b.put("WAVE".toByteArray())
+            b.put("fmt ".toByteArray()); b.putInt(16); b.putShort(1); b.putShort(1); b.putInt(rate); b.putInt(rate * 2); b.putShort(2); b.putShort(16)
+            b.put("data".toByteArray()); b.putInt(dataBytes.toInt())
+            return b.array()
+        }
+
+        fun toJson(m: Meeting): JSONObject = JSONObject()
+            .put("id", m.id).put("title", m.title).put("created_at", m.createdAt).put("duration", m.durationSeconds)
+            .put("status", m.status.name).put("reason", m.reason?.name).put("imported", m.imported)
+            .put("speakers", JSONArray(m.speakers.map { JSONObject().put("id", it.id).put("label", it.label).put("name", it.name) }))
+            .put("lines", JSONArray(m.lines.map { JSONObject().put("speaker", it.speakerId).put("start", it.start).put("end", it.end).put("text", it.text) }))
+            .put("people", JSONObject(m.personIds as Map<*, *>))
+
+        fun parse(j: JSONObject): Meeting {
+            val speakers = j.getJSONArray("speakers").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { SavedSpeaker(it.getString("id"), it.getInt("label"), it.getString("name")) } }
+            val lines = j.getJSONArray("lines").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { SavedLine(it.getString("speaker"), it.getDouble("start"), it.getDouble("end"), it.getString("text")) } }
+            return Meeting(j.getString("id"), j.getString("title"), j.getLong("created_at"), j.getDouble("duration"),
+                MeetingStatus.valueOf(j.getString("status")), j.optString("reason").takeIf { it.isNotEmpty() && it != "null" }?.let { IncompleteReason.valueOf(it) },
+                j.optBoolean("imported"), speakers, lines,
+                j.optJSONObject("people")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } } ?: emptyMap())
+        }
+    }
+}

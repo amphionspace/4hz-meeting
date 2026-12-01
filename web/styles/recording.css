@@ -1,0 +1,370 @@
+/* 录音页：录音卡片、实时转写、说话人面板、分栏、发言时间轴和 AI 实时总结。 */
+#liveText { overflow-anchor: none; padding: 6px 8px 10px; }
+#home .record-card { border-radius: 12px; }
+
+
+/* Idle recording card and the reading-first workspace. */
+body[data-page="home"] #pageTitle { display: none; }
+#home .record-card { padding: 12px 20px 0; border-radius: 16px; background: #fff; }
+#home .card-top { min-height: 56px; border-bottom: 1px solid #dce5f3; }
+#home .record-name label, #home #recordState { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#home .record-name input { padding: 0; font-size: 13px; }
+#home .record-name input::placeholder { color: #71809b; }
+#home .record-center { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; isolation: isolate; }
+#home .record-button {
+  width: 116px; min-width: 0; height: 116px; border: 1px solid #5169af;
+  border-radius: 50%; flex-direction: column; gap: 10px; padding: 0;
+  background: linear-gradient(145deg, #5269b1, #344a89);
+  color: white; font-size: 13px; font-weight: 650; box-shadow: 0 12px 28px #344d9124;
+}
+#home .record-button svg { width: 30px; height: 30px; }
+#home .record-button::before, #home .record-button::after {
+  content: ''; position: absolute; inset: -17px; border: 1px solid #667ec51a; border-radius: 50%; pointer-events: none;
+}
+#home .record-button::after { inset: -37px; border-color: #667ec510; }
+body.recording #home .record-center { display: none; }
+#home .card-bottom { border-top: 1px solid #e6ebf3; }
+body.recording #home .card-bottom { display: flex; }
+body.recording #home .record-name { flex-basis: 185px; }
+#home #timer { color: #313e56; font-size: 20px; min-width: 56px; }
+#home #stop { background: #405a9e; border-color: #405a9e; }
+.recording-paused #wave { opacity: .26; }
+#home .discovery-entry { background: #edf1f8; border: 1px solid transparent; border-radius: 9px; color: #435e8c; padding: 0 12px; }
+#recordSpeakerCount { margin-left: 4px; }
+#recordSpeakerFilters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
+#recordSpeakerFilters button { min-height: 25px; padding: 3px 9px; border: 1px solid #cbd8ed; border-radius: 7px; background: #fff; color: #416298; }
+#recordSpeakerFilters button[aria-pressed="true"] { border-color: #1760cc; background: #eaf2ff; color: #155acd; }
+#recordWordCount { margin: 6px 8px 4px; font-size: 11px; color: #8496ac; }
+#home #liveLanes { padding: 12px; border: 1px solid #dce5f3; border-radius: 11px; background: #f6f8fd; }
+#home #lanesToggle { margin-top: 4px; }
+#recordSpeakers { min-width: 0; min-height: 0; border: 1px solid #dfe7f3; border-radius: 14px; background: #f5f7fb; overflow: auto; }
+.discovery-panel-heading { display: flex; justify-content: space-between; align-items: center; padding: 15px 16px; border-bottom: 1px solid #e3eaf5; }
+.discovery-panel-heading small { display: block; margin-top: 4px; color: #788ba5; }
+.discovery-close { border: 0; background: transparent; color: #7088a8; font-size: 20px; padding: 0 5px; }
+.discovery-body { padding: 0 12px 14px; }
+.discovery-body > p { color: #627795; font-size: 11px; }
+.discovery-cards { display: grid; gap: 8px; }
+.discovery-card { border: 1px solid #dce5f3; border-radius: 11px; overflow: hidden; background: #fff; }
+.discovery-card-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-left: 3px solid #195dcb; }
+.discovery-avatar { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; overflow: hidden; border-radius: 8px; background: #e6eeff; color: #195dcb; }
+.discovery-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.discovery-state { margin-left: auto; color: #52806a; font-size: 10px; }
+.discovery-audio { display: flex; align-items: center; gap: 10px; padding: 6px 11px; color: #617998; background: #f7f9fc; font-size: 11px; }
+.discovery-audio > span { margin-right: auto; }
+.discovery-play { min-height: 26px; padding: 0 10px; border: 1px solid #d3deee; border-radius: 7px; background: #fff; color: #1f4f9c; font-size: 12px; }
+.discovery-play:hover { border-color: #9fb6da; }
+@media (min-width: 761px) {
+  body[data-page="home"] main {
+    display: flex; flex-direction: column; height: 100dvh;
+    min-width: 0; min-height: 0; max-width: none; padding-bottom: 18px;
+  }
+  body[data-page="home"] #home,
+  body[data-page="home"] #home .record-card {
+    display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0;
+  }
+  body[data-page="home"] #home :is(.card-top,.card-bottom,#recordTimeline) { flex: none; }
+  body[data-page="home"] #home .record-content {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px;
+    flex: 1 1 auto; min-height: 0; margin: 12px 0 10px;
+  }
+  body.recording[data-page="home"] #home .record-content:has(#recordSpeakers:not([hidden])) {
+    /* 说话人面板随窗口收窄（230～290px），正文多留地方。 */
+    grid-template-columns: minmax(0, 1fr) clamp(230px, 24vw, 290px); gap: 14px;
+  }
+  body[data-page="home"] #home .reading-area {
+    display: flex; flex-direction: column; min-width: 0; min-height: 0; height: auto;
+  }
+}
+#home #liveText { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 0 10px; }
+#recordSpeakerFilters, #recordWordCount { flex: none; }
+#home #liveText:empty::before { display: block; padding-top: 14px; color: #758398; }
+@media (max-width: 760px) {
+  body:not(.recording) #home .reading-area {
+    min-height: max(240px, calc(100dvh - var(--bottom-nav, 68px) - 210px));
+  }
+}
+@media (max-width: 760px) {
+  #home #recordSpeakers { max-height: 230px; margin: 8px 0; }
+  #home .live-actions { flex-wrap: wrap; }
+  #home .card-bottom .options { flex-wrap: wrap; }
+}
+
+#recordSpeakerFilters .live-summary-tab { color: #506787; }
+#recordSpeakerFilters .live-summary-tab[aria-pressed="true"] { color: #155acd; }
+#home .live-summary {
+  flex: 1 1 auto; min-height: 0; overflow: auto; margin: 4px 0 10px;
+  padding: 18px 22px; border: 1px solid #e8edf6; border-radius: 14px; background: #fbfcff; color: #344861;
+}
+.live-summary-heading { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #edf1f7; }
+.live-summary-heading span { font-size: 11px; color: #7788a4; }
+#liveSummaryText { max-width: 820px; line-height: 1.8; }
+#liveSummaryText h3 { margin: 16px 0 6px; font-size: 19px; color: #293d60; }
+#liveSummaryText li { padding: 4px 0; }
+#liveSummary:not([hidden]) ~ #followLatest { display: none !important; }
+
+/* Original recording toolbar, identity colors, and timeline. */
+#home .discovery-entry { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
+#home .discovery-entry[hidden] { display: none; }
+.discovery-entry svg { width: 18px; height: 18px; }
+#recordSpeakerCount { margin: 0; padding: 3px 6px; border-radius: 7px; background: #e6edf7; }
+#recordSpeakerFilters { padding-top: 2px; margin: 8px 0 10px; }
+#recordSpeakerFilters button { min-height: 24px; padding: 2px 8px; border-radius: 6px; font-size: 11px; line-height: 18px; }
+#recordSpeakerFilters button.speaker-colored { color: white; background: var(--speaker-tint); border-color: var(--speaker-tint); }
+#recordSpeakerFilters button.speaker-colored::before {
+  content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 6px;
+  border-radius: 50%; background: currentColor; opacity: .8; vertical-align: 2px;
+}
+#recordSpeakerFilters button.speaker-colored[aria-pressed="true"] { box-shadow: 0 0 0 2px #c2d4f4; }
+#recordSpeakers { display: flex; flex-direction: column; overflow: hidden; }
+#recordSpeakers[hidden] { display: none; }
+.discovery-panel-heading { flex-shrink: 0; }
+.discovery-body { overflow: auto; }
+.discovery-card-head { border-left-color: var(--speaker-tint); }
+.discovery-avatar { color: var(--speaker-tint); background: color-mix(in srgb, var(--speaker-tint) 12%, white); }
+.discovery-progress { padding: 0 12px 12px; color: #7184a2; }
+.discovery-progress progress { display: block; width: 100%; height: 5px; margin: 0 0 6px; accent-color: var(--speaker-tint); }
+#home #lanesToggle {
+  justify-content: flex-end; flex-direction: row-reverse; min-height: 31px; margin-top: 8px;
+  padding: 6px 12px; border: 1px solid #dce5f3; border-radius: 11px 11px 0 0;
+  background: #f6f8fd; color: #435775; text-align: left; font-size: 11px;
+}
+#home #lanesToggle[aria-expanded="false"] { border-radius: 11px; }
+#home .lanes-toggle-action { order: 1; color: inherit; }
+#home .lanes-toggle-action::after { content: none; }
+#home .lanes-toggle-action::before { content: '▥'; margin-right: 10px; color: #6683b3; }
+#home #lanesSummary { font-size: 10px; color: #7184a2; text-align: right; }
+#home #liveLanes { margin-top: 0; border-radius: 0 0 11px 11px; }
+#home #liveLanes .lane-bar { background: #edf0f5; }
+#home #liveLanes .lane-bar > i { opacity: .72; }
+#home .card-bottom { margin-top: 8px; }
+#meetingIdentityReview { position: absolute; right: 20px; bottom: 75px; z-index: 5; }
+#meetingIdentityReview:has(#meetingSuspects[hidden]) { display: none; }
+#meetingIdentityReview summary {
+  width: max-content; margin-left: auto; padding: 7px 12px; border: 1px solid #d8e3f4;
+  border-radius: 18px; background: #f6f8fc; color: #57729e; cursor: pointer; list-style: none;
+}
+#meetingIdentityReview #meetingSuspects {
+  width: min(306px, 72vw); max-height: 34vh; margin: 6px 0 0; padding: 12px;
+  border: 1px solid #d8e3f4; border-radius: 14px; background: #fff; box-shadow: 0 10px 28px #263c5c18;
+}
+#liveSummaryText .summary-overview { margin: 0 0 16px; color: #71819a; }
+#liveSummaryText .summary-point {
+  display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 16px;
+  padding: 12px 0; border-top: 1px solid #edf1f7; align-items: baseline;
+}
+#liveSummaryText .summary-point p { margin: 0; }
+#liveSummaryText .summary-kind, #liveSummaryText .summary-empty { color: #7788a4; }
+
+#recordTimeline { grid-column: 1 / -1; }
+#recordTimeline:has(#lanesToggle[hidden]):has(#liveLanes[hidden]) { display: none; }
+#recordTimeline #lanesToggle { margin-top: 0; }
+
+/* Live transcript typography from the 4Hz desktop recording view. */
+:is(#liveText .speaker-row,#liveText.has-speakers .speaker-row) {
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  gap:0;
+  padding:0;
+  border:0;
+  font-size:12px;
+  line-height:1.5;
+}
+#liveText.has-speakers {padding-inline-start:0}
+#liveText.has-speakers .speaker-row {
+  grid-template-columns:64px minmax(0,1fr);
+  column-gap:2em;
+}
+#liveText .speaker-row+.speaker-row,
+#liveText .speaker-row+.speaker-row:not([data-continuation=true]) {
+  margin-top:10px;
+}
+#liveText.has-speakers .speaker-row+.speaker-row:not([data-continuation=true]),
+#liveText .speaker-row+.speaker-row:not([data-continuation=true]):has(>.speaker-tag:not([hidden])) {
+  margin-top:16px;
+}
+#liveText .speaker-row>.speaker-tag,
+#liveText .speaker-row:has(>.speaker-time[hidden])>.speaker-tag,
+#liveText .speaker-row>.speaker-tag.speaker-colored {
+  display:block;
+  justify-self:start;
+  width:100%;
+  min-height:0;
+  margin:0;
+  padding:0 4px;
+  border:0;
+  border-radius:4px;
+  font-size:inherit;
+  font-weight:400;
+  line-height:inherit;
+  text-align:center;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#liveText .speaker-row>.speaker-tag:is(.speaker-colored,.speaker-unknown),
+#liveText .speaker-row:has(>.speaker-time[hidden])>.speaker-tag:is(.speaker-colored,.speaker-unknown) {
+  color:var(--speaker-ink,#fff);
+  -webkit-text-fill-color:currentColor;
+  background:var(--speaker-tint,#1764d8);
+  opacity:1;
+}
+#liveText .speaker-row>.speaker-tag.speaker-colored::before {content:none}
+#liveText .speaker-row>.speaker-body,
+#liveText.has-speakers .speaker-row>.speaker-body,
+#liveText .speaker-row:has(>.speaker-tag[hidden])>.speaker-body,
+#liveText .speaker-row:has(>.speaker-time[hidden])>.speaker-body,
+#liveText .speaker-row:has(>.speaker-tag[hidden]):has(>.speaker-time[hidden])>.speaker-body {
+  grid-column:-2 / -1;
+  grid-row:1;
+  min-width:0;
+  max-width:none;
+  padding:0;
+  border:0;
+  color:var(--transcript-ink,#2b3a53);
+  font:inherit;
+  font-weight:400;
+  letter-spacing:normal;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+#liveText .speaker-row[data-final="false"] {--transcript-ink:#4c5e78}
+:is(#liveText .speaker-row)
+  >.speaker-time {display:none}
+:is(#liveText .speaker-row):is(:hover,:focus-within)
+  >.speaker-time {
+  display:block;
+  position:absolute;
+  z-index:3;
+  grid-area:auto;
+  top:100%;
+  right:0;
+  left:auto;
+  padding:3px 7px;
+  border-radius:5px;
+  background:#3d4d65;
+  color:#fff;
+  font-size:11px;
+  line-height:16px;
+  white-space:nowrap;
+  pointer-events:none;
+}
+#liveText .speaker-row[data-continuation="true"] { margin-top: 10px; }
+#liveText .speaker-row[data-continuation="true"] > .speaker-tag,
+#liveText .speaker-row > [hidden] { display: none; }
+
+#meetingSettings .speaker-limit { margin: 14px 0 18px; }
+#meetingSettings .speaker-limit .choice-options { max-width: 475px; }
+#meetingSettings .speaker-limit .choice-option { min-width: 80px; }
+
+#recordSpeakerColumns{display:grid;grid-template-columns:repeat(var(--target-view-columns,1),minmax(0,1fr));grid-auto-rows:minmax(96px,1fr);gap:12px;padding:0;overflow:auto}#recordSpeakerColumns[hidden],.target-view-pagination[hidden]{display:none}#recordSpeakerColumns .target-column{display:flex;min-width:0;min-height:0;flex-direction:column;border:1px solid #dce5f2;border-radius:10px;background:#fff;overflow:hidden}#recordSpeakerColumns .target-column h3{margin:0;padding:12px 14px;border-bottom:1px solid #e6ebf3;color:#526888;font-size:13px}#recordSpeakerColumns .target-column-body{flex:1;min-height:0;padding:12px 14px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.target-view-pagination{display:flex;flex:none;align-items:center;justify-content:flex-end;gap:8px;padding-top:8px;color:#526888;font-variant-numeric:tabular-nums}
+.target-view-pagination .secondary{min-height:30px;padding:3px 9px;font-size:12px}
+
+/* Speaker transcripts use a quiet card treatment, separate from the full transcript. */
+#recordSpeakerColumns{align-items:stretch;padding-bottom:0}
+#recordSpeakerColumns .target-column{border-color:#dce5f2;border-radius:12px;background:#fff;box-shadow:0 3px 12px #31466d08}
+#recordSpeakerColumns .target-column h3{min-height:56px;align-items:baseline;flex-wrap:nowrap;gap:12px;padding:15px 18px 13px;background:#f6f8fc;border-bottom:1px solid #e5ebf4;color:#334c79}
+#recordSpeakerColumns .target-column h3 .target-rename{min-width:0;font-size:14px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+#recordSpeakerColumns .target-column.speaker-colored{border-color:color-mix(in srgb,var(--speaker-tint) 24%,#e6ebf3)}
+#recordSpeakerColumns .target-column.speaker-colored h3{border-inline-start:3px solid var(--speaker-tint);background:color-mix(in srgb,var(--speaker-tint) 8%,white);color:color-mix(in srgb,var(--speaker-tint) 78%,#27364f)}
+#recordSpeakerColumns .target-character-count{margin-left:auto;flex:none;color:#7f90aa;font-size:12px;line-height:1.4}
+#recordSpeakerColumns .target-verification{padding:10px 18px 0;color:#8b99ac;font-size:11px}
+#recordSpeakerColumns .target-column-body{padding:14px 18px 20px;color:#34465f;line-height:1.75}
+
+#recordSpeakerColumns { flex: 1 1 auto; min-height: 0; height: auto; }
+#recordSpeakerColumns .target-column h3 { display: flex; }
+#recordSpeakerColumns .target-rename { padding: 0; border: 0; color: inherit; background: transparent; text-align: left; }
+#recordSpeakerColumns .target-segment { margin: 0 0 8px; padding: 2px 0; font-size: 12px; line-height: 1.65; }
+#recordSpeakerColumns:not([hidden]) ~ #followLatest { display: none !important; }
+
+body.recording[data-page="home"] #home .reading-area:has(#recordSpeakerColumns:not([hidden]), #liveSummary:not([hidden])) {
+  display: flex; height: auto;
+}
+@media (min-width: 761px) and (max-height: 780px) {
+  #recordSpeakerColumns { grid-auto-rows: minmax(125px, 1fr); }
+}
+
+#home .card-bottom .mic-picker { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+/* 说话人卡片：改名、移除。移除用红字区分，点了先确认。 */
+.discovery-actions { display: flex; gap: 4px; flex: none; }
+/* 卡片头：名字和状态一行，改名 / 合并 / 移除放第二行（窄面板里名字不再被挤成一字一行）。 */
+.discovery-card-head { flex-wrap: wrap; row-gap: 6px; }
+.discovery-card-head .discovery-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.discovery-card-head .discovery-state { flex: none; }
+.discovery-card-head .discovery-actions { flex: 1 0 100%; justify-content: flex-end; }
+.discovery-card-head .discovery-actions button { min-height: 26px; padding: 0 9px; }
+.discovery-actions button { min-height: 28px; padding: 0 8px; border: 1px solid #dce5f3; border-radius: 7px; background: #fff; color: #3d5176; font: inherit; font-size: 12px; cursor: pointer; }
+.discovery-actions button:hover { background: #f3f6fb; }
+.discovery-actions .discovery-remove { color: #b4232c; }
+.discovery-actions .discovery-remove:hover { background: #fdf1f1; border-color: #f2c7ca; }
+/* 「已移除」：收在说话人卡片下面，默认折叠；每人一行，加回、彻底移除。 */
+.removed-speakers { margin-top: 10px; border-top: 1px solid #e6ecf5; padding-top: 8px; }
+.removed-speakers summary { cursor: pointer; color: #5b6b84; font-size: 12px; font-weight: 600; padding: 4px 2px; }
+.removed-speakers summary span { color: #8b99ac; font-weight: 500; }
+.removed-hint { margin: 2px 2px 6px; color: #8b99ac; font-size: 11px; line-height: 1.5; }
+.removed-list { display: grid; gap: 4px; }
+.removed-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid #e3e9f3; border-left: 3px solid var(--speaker-tint, #cbd8ed); border-radius: 8px; background: #fafbfd; }
+.removed-name { flex: 1; min-width: 0; color: #6a7891; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.removed-row button { height: 26px; padding: 0 8px; border: 1px solid #dce5f3; border-radius: 7px; background: #fff; color: #3d5176; font: inherit; font-size: 12px; cursor: pointer; }
+.removed-row button:hover { background: #f3f6fb; }
+.removed-row .removed-purge { color: #b4232c; }
+.removed-row .removed-purge:hover { background: #fdf1f1; border-color: #f2c7ca; }
+.removed-status:empty { display: none; }
+.removed-since { margin-left: 8px; color: #b06a12; font-size: 11px; }
+/* 卡片里的「合并到」一行。 */
+.discovery-merge { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid #eef2f7; font-size: 12px; color: #5b6b84; }
+.discovery-merge label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.discovery-merge select { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid #cbd8ed; border-radius: 7px; background: #fff; color: #27364f; font: inherit; }
+.discovery-merge button { height: 28px; padding: 0 10px; border: 1px solid #dce5f3; border-radius: 7px; background: #fff; color: #3d5176; font: inherit; cursor: pointer; }
+.discovery-merge .discovery-merge-ok { background: #2f5fb3; border-color: #2f5fb3; color: #fff; }
+.removed-status { margin: 6px 2px 0; color: #a63846; font-size: 12px; }
+.discovery-name { min-width: 0; padding: 2px 4px; margin: 0 -4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.discovery-name:hover { background: #eef3fb; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* 说话人分栏「每行几列」：放在正文顶部按钮行的右上角，录音时随时调整。 */
+#recordSpeakerFilters .target-columns-quick { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #5b6b84; font-size: 12px; }
+/* 「布局」下拉和同一行的说话人按钮同高、同边框和配色，自带下拉箭头，不用浏览器默认样式。 */
+#recordSpeakerFilters .target-columns-quick select { appearance: none; -webkit-appearance: none; height: 26px; min-width: 128px; padding: 0 28px 0 10px; border: 1px solid #cbd8ed; border-radius: 7px; color: #416298; font: inherit; font-size: 12px; line-height: 24px; cursor: pointer;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23416298' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; }
+#recordSpeakerFilters .target-columns-quick select:hover { border-color: #9fb6dc; background-color: #f6f9ff; }
+#recordSpeakerFilters .target-columns-quick select:focus-visible { outline: 2px solid #c2d4f4; outline-offset: 1px; border-color: #1760cc; }
+/* 分栏标题上的改名、移除：平时淡显，悬停这一栏或键盘聚焦时清楚显示。 */
+#recordSpeakerColumns .target-column h3 { align-items: center; }
+#recordSpeakerColumns .target-column-actions { display: flex; flex: none; align-items: center; gap: 4px; opacity: .55; transition: opacity .15s; }
+#recordSpeakerColumns .target-column:hover .target-column-actions, #recordSpeakerColumns .target-column-actions:focus-within { opacity: 1; }
+#recordSpeakerColumns .target-column-actions .target-column-action { box-sizing: border-box; height: 24px; min-height: 0; margin: 0; padding: 0 8px; border: 1px solid #d5deec; border-radius: 6px; background: #fff; color: #4d6384; font-size: 12px; font-weight: 500; line-height: 22px; cursor: pointer; }
+#recordSpeakerColumns .target-column-actions .target-column-action:hover { border-color: #9fb6dc; color: #1f4f9e; }
+#recordSpeakerColumns .target-column-actions .target-column-action.is-remove:hover { border-color: #e2a7ae; color: #a63846; }
+@media (hover: none) { #recordSpeakerColumns .target-column-actions { opacity: 1; } }
+
+/* 说话人面板紧凑版：一人一行（头像、名字、状态），改名/合并/移除鼠标移上去才出现，叠在状态位置上，不另占一行；
+   试听、采集进度也压成细条。同样高度能多看几个人，便于整体观察。触屏没有悬停，按钮照旧放第二行。 */
+.discovery-panel-heading { padding: 9px 12px; }
+.discovery-body { padding: 0 8px 10px; }
+.discovery-body > p { margin: 6px 4px; }
+.discovery-cards { gap: 5px; }
+.discovery-card { border-radius: 8px; }
+.discovery-card-head { padding: 5px 8px; gap: 6px; }
+.discovery-avatar { flex-basis: 24px; width: 24px; height: 24px; border-radius: 6px; font-size: 12px; }
+.discovery-audio { padding: 2px 8px; gap: 6px; font-size: 11px; }
+.discovery-play { min-height: 22px; padding: 0 8px; font-size: 11px; }
+.discovery-progress { padding: 0 8px 5px; font-size: 11px; }
+.discovery-progress progress { height: 3px; margin: 0 0 2px; }
+@media (hover: hover) {
+  .discovery-card-head { position: relative; flex-wrap: nowrap; }
+  .discovery-card-head .discovery-actions { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding-left: 10px;
+    background: linear-gradient(90deg, transparent, #fff 10px); opacity: 0; transition: opacity .12s; }
+  .discovery-card:hover .discovery-actions, .discovery-card:focus-within .discovery-actions { opacity: 1; }
+  .discovery-card-head .discovery-name { flex: 0 1 auto; margin-right: auto; }  /* 名字按字宽，点名字改名时不会点到右侧按钮 */
+  .discovery-card-head .discovery-actions button { min-height: 22px; padding: 0 7px; font-size: 11px; }
+}
+
+.discovery-heard { display: flex; align-items: center; gap: 6px; padding: 2px 8px 4px; color: #7a5a14; font-size: 11px; }
+.discovery-heard span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discovery-heard button { min-height: 22px; padding: 0 8px; border: 1px solid #e6d3a3; border-radius: 6px; background: #fffaf0; color: #7a5a14; font: inherit; cursor: pointer; }
+
+
+/* 分栏卡片按可用高度收缩（筛选条换行、窗口矮时第二排不被截掉），卡片里的话在卡片内滚动。 */
+#recordSpeakerColumns .target-column { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#recordSpeakerColumns .target-column-body { min-height: 0; flex: 1 1 auto; overflow: auto; }

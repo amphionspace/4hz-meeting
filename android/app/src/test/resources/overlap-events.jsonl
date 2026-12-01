@@ -1,0 +1,490 @@
+{"type": "ready", "session_id": "2d7ba1", "sample_rate": 16000, "speaker_id_format": "timestamp_uuid_v1", "target_asr_transport": "legacy_http", "reference_ready_seconds": 2.0, "plain_transcript": true, "known_batches": true, "audio_format": "wav", "echo_known": true, "codec": "pcm"}
+{"type": "speakers", "at": 1.9, "speakers": []}
+{"type": "partial", "at": 1.9, "segment": "seg-0", "text": "大家"}
+{"type": "partial", "at": 2.5, "segment": "seg-0", "text": "大家好"}
+{"type": "plain_transcript_partial", "at": 2.6, "segment": "seg-0", "start": 1.33, "end": 2.5, "text": "大家好。"}
+{"type": "partial", "at": 3.2, "segment": "seg-0", "text": "大家好，我们今。"}
+{"type": "plain_transcript_partial", "at": 3.3, "segment": "seg-0", "start": 1.33, "end": 3.2, "text": "大家好，我们今天。"}
+{"type": "partial", "at": 3.9, "segment": "seg-0", "text": "大家好，我们今天讨论。"}
+{"type": "plain_transcript_partial", "at": 4.0, "segment": "seg-0", "start": 1.33, "end": 3.9, "text": "大家好，我们今天讨论。"}
+{"type": "partial", "at": 4.7, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会。"}
+{"type": "plain_transcript_partial", "at": 4.7, "segment": "seg-0", "start": 1.33, "end": 4.6, "text": "大家好，我们今天讨论一下展会。"}
+{"type": "partial", "at": 5.4, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会的现场。"}
+{"type": "plain_transcript_partial", "at": 5.4, "segment": "seg-0", "start": 1.33, "end": 5.3, "text": "大家好，我们今天讨论一下展会的现场。"}
+{"type": "partial", "at": 6.1, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会的现场安排。"}
+{"type": "plain_transcript_partial", "at": 6.2, "segment": "seg-0", "start": 1.33, "end": 6.0, "text": "大家好，我们今天讨论一下展会的现场安排。"}
+{"type": "partial", "at": 6.7, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会的现场安排，先。"}
+{"type": "plain_transcript_partial", "at": 6.7, "segment": "seg-0", "start": 1.33, "end": 6.6, "text": "大家好，我们今天讨论一下展会的现场安排，先。"}
+{"type": "partial", "at": 7.4, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说。"}
+{"type": "plain_transcript_partial", "at": 7.4, "segment": "seg-0", "start": 1.33, "end": 7.3, "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说。"}
+{"type": "partial", "at": 8.0, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的。"}
+{"type": "plain_transcript_partial", "at": 8.1, "segment": "seg-0", "start": 1.33, "end": 7.9, "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的。"}
+{"type": "partial", "at": 8.7, "segment": "seg-0", "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的部分。"}
+{"type": "speakers", "at": 8.8, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 6.3, "first_ready": 8.8, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 8.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "version": "51a8f8fa81b134dd", "speech": 6.3, "first_ready": 8.8, "ranges": [[1.63, 8.49]], "audio": ""}
+{"type": "segment", "at": 8.8, "segment": "seg-0", "start": 1.33, "end": 8.54, "turns": [{"start": 1.58, "end": 8.49, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的部分。", "note": null}]}
+{"type": "plain_transcript", "at": 8.9, "segment": "seg-0", "start": 1.33, "end": 8.54, "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的部分。"}
+{"type": "transcript", "at": 8.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-0", "start": 1.33, "end": 8.54, "text": "大家好，我们今天讨论一下展会的现场安排，先各自说说负责的部分。"}
+{"type": "partial", "at": 9.5, "segment": "seg-1", "text": "我"}
+{"type": "partial", "at": 10.2, "segment": "seg-1", "text": "我负责演示"}
+{"type": "plain_transcript_partial", "at": 10.3, "segment": "seg-1", "start": 8.54, "end": 10.2, "text": "我负责演示。"}
+{"type": "partial", "at": 10.8, "segment": "seg-1", "text": "我负责演示区，主要。"}
+{"type": "plain_transcript_partial", "at": 10.9, "segment": "seg-1", "start": 8.54, "end": 10.8, "text": "我不锁眼是吃，主要。"}
+{"type": "partial", "at": 11.5, "segment": "seg-1", "text": "我负责演示区，主要是把设备。"}
+{"type": "plain_transcript_partial", "at": 11.6, "segment": "seg-1", "start": 8.54, "end": 11.5, "text": "我负责演示，吃主要是把设备。"}
+{"type": "partial", "at": 12.2, "segment": "seg-1", "text": "我负责演示区，主要是把设备和家具留。"}
+{"type": "plain_transcript_partial", "at": 12.3, "segment": "seg-1", "start": 8.54, "end": 12.1, "text": "我负责演示区，主要是把设备和讲解。"}
+{"type": "partial", "at": 12.9, "segment": "seg-1", "text": "我负责演示区，主要是把设备和讲解流程准备"}
+{"type": "plain_transcript_partial", "at": 13.0, "segment": "seg-1", "start": 8.54, "end": 12.8, "text": "我负责演示区，主要是把设备和讲解流程准备。"}
+{"type": "partial", "at": 13.6, "segment": "seg-1", "text": "我负责演示区，主要是把设备和讲解流程准备好，保。"}
+{"type": "plain_transcript_partial", "at": 13.7, "segment": "seg-1", "start": 8.54, "end": 13.5, "text": "我负责演示区，主要是把设备和讲解流程准备好。"}
+{"type": "partial", "at": 14.3, "segment": "seg-1", "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都。"}
+{"type": "plain_transcript_partial", "at": 14.4, "segment": "seg-1", "start": 8.54, "end": 14.2, "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都。"}
+{"type": "partial", "at": 14.9, "segment": "seg-1", "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利。"}
+{"type": "plain_transcript_partial", "at": 15.0, "segment": "seg-1", "start": 8.54, "end": 14.8, "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利。"}
+{"type": "partial", "at": 15.5, "segment": "seg-1", "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利演示。"}
+{"type": "plain_transcript_partial", "at": 15.6, "segment": "seg-1", "start": 8.54, "end": 15.4, "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利演示。"}
+{"type": "speakers", "at": 16.2, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 6.3, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 5.6, "first_ready": 16.2, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 16.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "version": "1a55be6397f7e1ae", "speech": 5.61, "first_ready": 16.2, "ranges": [[9.24, 15.33]], "audio": ""}
+{"type": "segment", "at": 16.2, "segment": "seg-1", "start": 8.54, "end": 15.38, "turns": [{"start": 9.19, "end": 15.35, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利演示。", "note": null}]}
+{"type": "plain_transcript", "at": 16.4, "segment": "seg-1", "start": 8.54, "end": 15.38, "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利演示。"}
+{"type": "transcript", "at": 16.4, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-1", "start": 8.54, "end": 15.38, "text": "我负责演示区，主要是把设备和讲解流程准备好，保证每场都能顺利演示。"}
+{"type": "partial", "at": 17.0, "segment": "seg-2", "text": "我不择天。"}
+{"type": "plain_transcript_partial", "at": 17.1, "segment": "seg-2", "start": 15.38, "end": 17.0, "text": "我负责先。"}
+{"type": "partial", "at": 17.7, "segment": "seg-2", "text": "我不择天，要和天在。"}
+{"type": "plain_transcript_partial", "at": 17.7, "segment": "seg-2", "start": 15.38, "end": 17.6, "text": "我负责天教和天教。"}
+{"type": "partial", "at": 18.4, "segment": "seg-2", "text": "我不择天，任何接待，客户"}
+{"type": "plain_transcript_partial", "at": 18.4, "segment": "seg-2", "start": 15.38, "end": 18.3, "text": "我负责先要和接待客户。"}
+{"type": "partial", "at": 19.0, "segment": "seg-2", "text": "我不择先任何接待，客户来了先。"}
+{"type": "plain_transcript_partial", "at": 19.0, "segment": "seg-2", "start": 15.38, "end": 18.9, "text": "我负责先要和接待客户来了先。"}
+{"type": "partial", "at": 19.7, "segment": "seg-2", "text": "我不择先任何接待，客户来了先登记。"}
+{"type": "plain_transcript_partial", "at": 19.8, "segment": "seg-2", "start": 15.38, "end": 19.6, "text": "我负责签到和接待客户，来了先登记。"}
+{"type": "partial", "at": 20.4, "segment": "seg-2", "text": "我不择先任何接待，客户来了先登记，再在他们。"}
+{"type": "plain_transcript_partial", "at": 20.5, "segment": "seg-2", "start": 15.38, "end": 20.3, "text": "我负责先叫和接待客户来了先登记，再带他们。"}
+{"type": "partial", "at": 21.0, "segment": "seg-2", "text": "我不做先到和接待，客户来了先登记，再在他们去演示。"}
+{"type": "plain_transcript_partial", "at": 21.1, "segment": "seg-2", "start": 15.38, "end": 20.9, "text": "我负责先做和接待客户来了先登记，再带他们去演示。"}
+{"type": "partial", "at": 21.6, "segment": "seg-2", "text": "我不择先任何接待，客户来了先登记，再带他们去演示区参观。"}
+{"type": "plain_transcript_partial", "at": 21.7, "segment": "seg-2", "start": 15.38, "end": 21.5, "text": "我负责先做和接待客户来了，先登记，再带他们去演示区参观。"}
+{"type": "speakers", "at": 22.3, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 6.3, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 5.6, "first_ready": 16.2, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "enrolled": true, "progress": 4.5, "first_ready": 22.3, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 22.3, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "version": "18f3e54d39c5af58", "speech": 4.51, "first_ready": 22.3, "ranges": [[16.38, 21.53]], "audio": ""}
+{"type": "segment", "at": 22.3, "segment": "seg-2", "start": 15.38, "end": 21.6, "turns": [{"start": 16.31, "end": 21.54, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "我不择先任何接待，客户来了先登记，再带他们去演示区参观。", "note": null}]}
+{"type": "plain_transcript", "at": 22.5, "segment": "seg-2", "start": 15.38, "end": 21.6, "text": "我负责先做和接待客户来了先登记再带他们去演示区参观。"}
+{"type": "transcript", "at": 22.5, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-2", "start": 15.38, "end": 21.6, "text": "我负责先做和接待客户，来了先登记，再带他们去演示区参观。"}
+{"type": "partial", "at": 23.3, "segment": "seg-3", "text": "好的"}
+{"type": "plain_transcript_partial", "at": 23.4, "segment": "seg-3", "start": 21.6, "end": 23.3, "text": "好的。"}
+{"type": "transcript_partial", "at": 23.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 23.3, "text": "好的。"}
+{"type": "partial", "at": 24.0, "segment": "seg-3", "text": "好的，那我们先。"}
+{"type": "plain_transcript_partial", "at": 24.1, "segment": "seg-3", "start": 21.6, "end": 24.0, "text": "好的，那我们先。"}
+{"type": "transcript_partial", "at": 24.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 24.0, "text": "好的，那我们先。"}
+{"type": "partial", "at": 24.7, "segment": "seg-3", "text": "好的，那我们先把上午。"}
+{"type": "plain_transcript_partial", "at": 24.7, "segment": "seg-3", "start": 21.6, "end": 24.6, "text": "好的，那我们先把上午。"}
+{"type": "transcript_partial", "at": 24.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 24.6, "text": "好的，那我们先把上午。"}
+{"type": "partial", "at": 25.4, "segment": "seg-3", "text": "好的，那我们先把上午的流程。"}
+{"type": "plain_transcript_partial", "at": 25.4, "segment": "seg-3", "start": 21.6, "end": 25.3, "text": "好的，那我们先把上午的流程。"}
+{"type": "transcript_partial", "at": 25.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 25.3, "text": "好的，那我们先把上午的流程。"}
+{"type": "partial", "at": 26.0, "segment": "seg-3", "text": "好的，那我们先把上午的流程过一遍。"}
+{"type": "plain_transcript_partial", "at": 26.1, "segment": "seg-3", "start": 21.6, "end": 25.9, "text": "好的，那我们先把上午的流程过一遍。"}
+{"type": "transcript_partial", "at": 26.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 25.9, "text": "好的，那我们先把上午的流程过一遍。"}
+{"type": "partial", "at": 26.7, "segment": "seg-3", "text": "好的，那我们先把上午的流程过一遍，有问。"}
+{"type": "plain_transcript_partial", "at": 26.8, "segment": "seg-3", "start": 21.6, "end": 26.6, "text": "好的，那我们先把上午的流程过一遍，有问。"}
+{"type": "transcript_partial", "at": 26.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 26.6, "text": "好的，那我们先把上午的流程过一遍，有。"}
+{"type": "partial", "at": 27.4, "segment": "seg-3", "text": "好的，那我们先把上午的流程过一遍，有问题随时。"}
+{"type": "plain_transcript_partial", "at": 27.5, "segment": "seg-3", "start": 21.6, "end": 27.3, "text": "好的，那我们先把上午的流程过一遍，有问题随时。"}
+{"type": "transcript_partial", "at": 27.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 27.3, "text": "好的，那我们先把上午的流程过一遍，有问题随时。"}
+{"type": "partial", "at": 28.1, "segment": "seg-3", "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。"}
+{"type": "plain_transcript_partial", "at": 28.2, "segment": "seg-3", "start": 21.6, "end": 28.0, "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。"}
+{"type": "transcript_partial", "at": 28.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 28.0, "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。"}
+{"type": "speakers", "at": 28.9, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 10.0, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 5.6, "first_ready": 16.2, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "enrolled": true, "progress": 4.5, "first_ready": 22.3, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 28.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "version": "3c292317d882f028", "speech": 10.0, "first_ready": 8.8, "ranges": [[1.63, 8.49], [22.67, 26.53]], "audio": ""}
+{"type": "segment", "at": 28.9, "segment": "seg-3", "start": 21.6, "end": 28.31, "turns": [{"start": 22.6, "end": 27.59, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。", "note": null}]}
+{"type": "partial", "at": 29.0, "segment": "seg-4", "text": "Yeah."}
+{"type": "plain_transcript", "at": 29.1, "segment": "seg-3", "start": 21.6, "end": 28.31, "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。"}
+{"type": "transcript", "at": 29.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-3", "start": 21.6, "end": 28.31, "text": "好的，那我们先把上午的流程过一遍，有问题随时提出来。"}
+{"type": "partial", "at": 29.4, "segment": "seg-4", "text": "少"}
+{"type": "plain_transcript_partial", "at": 29.4, "segment": "seg-4", "start": 28.31, "end": 29.3, "text": "上午。"}
+{"type": "transcript_partial", "at": 29.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 29.3, "text": "上午。"}
+{"type": "partial", "at": 30.0, "segment": "seg-4", "text": "上午九点"}
+{"type": "plain_transcript_partial", "at": 30.1, "segment": "seg-4", "start": 28.31, "end": 30.0, "text": ""}
+{"type": "transcript_partial", "at": 30.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 30.0, "text": "上午九点。"}
+{"type": "partial", "at": 30.6, "segment": "seg-4", "text": "上午九点开门"}
+{"type": "plain_transcript_partial", "at": 30.7, "segment": "seg-4", "start": 28.31, "end": 30.6, "text": "上午九点开门。"}
+{"type": "transcript_partial", "at": 30.8, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 30.6, "text": "上午九点开门。"}
+{"type": "partial", "at": 31.4, "segment": "seg-4", "text": "上午九点开门，第一场演。"}
+{"type": "plain_transcript_partial", "at": 31.4, "segment": "seg-4", "start": 28.31, "end": 31.3, "text": "上午九点开门，七上夜。"}
+{"type": "transcript_partial", "at": 31.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 31.3, "text": "上午九点开门，机场。"}
+{"type": "partial", "at": 32.1, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在。"}
+{"type": "plain_transcript_partial", "at": 32.2, "segment": "seg-4", "start": 28.31, "end": 32.0, "text": "上午九点开门，第一场演示安排在。"}
+{"type": "transcript_partial", "at": 32.4, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 32.0, "text": "上午九点开门，第一场演示安排。"}
+{"type": "partial", "at": 32.8, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半。"}
+{"type": "plain_transcript_partial", "at": 32.9, "segment": "seg-4", "start": 28.31, "end": 32.7, "text": "上午九点开门，机场也是安排在九点半。"}
+{"type": "transcript_partial", "at": 33.0, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 32.7, "text": "上午九点开门，第一场演示安排在九点半。"}
+{"type": "partial", "at": 33.4, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概。"}
+{"type": "plain_transcript_partial", "at": 33.5, "segment": "seg-4", "start": 28.31, "end": 33.3, "text": "上午九点开门，机场演示安排在九点半，要带。"}
+{"type": "partial", "at": 34.1, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。"}
+{"type": "plain_transcript_partial", "at": 34.2, "segment": "seg-4", "start": 28.31, "end": 34.0, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。"}
+{"type": "transcript_partial", "at": 34.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 34.0, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。"}
+{"type": "partial", "at": 34.7, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。"}
+{"type": "partial", "at": 35.5, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。天。"}
+{"type": "partial", "at": 36.0, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。天呐，还包。"}
+{"type": "plain_transcript_partial", "at": 36.2, "segment": "seg-4", "start": 28.31, "end": 35.9, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。先转财庄。"}
+{"type": "partial", "at": 36.7, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。天呐，才八点半就要。"}
+{"type": "plain_transcript_partial", "at": 36.8, "segment": "seg-4", "start": 28.31, "end": 36.6, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。现在才八点半，就要。"}
+{"type": "transcript_partial", "at": 36.9, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-4", "start": 28.31, "end": 36.6, "text": "先做裁缝，点半就要。"}
+{"type": "partial", "at": 37.3, "segment": "seg-4", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。天呐，才八点半就要有人。"}
+{"type": "plain_transcript_partial", "at": 37.5, "segment": "seg-4", "start": 28.31, "end": 37.2, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。现在才八点半，就要有人。"}
+{"type": "transcript_partial", "at": 37.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-4", "start": 28.31, "end": 37.2, "text": "先做才方便，办就要有人。"}
+{"type": "speakers", "at": 38.0, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 10.0, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 10.0, "first_ready": 16.2, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "enrolled": true, "progress": 6.4, "first_ready": 22.3, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 38.0, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "version": "0360bbdc34b7f8a3", "speech": 10.0, "first_ready": 16.2, "ranges": [[9.24, 15.33], [29.1, 31.29], [31.36, 34.05]], "audio": ""}
+{"type": "enrollment", "at": 38.0, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "version": "5e17798112686205", "speech": 6.42, "first_ready": 22.3, "ranges": [[16.38, 21.53], [35.2, 37.11]], "audio": ""}
+{"type": "segment", "at": 38.0, "segment": "seg-4", "start": 28.31, "end": 37.17, "turns": [{"start": 28.99, "end": 34.07, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。", "note": null}, {"start": 35.05, "end": 37.12, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "天呐，才八点半就要有人。", "note": null}]}
+{"type": "partial", "at": 38.2, "segment": "seg-5", "text": "不要在我。"}
+{"type": "plain_transcript", "at": 38.3, "segment": "seg-4", "start": 28.31, "end": 37.17, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。现在才八点半，就要有人。"}
+{"type": "transcript_partial", "at": 38.3, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-5", "start": 37.17, "end": 38.1, "text": "资料在我。"}
+{"type": "transcript", "at": 38.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-4", "start": 28.31, "end": 37.17, "text": "上午九点开门，第一场演示安排在九点半，大概二十分钟。"}
+{"type": "transcript", "at": 38.3, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-4", "start": 28.31, "end": 37.17, "text": "先做裁缝，点半就要有人。"}
+{"type": "partial", "at": 38.9, "segment": "seg-5", "text": "不要在我天晚会"}
+{"type": "plain_transcript_partial", "at": 39.0, "segment": "seg-5", "start": 37.17, "end": 38.8, "text": "资料在我监管会籍。"}
+{"type": "transcript_partial", "at": 39.1, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-5", "start": 37.17, "end": 38.8, "text": "资料在我今晚会提。"}
+{"type": "partial", "at": 39.6, "segment": "seg-5", "text": "资料在我今晚会提前装好。"}
+{"type": "plain_transcript_partial", "at": 39.6, "segment": "seg-5", "start": 37.17, "end": 39.5, "text": "资料在我今晚会提前装好。"}
+{"type": "transcript_partial", "at": 39.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-5", "start": 37.17, "end": 39.5, "text": "资料在我今晚会提前装好。"}
+{"type": "partial", "at": 40.3, "segment": "seg-5", "text": "资料在我今晚会提前装好"}
+{"type": "partial", "at": 41.1, "segment": "seg-5", "text": "资料在我今晚会提前装好。那第。"}
+{"type": "plain_transcript_partial", "at": 41.2, "segment": "seg-5", "start": 37.17, "end": 40.9, "text": "资料在我今晚会提前装好，那第。"}
+{"type": "transcript_partial", "at": 41.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 40.9, "text": "资料在我监管会提前装好。"}
+{"type": "partial", "at": 41.8, "segment": "seg-5", "text": "资料在我今晚会提前装好。那第一场演。"}
+{"type": "plain_transcript_partial", "at": 41.9, "segment": "seg-5", "start": 37.17, "end": 41.6, "text": ""}
+{"type": "transcript_partial", "at": 42.0, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 41.6, "text": "那第一场演。"}
+{"type": "partial", "at": 42.4, "segment": "seg-5", "text": "资料在我今晚会提前装好。那第一场演示之后。"}
+{"type": "plain_transcript_partial", "at": 42.5, "segment": "seg-5", "start": 37.17, "end": 42.2, "text": "资料在我监管会提前装好，那第一场演示之后。"}
+{"type": "transcript_partial", "at": 42.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 42.2, "text": "那第一场演示之后。"}
+{"type": "partial", "at": 43.0, "segment": "seg-5", "text": "资料在我今晚会提前装好。那第一场演示之后，客户。"}
+{"type": "plain_transcript_partial", "at": 43.1, "segment": "seg-5", "start": 37.17, "end": 42.9, "text": ""}
+{"type": "transcript_partial", "at": 43.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 42.9, "text": "那第一场演示之后，客户。"}
+{"type": "partial", "at": 43.6, "segment": "seg-5", "text": "资料在我今晚会提前装好。那第一场演示之后，客户一般会。"}
+{"type": "transcript_partial", "at": 43.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 43.5, "text": "那第一场演示之后，客户一般。"}
+{"type": "partial", "at": 44.3, "segment": "seg-5", "text": "资料在我今晚会提前装好。那第一场演示之后，客户一般会问价格"}
+{"type": "plain_transcript_partial", "at": 44.5, "segment": "seg-5", "start": 37.17, "end": 44.2, "text": "资料在我今晚会提前装好，那第一场演示之后，客户一般会问价格。"}
+{"type": "transcript_partial", "at": 44.6, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 44.2, "text": "那第一场演示之后，客户一般会问价格。"}
+{"type": "speakers", "at": 45.2, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 9.9, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 10.0, "first_ready": 16.2, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "enrolled": true, "progress": 8.7, "first_ready": 22.3, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 45.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "version": "db0e1380684d7f42", "speech": 9.92, "first_ready": 8.8, "ranges": [[1.63, 8.49], [40.55, 44.45]], "audio": ""}
+{"type": "enrollment", "at": 45.2, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "version": "35c6339355094fbd", "speech": 8.66, "first_ready": 22.3, "ranges": [[16.38, 21.53], [35.2, 37.11], [37.44, 39.68]], "audio": ""}
+{"type": "segment", "at": 45.2, "segment": "seg-5", "start": 37.17, "end": 44.52, "turns": [{"start": 37.42, "end": 39.71, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "资料在我今晚会提前装好。", "note": null}, {"start": 40.49, "end": 44.46, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "那第一场演示之后，客户一般会问价格。", "note": null}]}
+{"type": "partial", "at": 45.3, "segment": "seg-6", "text": "Sh."}
+{"type": "plain_transcript", "at": 45.5, "segment": "seg-5", "start": 37.17, "end": 44.52, "text": "资料在我监管会提前装好，那第一场演示之后，客户一般会问价格。"}
+{"type": "transcript", "at": 45.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-5", "start": 37.17, "end": 44.52, "text": "那第一场演示之后，客户一般会问价格。"}
+{"type": "transcript", "at": 45.5, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-5", "start": 37.17, "end": 44.52, "text": "资料在我新闻会提前装好。"}
+{"type": "partial", "at": 45.6, "segment": "seg-6", "text": "谁来回答"}
+{"type": "plain_transcript_partial", "at": 45.7, "segment": "seg-6", "start": 44.52, "end": 45.5, "text": "谁来回答？"}
+{"type": "transcript_partial", "at": 45.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-6", "start": 44.52, "end": 45.5, "text": "谁来回答？"}
+{"type": "partial", "at": 46.2, "segment": "seg-6", "text": "谁来回答比较"}
+{"type": "plain_transcript_partial", "at": 46.3, "segment": "seg-6", "start": 44.52, "end": 46.1, "text": "谁来回答比较？"}
+{"type": "transcript_partial", "at": 46.4, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-6", "start": 44.52, "end": 46.1, "text": "谁来回答比较？"}
+{"type": "partial", "at": 46.9, "segment": "seg-6", "text": "谁来回答比较合适？"}
+{"type": "plain_transcript_partial", "at": 47.0, "segment": "seg-6", "start": 44.52, "end": 46.8, "text": "谁来回答比较合适？"}
+{"type": "transcript_partial", "at": 47.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-6", "start": 44.52, "end": 46.8, "text": "谁来回答比较合适？"}
+{"type": "transcript_partial", "at": 47.1, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-6", "start": 44.52, "end": 46.8, "text": "价格的问题我来。"}
+{"type": "partial", "at": 47.5, "segment": "seg-6", "text": "谁来回答比较合适？价格的问题我来回答吧。"}
+{"type": "transcript_partial", "at": 47.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-6", "start": 44.52, "end": 47.4, "text": "价格的问题，我来回答吧。"}
+{"type": "partial", "at": 48.2, "segment": "seg-6", "text": "谁来回答比较合适？价格的问题我来回答吧，我最到。"}
+{"type": "transcript_partial", "at": 48.4, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-6", "start": 44.52, "end": 48.1, "text": "价格的问题我来回答吧，我对照。"}
+{"type": "partial", "at": 48.9, "segment": "seg-6", "text": "谁来回答比较合适？价格的问题我来回答吧，我最到下单比较。"}
+{"type": "transcript_partial", "at": 49.0, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-6", "start": 44.52, "end": 48.7, "text": "价格的问题我来回答吧，我对报价加。"}
+{"type": "partial", "at": 49.4, "segment": "seg-6", "text": "谁来回答比较合适？价格的问题我来回答吧，我对报价单比较熟悉。"}
+{"type": "plain_transcript_partial", "at": 49.5, "segment": "seg-6", "start": 44.52, "end": 49.3, "text": "谁来回答比较合适？价格的问题我来回答吧，我对报价单比较熟悉。"}
+{"type": "transcript_partial", "at": 49.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-6", "start": 44.52, "end": 49.3, "text": "价格的问题我来回答吧，我对报价单比较熟悉。"}
+{"type": "partial", "at": 50.1, "segment": "seg-6", "text": "谁来回答比较合适？价格的问题我来回答吧，我对报价单比较熟悉。估计价格还是。"}
+{"type": "transcript_partial", "at": 50.4, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-6", "start": 44.52, "end": 50.0, "text": "价格的问题我来回答吧，我对造价相比熟悉。"}
+{"type": "partial", "at": 51.0, "segment": "seg-6", "text": "谁来回答比较合适？价格的问题我来回答吧，我对报价单比较熟悉。估计价格还是让销售来。"}
+{"type": "plain_transcript_partial", "at": 51.1, "segment": "seg-6", "start": 44.52, "end": 50.7, "text": "谁来回答比较合适？价格这个问题我来回答吧。我对造价相比较熟悉。"}
+{"type": "transcript_partial", "at": 51.1, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-6", "start": 44.52, "end": 50.7, "text": "这个还是算销售来。"}
+{"type": "speakers", "at": 51.9, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 9.9, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 10.0, "first_ready": 16.2, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "enrolled": true, "progress": 10.0, "first_ready": 22.3, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 51.9, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "version": "06196c9df0bb5a64", "speech": 10.0, "first_ready": 22.3, "ranges": [[16.38, 21.53], [35.2, 37.11], [37.44, 39.68], [49.52, 50.86]], "audio": ""}
+{"type": "segment", "at": 51.9, "segment": "seg-6", "start": 44.52, "end": 51.05, "turns": [{"start": 44.68, "end": 46.64, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "谁来回答比较合适？", "note": "overlap"}, {"start": 45.57, "end": 49.23, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "价格的问题我来回答吧，我对报价单比较熟悉。", "note": "overlap"}, {"start": 48.6, "end": 50.98, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "不对，价格还是让销售来说。", "note": null}]}
+{"type": "partial", "at": 51.9, "segment": "seg-7", "text": "我"}
+{"type": "partial", "at": 52.2, "segment": "seg-7", "text": "我们只介绍"}
+{"type": "plain_transcript", "at": 52.2, "segment": "seg-6", "start": 44.52, "end": 51.05, "text": "谁来回答比较合适？价格的问题我来回答吧。我对造价相比较熟悉，价格还是对销售来说。"}
+{"type": "plain_transcript_partial", "at": 52.2, "segment": "seg-7", "start": 51.05, "end": 52.0, "text": "我们只介绍。"}
+{"type": "transcript", "at": 52.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-6", "start": 44.52, "end": 51.05, "text": "谁来回答比较合适？"}
+{"type": "transcript", "at": 52.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-6", "start": 44.52, "end": 51.05, "text": "价格的问题我来回答吧，我对报价单比较熟悉。"}
+{"type": "transcript_partial", "at": 52.3, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-6", "start": 44.52, "end": 51.05, "text": ""}
+{"type": "partial", "at": 52.7, "segment": "seg-7", "text": "我们只介绍中文就。"}
+{"type": "plain_transcript_partial", "at": 52.8, "segment": "seg-7", "start": 51.05, "end": 52.7, "text": "我们只介绍中文就好。"}
+{"type": "transcript_partial", "at": 53.0, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-7", "start": 51.05, "end": 52.7, "text": "对。"}
+{"type": "transcript_partial", "at": 53.0, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-7", "start": 51.05, "end": 52.7, "text": "我们只介绍中文就好。"}
+{"type": "partial", "at": 53.4, "segment": "seg-7", "text": "我们只介绍中文就好。对对对。"}
+{"type": "plain_transcript_partial", "at": 53.5, "segment": "seg-7", "start": 51.05, "end": 53.3, "text": "我们只介绍中文就好。对对对。"}
+{"type": "transcript_partial", "at": 53.6, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-7", "start": 51.05, "end": 53.3, "text": "对对对。"}
+{"type": "partial", "at": 54.1, "segment": "seg-7", "text": "我们只介绍中文就好。对对对。"}
+{"type": "transcript_partial", "at": 54.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-7", "start": 51.05, "end": 53.9, "text": "对对对。"}
+{"type": "partial", "at": 54.6, "segment": "seg-7", "text": "我们只介绍中文就好。对对对。那我就直接。"}
+{"type": "plain_transcript_partial", "at": 54.7, "segment": "seg-7", "start": 51.05, "end": 54.5, "text": "我们只介绍中文就好。对对对，那我就真。"}
+{"type": "partial", "at": 55.3, "segment": "seg-7", "text": "我们只介绍功能就好。对对对。那我就只加商品功能。"}
+{"type": "plain_transcript_partial", "at": 55.4, "segment": "seg-7", "start": 51.05, "end": 55.2, "text": "我们只介绍中文就好。对对对，那我就只加产品个。"}
+{"type": "transcript_partial", "at": 55.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-7", "start": 51.05, "end": 55.2, "text": "那我就直接产品。"}
+{"type": "partial", "at": 56.0, "segment": "seg-7", "text": "我们只介绍功能就好。对对对。那我就只加商品功能和演示。"}
+{"type": "plain_transcript_partial", "at": 56.1, "segment": "seg-7", "start": 51.05, "end": 55.9, "text": "我们只介绍功能就好。对对对，那我就只加产品功能和演。"}
+{"type": "transcript_partial", "at": 56.2, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-7", "start": 51.05, "end": 55.9, "text": "我们只介绍功能就好。"}
+{"type": "transcript_partial", "at": 56.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-7", "start": 51.05, "end": 55.9, "text": "那我就只加产品功能和演示。"}
+{"type": "partial", "at": 56.7, "segment": "seg-7", "text": "我们只介绍功能就好。对对对。那我就只加商品功能和演示效果。"}
+{"type": "plain_transcript_partial", "at": 56.9, "segment": "seg-7", "start": 51.05, "end": 56.6, "text": "我们只介绍功能就好。对对对，那我就只加产品功能和演示效果。"}
+{"type": "transcript_partial", "at": 57.0, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-7", "start": 51.05, "end": 56.6, "text": "那我就只加产品功能和演示效果。"}
+{"type": "partial", "at": 57.5, "segment": "seg-7", "text": "我们只介绍功能就好。对对对。那我就只加商品功能和演示效果，不提及。当然。"}
+{"type": "plain_transcript_partial", "at": 57.7, "segment": "seg-7", "start": 51.05, "end": 57.3, "text": "我们只介绍功能就好。对对对，那我就只加产品功能和演示效果，不提具体。"}
+{"type": "transcript_partial", "at": 57.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-7", "start": 51.05, "end": 57.3, "text": ""}
+{"type": "transcript_partial", "at": 57.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-7", "start": 51.05, "end": 57.3, "text": "那我就只加产品功能和演示效果，不提具体。"}
+{"type": "enrollment", "at": 58.6, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "version": "70d9353e9f7150fc", "speech": 10.0, "first_ready": 16.2, "ranges": [[9.24, 15.33], [31.36, 33.27], [53.78, 56.43]], "audio": ""}
+{"type": "segment", "at": 58.6, "segment": "seg-7", "start": 51.05, "end": 57.91, "turns": [{"start": 51.21, "end": 52.93, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "我们只介绍功能就好。", "note": "fragmented"}, {"start": 52.5, "end": 53.26, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "对对对。", "note": "short"}, {"start": 53.7, "end": 57.86, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "那我就只加商品功能和演示效果，不提具体价格。", "note": null}, {"start": 56.73, "end": 57.2, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "当然。", "note": "short"}]}
+{"type": "plain_transcript", "at": 58.8, "segment": "seg-7", "start": 51.05, "end": 57.91, "text": "我们只介绍功能就好。对对对，那我就只加产品功能和演示效果，不提具体价格。"}
+{"type": "transcript", "at": 59.0, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-7", "start": 51.05, "end": 57.91, "text": "对对对。"}
+{"type": "transcript", "at": 59.0, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-7", "start": 51.05, "end": 57.91, "text": "那我就增加产品功能和演示效果，不提具体价格。"}
+{"type": "transcript", "at": 59.0, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-7", "start": 51.05, "end": 57.91, "text": "我们只介绍功能就好。"}
+{"type": "partial", "at": 59.0, "segment": "seg-8", "text": "下午"}
+{"type": "plain_transcript_partial", "at": 59.0, "segment": "seg-8", "start": 57.91, "end": 58.9, "text": "下午。"}
+{"type": "transcript_partial", "at": 59.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 58.9, "text": "下。"}
+{"type": "partial", "at": 59.7, "segment": "seg-8", "text": "下午客户"}
+{"type": "plain_transcript_partial", "at": 59.7, "segment": "seg-8", "start": 57.91, "end": 59.6, "text": "下午客户多。"}
+{"type": "transcript_partial", "at": 59.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 59.6, "text": "下午客户。"}
+{"type": "partial", "at": 60.4, "segment": "seg-8", "text": "下午客户多，烟。"}
+{"type": "plain_transcript_partial", "at": 60.5, "segment": "seg-8", "start": 57.91, "end": 60.3, "text": "下午客户多，也。"}
+{"type": "transcript_partial", "at": 60.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 60.3, "text": "下午客户多也。"}
+{"type": "partial", "at": 61.0, "segment": "seg-8", "text": "下午客户多，演示区。"}
+{"type": "plain_transcript_partial", "at": 61.0, "segment": "seg-8", "start": 57.91, "end": 60.9, "text": "下午客户多，演示区。"}
+{"type": "transcript_partial", "at": 61.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 60.9, "text": "下午客户多，演示区。"}
+{"type": "partial", "at": 61.7, "segment": "seg-8", "text": "下午客户多，演示区可能会。"}
+{"type": "plain_transcript_partial", "at": 61.8, "segment": "seg-8", "start": 57.91, "end": 61.6, "text": "下午客户多，演示区可能会排。"}
+{"type": "transcript_partial", "at": 61.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 61.6, "text": "下午客户多，演示区可能会。"}
+{"type": "partial", "at": 62.4, "segment": "seg-8", "text": "下午客户多，演示区可能会排队。"}
+{"type": "plain_transcript_partial", "at": 62.5, "segment": "seg-8", "start": 57.91, "end": 62.3, "text": "下午客户多，演示区可能会排队。"}
+{"type": "transcript_partial", "at": 62.6, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 62.3, "text": "下午客户多，演示区可能会排队。"}
+{"type": "partial", "at": 63.1, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要。"}
+{"type": "plain_transcript_partial", "at": 63.2, "segment": "seg-8", "start": 57.91, "end": 63.0, "text": "下午客户多，演示区可能会排队，要不要？"}
+{"type": "transcript_partial", "at": 63.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 63.0, "text": "下午客户多，演示区可能会排队，要不要？"}
+{"type": "partial", "at": 63.8, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台？我觉得要。"}
+{"type": "plain_transcript_partial", "at": 63.9, "segment": "seg-8", "start": 57.91, "end": 63.6, "text": "下午客户多，演示区可能会排队，要不要加一台？"}
+{"type": "transcript_partial", "at": 64.0, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 63.6, "text": "下午客户多，演示区可能会排队，要不要加一台？"}
+{"type": "partial", "at": 64.4, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台设备？"}
+{"type": "plain_transcript_partial", "at": 64.5, "segment": "seg-8", "start": 57.91, "end": 64.3, "text": "下午客户多，演示区可能会排队，要不要加一台设备？"}
+{"type": "transcript_partial", "at": 64.6, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 64.3, "text": "下午客户多，演示区可能会排队，要不要加一台设备？"}
+{"type": "partial", "at": 65.1, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台设备？我觉得要加，上次张慧"}
+{"type": "transcript_partial", "at": 65.4, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-8", "start": 57.91, "end": 65.0, "text": "我需要将摄像头。"}
+{"type": "partial", "at": 65.9, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很。"}
+{"type": "transcript_partial", "at": 66.3, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-8", "start": 57.91, "end": 65.7, "text": "我觉得要加张会就排了很。"}
+{"type": "partial", "at": 66.5, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很长的队。设备我见过。"}
+{"type": "transcript_partial", "at": 66.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-8", "start": 57.91, "end": 66.4, "text": "我觉得要加上次张会就排了很长的队。"}
+{"type": "partial", "at": 67.2, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很长的队。设备我见过，是仓库。"}
+{"type": "plain_transcript_partial", "at": 67.4, "segment": "seg-8", "start": 57.91, "end": 67.1, "text": "下午客户多，演示区可能会排队，要不要加一台设备？设备我已妥善存。"}
+{"type": "transcript_partial", "at": 67.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-8", "start": 57.91, "end": 67.1, "text": "设备我今晚去仓库。"}
+{"type": "transcript_partial", "at": 67.5, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-8", "start": 57.91, "end": 67.1, "text": "我觉得要加上这张会就排了很长的队。"}
+{"type": "partial", "at": 67.9, "segment": "seg-8", "text": "下午客户多，演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很长的队。设备我借过来去仓库再拿一台。"}
+{"type": "plain_transcript_partial", "at": 68.0, "segment": "seg-8", "start": 57.91, "end": 67.7, "text": "下午客户多，演示区可能会排队，要不要加一台设备？设备我一会儿去仓库再拿一台。"}
+{"type": "transcript_partial", "at": 68.1, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-8", "start": 57.91, "end": 67.7, "text": "设备，我今晚去仓库再拿一。"}
+{"type": "transcript_partial", "at": 68.1, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-8", "start": 57.91, "end": 67.7, "text": "我觉得要加上次张慧就排了很长的队。"}
+{"type": "partial", "at": 68.3, "segment": "seg-9", "text": "We'll"}
+{"type": "segment", "at": 68.9, "segment": "seg-8", "start": 57.91, "end": 67.97, "turns": [{"start": 58.59, "end": 64.17, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "下午客户多，演示区可能会排队，要不要加一台设备？", "note": null}, {"start": 62.92, "end": 66.26, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "我觉得要加，上次展会就排了很长的队。", "note": "overlap"}, {"start": 65.52, "end": 67.9, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "设备我借过去仓库再拿一台。", "note": null}]}
+{"type": "partial", "at": 68.9, "segment": "seg-9", "text": "明早就要试"}
+{"type": "plain_transcript_partial", "at": 69.1, "segment": "seg-9", "start": 67.97, "end": 68.9, "text": "老子要是。"}
+{"type": "plain_transcript", "at": 69.1, "segment": "seg-8", "start": 57.91, "end": 67.97, "text": "下午客户多，演示区可能会排队，要不要加一台设备？设备我一会儿去仓库再拿一台。"}
+{"type": "transcript_partial", "at": 69.1, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 68.9, "text": "明早要是。"}
+{"type": "transcript", "at": 69.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-8", "start": 57.91, "end": 67.97, "text": "下午客户多，演示区可能会排队，要不要加一台设备？"}
+{"type": "transcript", "at": 69.1, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-8", "start": 57.91, "end": 67.97, "text": "设备，我今晚去仓库再拿一台。"}
+{"type": "transcript", "at": 69.1, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-8", "start": 57.91, "end": 67.97, "text": "我觉得要加上次张会就排了很长的队。"}
+{"type": "partial", "at": 69.6, "segment": "seg-9", "text": "明早就要试好"}
+{"type": "plain_transcript_partial", "at": 69.7, "segment": "seg-9", "start": 67.97, "end": 69.5, "text": "嫂子要是好。"}
+{"type": "transcript_partial", "at": 69.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 69.5, "text": "明早要试好。"}
+{"type": "partial", "at": 70.2, "segment": "seg-9", "text": "明早就要试好"}
+{"type": "transcript_partial", "at": 70.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 70.1, "text": "明早就要试好。"}
+{"type": "partial", "at": 70.9, "segment": "seg-9", "text": "明早就要试好。好，那。"}
+{"type": "plain_transcript_partial", "at": 71.0, "segment": "seg-9", "start": 67.97, "end": 70.8, "text": ""}
+{"type": "partial", "at": 71.5, "segment": "seg-9", "text": "名字要叫示好。好，那就这么。"}
+{"type": "plain_transcript_partial", "at": 71.6, "segment": "seg-9", "start": 67.97, "end": 71.4, "text": "老子要是好，好，那就这么。"}
+{"type": "transcript_partial", "at": 71.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-9", "start": 67.97, "end": 71.4, "text": "好，那就这么。"}
+{"type": "transcript_partial", "at": 71.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 71.4, "text": "明早要试好。"}
+{"type": "partial", "at": 72.2, "segment": "seg-9", "text": "名字要叫是好。好，那就这么定了。"}
+{"type": "plain_transcript_partial", "at": 72.3, "segment": "seg-9", "start": 67.97, "end": 72.1, "text": "老子要是好好，那就这么定了。"}
+{"type": "transcript_partial", "at": 72.4, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-9", "start": 67.97, "end": 72.1, "text": "好，那就这么定了。"}
+{"type": "transcript_partial", "at": 72.4, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 72.1, "text": "明早就要试好。"}
+{"type": "partial", "at": 72.8, "segment": "seg-9", "text": "名字要叫示好。好，那就这么定了，大家。"}
+{"type": "plain_transcript_partial", "at": 72.9, "segment": "seg-9", "start": 67.97, "end": 72.7, "text": "老子要是好好，那就这么定了，大家。"}
+{"type": "transcript_partial", "at": 73.0, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-9", "start": 67.97, "end": 72.7, "text": "好，那就这么定了，大家喜。"}
+{"type": "partial", "at": 73.6, "segment": "seg-9", "text": "名字要写好。好，那就这么定了，大家辛苦。没问题。"}
+{"type": "plain_transcript_partial", "at": 73.7, "segment": "seg-9", "start": 67.97, "end": 73.4, "text": "老子要是好好，那就这么定了，大家辛苦。"}
+{"type": "transcript_partial", "at": 73.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-9", "start": 67.97, "end": 73.4, "text": "好，那就这么定了，大家辛苦。"}
+{"type": "transcript_partial", "at": 73.8, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 73.4, "text": "明早就要试好。没问题。"}
+{"type": "partial", "at": 74.2, "segment": "seg-9", "text": "明早就要试好。好，那就这么定了，大家辛苦。没问题。"}
+{"type": "plain_transcript_partial", "at": 74.4, "segment": "seg-9", "start": 67.97, "end": 74.1, "text": "老子要睡好好，那就这么定了，大家辛苦，没问题。"}
+{"type": "segment", "at": 75.0, "segment": "seg-9", "start": 67.97, "end": 74.19, "turns": [{"start": 68.13, "end": 69.22, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "明早就要试好。", "note": "short"}, {"start": 70.05, "end": 73.08, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "好，那就这么定了，大家辛苦。", "note": null}, {"start": 72.62, "end": 73.25, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "没问题。", "note": "short"}, {"start": 73.32, "end": 74.09, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "明天见。", "note": "short"}]}
+{"type": "plain_transcript", "at": 75.1, "segment": "seg-9", "start": 67.97, "end": 74.19, "text": "老子要睡好好，那就这么定了。大家辛苦，没问题。"}
+{"type": "partial", "at": 75.2, "segment": "seg-10", "text": "那"}
+{"type": "transcript", "at": 75.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-9", "start": 67.97, "end": 74.19, "text": "好，那就这么定了，大家辛苦。"}
+{"type": "transcript", "at": 75.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-9", "start": 67.97, "end": 74.19, "text": "早些是好。没问题。"}
+{"type": "transcript_partial", "at": 75.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 75.1, "text": "那。"}
+{"type": "partial", "at": 75.9, "segment": "seg-10", "text": "那第一场"}
+{"type": "plain_transcript_partial", "at": 75.9, "segment": "seg-10", "start": 74.19, "end": 75.8, "text": "那第一场。"}
+{"type": "transcript_partial", "at": 75.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 75.8, "text": "那第一场。"}
+{"type": "partial", "at": 76.5, "segment": "seg-10", "text": "那第一场演示之。"}
+{"type": "plain_transcript_partial", "at": 76.6, "segment": "seg-10", "start": 74.19, "end": 76.4, "text": "那第一场演示之。"}
+{"type": "transcript_partial", "at": 76.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 76.4, "text": "那第一场演示之。"}
+{"type": "partial", "at": 77.2, "segment": "seg-10", "text": "那第一场演示之后"}
+{"type": "plain_transcript_partial", "at": 77.3, "segment": "seg-10", "start": 74.19, "end": 77.1, "text": "那第一场演示之后。"}
+{"type": "transcript_partial", "at": 77.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 77.1, "text": "那第一场演示之后。"}
+{"type": "partial", "at": 77.9, "segment": "seg-10", "text": "那第一场演示之后，客户一般。"}
+{"type": "plain_transcript_partial", "at": 78.0, "segment": "seg-10", "start": 74.19, "end": 77.8, "text": "那第一场演示之后，客户一般。"}
+{"type": "transcript_partial", "at": 78.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 77.8, "text": "那第一场演示之后，客户一般。"}
+{"type": "partial", "at": 78.6, "segment": "seg-10", "text": "那第一场演示之后，客户一般会问价"}
+{"type": "plain_transcript_partial", "at": 78.7, "segment": "seg-10", "start": 74.19, "end": 78.5, "text": "那第一场演示之后，客户一般会问价。"}
+{"type": "transcript_partial", "at": 78.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 78.5, "text": "那第一场演示之后客户一般会问价。"}
+{"type": "partial", "at": 79.3, "segment": "seg-10", "text": "那第一场演示之后，客户一般会问价格。"}
+{"type": "plain_transcript_partial", "at": 79.4, "segment": "seg-10", "start": 74.19, "end": 79.2, "text": "那第一场演示之后，客户一般会问价格。"}
+{"type": "transcript_partial", "at": 79.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 79.2, "text": "那第一场演示之后客户一般会问价格。"}
+{"type": "partial", "at": 80.0, "segment": "seg-10", "text": "那第一场演示之后，客户一般会问价格，谁来回？"}
+{"type": "plain_transcript_partial", "at": 80.1, "segment": "seg-10", "start": 74.19, "end": 79.9, "text": "那第一场演示之后，客户一般会问价格，谁来回答？"}
+{"type": "transcript_partial", "at": 80.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 79.9, "text": "那第一场演示之后客户一般会问价格，谁来回。"}
+{"type": "partial", "at": 80.6, "segment": "seg-10", "text": "那第一场演示之后，客户一般会问价格，谁来回答比较"}
+{"type": "plain_transcript_partial", "at": 80.7, "segment": "seg-10", "start": 74.19, "end": 80.5, "text": "那第一场演示之后，客户一般会问价格，谁来回答比较？"}
+{"type": "transcript_partial", "at": 80.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 80.5, "text": "那第一场演示之后客户一般会问价格，谁来回答比较？"}
+{"type": "partial", "at": 81.3, "segment": "seg-10", "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？价格会问及我们。"}
+{"type": "plain_transcript_partial", "at": 81.4, "segment": "seg-10", "start": 74.19, "end": 81.1, "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？"}
+{"type": "transcript_partial", "at": 81.4, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 81.1, "text": "那第一场演示之后客户一般会问价格，谁来回答比较合适？"}
+{"type": "partial", "at": 81.9, "segment": "seg-10", "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？价格的问题我来回答吧。"}
+{"type": "partial", "at": 82.2, "segment": "seg-11", "text": "我。"}
+{"type": "segment", "at": 82.5, "segment": "seg-10", "start": 74.19, "end": 81.79, "turns": [{"start": 74.97, "end": 81.13, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？", "note": null}, {"start": 80.01, "end": 81.71, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "价格的问题我来回答吧。", "note": "overlap"}]}
+{"type": "plain_transcript", "at": 82.6, "segment": "seg-10", "start": 74.19, "end": 81.79, "text": "那第一场演示之后，客户一般会问价格，谁来回答比较合适？"}
+{"type": "transcript", "at": 82.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-10", "start": 74.19, "end": 81.79, "text": "那第一场演示之后客户一般会问价格，谁来回答比较合适？"}
+{"type": "transcript", "at": 82.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-10", "start": 74.19, "end": 81.79, "text": "价格的问题，我来回答吧。"}
+{"type": "partial", "at": 82.7, "segment": "seg-11", "text": "我对报价"}
+{"type": "plain_transcript_partial", "at": 82.8, "segment": "seg-11", "start": 81.79, "end": 82.7, "text": "我最搞笑。"}
+{"type": "transcript_partial", "at": 82.9, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 82.7, "text": "我最造价。"}
+{"type": "partial", "at": 83.4, "segment": "seg-11", "text": "我对报价单比较熟。"}
+{"type": "plain_transcript_partial", "at": 83.5, "segment": "seg-11", "start": 81.79, "end": 83.4, "text": "我对赵家家比较熟。"}
+{"type": "transcript_partial", "at": 83.6, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 83.4, "text": "我对照价将比较数。"}
+{"type": "partial", "at": 84.2, "segment": "seg-11", "text": "我对报价单比较熟悉。不对，价格。"}
+{"type": "plain_transcript_partial", "at": 84.2, "segment": "seg-11", "start": 81.79, "end": 84.1, "text": "我对造价家比较熟悉。"}
+{"type": "transcript_partial", "at": 84.3, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 84.1, "text": "不是这个。"}
+{"type": "transcript_partial", "at": 84.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 84.1, "text": "我对造价家比较熟悉。"}
+{"type": "partial", "at": 84.8, "segment": "seg-11", "text": "我对报价单比较熟悉。不对，价格还是这样。"}
+{"type": "plain_transcript_partial", "at": 84.8, "segment": "seg-11", "start": 81.79, "end": 84.7, "text": "我对报价单比较熟悉，价格还是到。"}
+{"type": "transcript_partial", "at": 84.9, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 84.7, "text": "不对，这个还是断线。"}
+{"type": "partial", "at": 85.5, "segment": "seg-11", "text": "我对报价单比较熟悉。不对，价格还是让销售来说。"}
+{"type": "plain_transcript_partial", "at": 85.6, "segment": "seg-11", "start": 81.79, "end": 85.4, "text": "我对造价箱比较熟悉，价格还是照销售来说。"}
+{"type": "transcript_partial", "at": 85.6, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 85.4, "text": "这个还是让销售来说。"}
+{"type": "transcript_partial", "at": 85.6, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 85.4, "text": "我对造价将比较熟悉。"}
+{"type": "partial", "at": 86.2, "segment": "seg-11", "text": "我对报价单比较熟悉。不对，价格还是让销售来说，我们只。"}
+{"type": "plain_transcript_partial", "at": 86.3, "segment": "seg-11", "start": 81.79, "end": 86.1, "text": "我对造价将比较熟悉。其实价格还是对销售来说，我们。"}
+{"type": "transcript_partial", "at": 86.4, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 86.1, "text": "不过这个还是算销售来说，我们只。"}
+{"type": "partial", "at": 86.8, "segment": "seg-11", "text": "我对报价单比较熟悉。不对，价格还是让销售来说，我们只介绍中文。"}
+{"type": "plain_transcript_partial", "at": 87.0, "segment": "seg-11", "start": 81.79, "end": 86.8, "text": "我最赵家将，别笑，不是。价格还是照销售来说，我们只介绍中文。"}
+{"type": "transcript_partial", "at": 87.1, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 86.8, "text": "我对报价单比较熟悉。"}
+{"type": "transcript_partial", "at": 87.1, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 86.8, "text": "这个还是让销售来说，我们只介绍功能。"}
+{"type": "partial", "at": 87.6, "segment": "seg-11", "text": "我对报价单比较熟悉。不对，价格还是让销售来说，我们只介绍中文就好。对对。"}
+{"type": "plain_transcript_partial", "at": 87.7, "segment": "seg-11", "start": 81.79, "end": 87.4, "text": "我对造价将比较熟悉，对价格还是让销售来说，我们只介绍功能就好。"}
+{"type": "transcript_partial", "at": 87.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 87.4, "text": "我对造价将比较熟悉。"}
+{"type": "transcript_partial", "at": 87.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 87.4, "text": "不对，价格还是让销售来说，我们只介绍功能就好。"}
+{"type": "enrollment", "at": 88.5, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "version": "18b15a030d46f92b", "speech": 10.0, "first_ready": 22.3, "ranges": [[16.38, 21.53], [35.2, 37.11], [37.44, 39.68], [83.96, 85.44]], "audio": ""}
+{"type": "segment", "at": 88.5, "segment": "seg-11", "start": 81.79, "end": 87.83, "turns": [{"start": 81.95, "end": 83.67, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "我对报价单比较熟悉。", "note": "overlap"}, {"start": 83.07, "end": 87.33, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "不对，价格还是让销售来说，我们只介绍中文就好。", "note": null}, {"start": 86.97, "end": 87.75, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "对对对。", "note": "short"}]}
+{"type": "plain_transcript", "at": 88.6, "segment": "seg-11", "start": 81.79, "end": 87.83, "text": "我对造价专业比较熟悉，对对，价格还是让销售来说，我们只介绍功能就好。对对对。"}
+{"type": "transcript", "at": 88.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-11", "start": 81.79, "end": 87.83, "text": "对对对。"}
+{"type": "transcript", "at": 88.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-11", "start": 81.79, "end": 87.83, "text": "我对造价将比较熟悉。"}
+{"type": "transcript", "at": 88.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-11", "start": 81.79, "end": 87.83, "text": "不对，价格还是让销售来说，我们只介绍功能就好。"}
+{"type": "partial", "at": 88.8, "segment": "seg-12", "text": "那我只有。"}
+{"type": "transcript_partial", "at": 88.9, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 88.7, "text": "那我就。"}
+{"type": "partial", "at": 89.4, "segment": "seg-12", "text": "那我就直接删。"}
+{"type": "plain_transcript_partial", "at": 89.4, "segment": "seg-12", "start": 87.83, "end": 89.3, "text": "那我就直接。"}
+{"type": "transcript_partial", "at": 89.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 89.3, "text": "那我就直接杀。"}
+{"type": "partial", "at": 90.1, "segment": "seg-12", "text": "那我就直接按商品功能"}
+{"type": "plain_transcript_partial", "at": 90.1, "segment": "seg-12", "start": 87.83, "end": 90.0, "text": "那我就直接产品中能。"}
+{"type": "transcript_partial", "at": 90.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 90.0, "text": "那我就直接产品功能。"}
+{"type": "partial", "at": 90.8, "segment": "seg-12", "text": "那我就直接按商品功能和演示效"}
+{"type": "plain_transcript_partial", "at": 90.8, "segment": "seg-12", "start": 87.83, "end": 90.7, "text": "那我就只加产品功能和演示效果。"}
+{"type": "transcript_partial", "at": 90.9, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 90.7, "text": "那我就只加产品功能和演示效果。"}
+{"type": "partial", "at": 91.5, "segment": "seg-12", "text": "那我就只加商品功能和演示效果，不。"}
+{"type": "plain_transcript_partial", "at": 91.6, "segment": "seg-12", "start": 87.83, "end": 91.4, "text": "那我就只加产品功能和演示效果，不。"}
+{"type": "partial", "at": 92.1, "segment": "seg-12", "text": "那我就只加商品功能和演示效果，不提具体项。"}
+{"type": "plain_transcript_partial", "at": 92.2, "segment": "seg-12", "start": 87.83, "end": 92.0, "text": "那我就只加产品功能和演示效果，不提具体价。"}
+{"type": "transcript_partial", "at": 92.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 92.0, "text": "那我就只讲产品功能和演示效果，不提具体价。"}
+{"type": "partial", "at": 92.7, "segment": "seg-12", "text": "那我就只加商品功能和演示效果，不提具体价格。"}
+{"type": "plain_transcript_partial", "at": 92.8, "segment": "seg-12", "start": 87.83, "end": 92.6, "text": "那我就只加产品功能和演示效果，不提具体价格。"}
+{"type": "transcript_partial", "at": 92.9, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-12", "start": 87.83, "end": 92.6, "text": "嗯。"}
+{"type": "transcript_partial", "at": 92.9, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 92.6, "text": "那我就只讲产品功能和演示效果，不提具体价格。"}
+{"type": "partial", "at": 93.3, "segment": "seg-12", "text": "那我就只加商品功能和演示效果，不提具体价格。下。"}
+{"type": "transcript_partial", "at": 93.5, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-12", "start": 87.83, "end": 93.2, "text": ""}
+{"type": "transcript_partial", "at": 93.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 93.2, "text": "那我就只加产品功能和演示效果，不提具体价格。"}
+{"type": "partial", "at": 94.0, "segment": "seg-12", "text": "那我就只加商品功能和演示效果，不提具体价格。下午客户。"}
+{"type": "plain_transcript_partial", "at": 94.2, "segment": "seg-12", "start": 87.83, "end": 93.9, "text": "那我就只加产品功能和演示效果，不提具体价格。下午客户。"}
+{"type": "transcript_partial", "at": 94.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-12", "start": 87.83, "end": 93.9, "text": "下午客户。"}
+{"type": "transcript_partial", "at": 94.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 93.9, "text": "那我就只讲产品功能和演示效果，不提具体价格。"}
+{"type": "enrollment", "at": 95.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "version": "485ca485877397f0", "speech": 10.0, "first_ready": 16.2, "ranges": [[9.24, 15.33], [53.78, 56.17], [88.22, 90.22]], "audio": ""}
+{"type": "segment", "at": 95.2, "segment": "seg-12", "start": 87.83, "end": 94.4, "turns": [{"start": 88.16, "end": 92.28, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "那我就只加商品功能和演示效果，不提具体价格。", "note": null}, {"start": 93.04, "end": 94.34, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "下午客户多。", "note": null}]}
+{"type": "partial", "at": 95.2, "segment": "seg-13", "text": "Yeah."}
+{"type": "plain_transcript", "at": 95.4, "segment": "seg-12", "start": 87.83, "end": 94.4, "text": "那我就只加产品功能和演示效果，不提具体价格。下午客户多。"}
+{"type": "partial", "at": 95.4, "segment": "seg-13", "text": "演示区。"}
+{"type": "transcript", "at": 95.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-12", "start": 87.83, "end": 94.4, "text": "下午客户多。"}
+{"type": "transcript", "at": 95.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-12", "start": 87.83, "end": 94.4, "text": "那我就只加产品功能和演示效果，不提具体价格。"}
+{"type": "plain_transcript_partial", "at": 95.5, "segment": "seg-13", "start": 94.4, "end": 95.3, "text": "演示区。"}
+{"type": "partial", "at": 96.1, "segment": "seg-13", "text": "演示区可能会。"}
+{"type": "plain_transcript_partial", "at": 96.1, "segment": "seg-13", "start": 94.4, "end": 96.0, "text": "演示区可能会。"}
+{"type": "transcript_partial", "at": 96.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-13", "start": 94.4, "end": 96.0, "text": "演示区可能会。"}
+{"type": "partial", "at": 96.6, "segment": "seg-13", "text": "演示区可能会排队。"}
+{"type": "plain_transcript_partial", "at": 96.7, "segment": "seg-13", "start": 94.4, "end": 96.6, "text": "演示区可能会排队。"}
+{"type": "transcript_partial", "at": 96.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-13", "start": 94.4, "end": 96.6, "text": "演示区可能会排队。"}
+{"type": "partial", "at": 97.4, "segment": "seg-13", "text": "演示区可能会排队，要不要。"}
+{"type": "plain_transcript_partial", "at": 97.5, "segment": "seg-13", "start": 94.4, "end": 97.3, "text": "演示区可能会排队，要不要？"}
+{"type": "transcript_partial", "at": 97.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-13", "start": 94.4, "end": 97.3, "text": "演示区可能会排队，要不要？"}
+{"type": "partial", "at": 98.1, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台？我觉得要。"}
+{"type": "plain_transcript_partial", "at": 98.2, "segment": "seg-13", "start": 94.4, "end": 98.0, "text": "演示区可能会排队，要不要加一台？"}
+{"type": "transcript_partial", "at": 98.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-13", "start": 94.4, "end": 98.0, "text": "演示区可能会排队，要不要加一台？"}
+{"type": "partial", "at": 98.7, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台设备？我这个要加。"}
+{"type": "plain_transcript_partial", "at": 98.7, "segment": "seg-13", "start": 94.4, "end": 98.6, "text": "演示区可能会排队，要不要加一台设备？"}
+{"type": "transcript_partial", "at": 98.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-13", "start": 94.4, "end": 98.6, "text": "我觉得要加。"}
+{"type": "transcript_partial", "at": 98.7, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-13", "start": 94.4, "end": 98.6, "text": "演示区可能会排队，要不要加一台设备？"}
+{"type": "partial", "at": 99.3, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台设备？我觉得要加，上次张慧。"}
+{"type": "transcript_partial", "at": 99.7, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-13", "start": 94.4, "end": 99.3, "text": "我觉得要加上次张。"}
+{"type": "partial", "at": 100.0, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了。"}
+{"type": "transcript_partial", "at": 100.2, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-13", "start": 94.4, "end": 99.9, "text": "我觉得要加上次商会就来了。"}
+{"type": "partial", "at": 100.9, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很长的队。设备我见。"}
+{"type": "transcript_partial", "at": 101.1, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-13", "start": 94.4, "end": 100.6, "text": "我觉得要加，上次张会就排了很长的队。"}
+{"type": "partial", "at": 101.4, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很长的队。设备我见过。"}
+{"type": "transcript_partial", "at": 101.6, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-13", "start": 94.4, "end": 101.2, "text": "我觉得要加上次商会就排了很长的队。"}
+{"type": "partial", "at": 102.1, "segment": "seg-13", "text": "演示区可能会排队，要不要加一台设备？我觉得要加，上次展会就排了很长的队。设备我见过，是仓库在哪？"}
+{"type": "plain_transcript_partial", "at": 102.2, "segment": "seg-13", "start": 94.4, "end": 101.9, "text": "演示区可能会排队，要不要加一台设备？我今晚去仓库再拿。"}
+{"type": "transcript_partial", "at": 102.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-13", "start": 94.4, "end": 101.9, "text": "设备我今晚去仓库再拿。"}
+{"type": "partial", "at": 102.7, "segment": "seg-14", "text": "We"}
+{"type": "speakers", "at": 103.2, "speakers": [{"id": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "enrolled": true, "progress": 10.0, "first_ready": 8.8, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "enrolled": true, "progress": 10.0, "first_ready": 16.2, "known": null, "suspect": null, "name": null}, {"id": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "enrolled": true, "progress": 10.0, "first_ready": 22.3, "known": null, "suspect": null, "name": null}]}
+{"type": "enrollment", "at": 103.2, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "version": "a85c745e2730682b", "speech": 10.0, "first_ready": 8.8, "ranges": [[1.63, 8.49], [40.55, 42.28], [94.6, 97.04]], "audio": ""}
+{"type": "segment", "at": 103.2, "segment": "seg-13", "start": 94.4, "end": 102.42, "turns": [{"start": 94.56, "end": 98.61, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "演示区可能会排队，要不要加一台设备？", "note": null}, {"start": 97.34, "end": 100.71, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "我觉得要加，上次展会就排了很长的队。", "note": "overlap"}, {"start": 99.98, "end": 102.36, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "设备我监管去仓库再拿一台。", "note": null}]}
+{"type": "partial", "at": 103.4, "segment": "seg-14", "text": "明早就要试"}
+{"type": "plain_transcript", "at": 103.4, "segment": "seg-13", "start": 94.4, "end": 102.42, "text": "演示区可能会排队，要不要加一台设备？我今晚去仓库再拿一台。"}
+{"type": "plain_transcript_partial", "at": 103.4, "segment": "seg-14", "start": 102.42, "end": 103.3, "text": "明早就要。"}
+{"type": "transcript_partial", "at": 103.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-14", "start": 102.42, "end": 103.3, "text": "明早就要。"}
+{"type": "transcript", "at": 103.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-13", "start": 94.4, "end": 102.42, "text": "演示区可能会排队，要不要加一台设备？"}
+{"type": "transcript", "at": 103.5, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-13", "start": 94.4, "end": 102.42, "text": "设备我今晚去仓库再拿一台。"}
+{"type": "transcript", "at": 103.5, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "segment": "seg-13", "start": 94.4, "end": 102.42, "text": "我觉得要加上次商会就排了很长的队。"}
+{"type": "partial", "at": 104.0, "segment": "seg-14", "text": "明早就要试好"}
+{"type": "plain_transcript_partial", "at": 104.1, "segment": "seg-14", "start": 102.42, "end": 104.0, "text": "嫂子要是好。"}
+{"type": "transcript_partial", "at": 104.2, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-14", "start": 102.42, "end": 104.0, "text": "明早就要试好。"}
+{"type": "partial", "at": 104.7, "segment": "seg-14", "text": "明早就要试好"}
+{"type": "plain_transcript_partial", "at": 104.7, "segment": "seg-14", "start": 102.42, "end": 104.6, "text": "嫂子，要是好。"}
+{"type": "partial", "at": 105.3, "segment": "seg-14", "text": "明早就要试好。好。"}
+{"type": "plain_transcript_partial", "at": 105.4, "segment": "seg-14", "start": 102.42, "end": 105.2, "text": "嫂子，要是好好。"}
+{"type": "partial", "at": 106.0, "segment": "seg-14", "text": "明早就要试好。好，那就这么。"}
+{"type": "plain_transcript_partial", "at": 106.1, "segment": "seg-14", "start": 102.42, "end": 105.9, "text": ""}
+{"type": "transcript_partial", "at": 106.1, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-14", "start": 102.42, "end": 105.9, "text": "好，那就这么。"}
+{"type": "partial", "at": 106.7, "segment": "seg-14", "text": "明早就要试好。好，那就这么定了。"}
+{"type": "plain_transcript_partial", "at": 106.8, "segment": "seg-14", "start": 102.42, "end": 106.5, "text": "老子要是好好，那就这么定了。"}
+{"type": "transcript_partial", "at": 106.8, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-14", "start": 102.42, "end": 106.5, "text": "好，那就这么定了。"}
+{"type": "partial", "at": 107.4, "segment": "seg-14", "text": "明早就要试好。好，那就这么定了，大家。"}
+{"type": "plain_transcript_partial", "at": 107.4, "segment": "seg-14", "start": 102.42, "end": 107.2, "text": "老子要是好好，那就这么定了，大家喜。"}
+{"type": "transcript_partial", "at": 107.5, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-14", "start": 102.42, "end": 107.2, "text": "好，那就这么定了，大家喜。"}
+{"type": "partial", "at": 108.1, "segment": "seg-14", "text": "明早就要试好。好，那就这么定了，大家辛苦。没问题。"}
+{"type": "plain_transcript_partial", "at": 108.1, "segment": "seg-14", "start": 102.42, "end": 107.8, "text": "老子要睡好好，那就这么定了。大家辛苦。"}
+{"type": "transcript_partial", "at": 108.3, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-14", "start": 102.42, "end": 107.8, "text": "明早就要试好。没问题。"}
+{"type": "transcript_partial", "at": 108.3, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-14", "start": 102.42, "end": 107.8, "text": "好，那就这么定了，大家辛苦。"}
+{"type": "partial", "at": 108.5, "segment": "seg-14", "text": "明早就要试好。好，那就这么定了，大家辛苦。没问题。"}
+{"type": "plain_transcript_partial", "at": 108.6, "segment": "seg-14", "start": 102.42, "end": 108.4, "text": "老子要睡好好，那就这么定了，大家辛苦。"}
+{"type": "segment", "at": 109.7, "segment": "seg-14", "start": 102.42, "end": 108.65, "turns": [{"start": 102.58, "end": 103.67, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "明早就要试好。", "note": "short"}, {"start": 104.5, "end": 107.47, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "text": "好，那就这么定了，大家辛苦。", "note": null}, {"start": 107.07, "end": 107.7, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "text": "没问题。", "note": "short"}, {"start": 107.77, "end": 108.54, "speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "text": "明天见。", "note": "short"}]}
+{"type": "plain_transcript", "at": 109.8, "segment": "seg-14", "start": 102.42, "end": 108.65, "text": "老子要是好好，那就这么定了。大家辛苦，没问题。"}
+{"type": "transcript", "at": 109.9, "speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "segment": "seg-14", "start": 102.42, "end": 108.65, "text": "好，那就这么定了，大家辛苦。"}
+{"type": "transcript", "at": 109.9, "speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "segment": "seg-14", "start": 102.42, "end": 108.65, "text": "明早就要试好。没问题。"}
+{"type": "target_progress", "stage": "draining", "pending": 0, "completed": 0, "total": 0}
+{"type": "profiles", "at": 111.03, "profiles": [{"speaker": "spk_1796122075647_cb9820bbfc9847afae979124de592564", "speaker_label": "spk_1796122075", "speaker_created_at_s": 1796122075, "known": null, "suspect": null, "name": null, "name_evidence": null, "hotwords": [], "speech": 10.0}, {"speaker": "spk_1796122083088_0f3afafa262a4030a346e3316295342b", "speaker_label": "spk_1796122083", "speaker_created_at_s": 1796122083, "known": null, "suspect": null, "name": null, "name_evidence": null, "hotwords": [], "speech": 10.0}, {"speaker": "spk_1796122089215_10829172a8ed46b0a7c15ce6d20eada5", "speaker_label": "spk_1796122089", "speaker_created_at_s": 1796122089, "known": null, "suspect": null, "name": null, "name_evidence": null, "hotwords": [], "speech": 10.0}]}
+{"type": "done"}

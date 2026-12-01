@@ -1,0 +1,268 @@
+package ai.fourhz.meeting.stream
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** 一个说话人。[label] 是本场按第一次出现的顺序编的号（服务端编号不透明，不能拿来排序或显示）。 */
+data class Speaker(
+    val id: String,
+    val label: Int,
+    val enrolled: Boolean,
+    val progress: Double,
+    val name: String?,
+    /** 认出的已知的人（客户端自己的人物 id），以及是自动认出还是用户确认的。 */
+    val knownId: String?,
+    val knownConfirmed: Boolean,
+    /** 疑似的已知的人，等用户确认。 */
+    val suspectId: String?,
+) {
+    fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: "说话人$label"
+}
+
+/** 转写区的一行。speakerId 为空的是还没分人的实时文字（「正在听…」）。 */
+data class Line(
+    val key: String,
+    val speakerId: String?,
+    /** 段号：服务端给的不透明字符串（如 "seg-12"），只用来对应同一段的结果，不能拿来排序。 */
+    val segment: String,
+    val start: Double,
+    val end: Double,
+    val text: String,
+    /** 还会变（中间结果），用次要色显示。 */
+    val partial: Boolean,
+    /** 未注册的人的初步分人结果。 */
+    val preliminary: Boolean,
+    /** 这一段这个人的识别失败了（不是没说话）。 */
+    val failed: Boolean = false,
+)
+
+data class Enrollment(val speakerId: String, val version: String, val audioBase64: String, val speech: Double)
+
+/** 会话里需要告诉用户的事，同一原因只出现一次。 */
+enum class Notice { LLM_UNAVAILABLE, SERVICE_ERROR, SPEAKER_LIMIT }
+
+data class MeetingSnapshot(
+    val sessionId: String?,
+    val readySeconds: Double,
+    val speakers: List<Speaker>,
+    val lines: List<Line>,
+    /** stop 之后还在等的识别段数，null 表示没在等。 */
+    val pendingTargets: Int?,
+    val notices: Set<Notice>,
+    val done: Boolean,
+    /** 服务端识别网关中途关闭：之后的音频不会再处理。 */
+    val gatewayClosed: Boolean,
+)
+
+/**
+ * 把多人会议转写服务的事件折叠成界面状态。规则与网页版 meeting-transcriber.js 的 receive() 一致：
+ * 行以「说话人:段号」为键、按 start 排序；transcript 替换同段的中间结果和初步结果；speakers 每次是完整列表，
+ * 消失的编号说明已并到别人身上；done 时去掉已注册的人没有按人转写的初步结果（多是语气声、噪声）。
+ * 纯 Kotlin，不依赖安卓，录好的事件流可以直接回放测试。
+ */
+class MeetingReducer(initialReadySeconds: Double = 2.0) {
+    private var sessionId: String? = null
+    private var readySeconds = initialReadySeconds
+    private val roster = LinkedHashMap<String, Speaker>()
+    private val labels = HashMap<String, Int>()
+    private var nextLabel = 1
+    private val mergedInto = HashMap<String, String>()
+    private val rows = LinkedHashMap<String, Line>()
+    /** 段第一次出现的顺序：同一开始时间的行按它排。 */
+    private val order = HashMap<String, Int>()
+    private var pendingTargets: Int? = null
+    private val notices = LinkedHashSet<Notice>()
+    private var done = false
+    private var gatewayClosed = false
+    val enrollments = LinkedHashMap<String, Enrollment>()
+    val memories = LinkedHashMap<String, JSONObject>()
+    var profiles: JSONArray? = null
+        private set
+    /** 发言时间轴：每个 MOSS turn 的说话人和起止时间。 */
+    val turns = ArrayList<Triple<String, Double, Double>>()
+
+    private fun canon(id: String): String {
+        var current = id
+        repeat(16) { current = mergedInto[current] ?: return current }
+        return current
+    }
+
+    private fun label(id: String): Int = labels.getOrPut(id) { nextLabel++ }
+
+    /**
+     * 当前状态。不分人的原文（plain:）在同一段已有初步分人结果时不显示，免得同一句话出现两次；
+     * [forSave] 时都保留：没人注册好时那是这段唯一的文字。
+     */
+    fun snapshot(forSave: Boolean = false): MeetingSnapshot = MeetingSnapshot(
+        sessionId = sessionId,
+        readySeconds = readySeconds,
+        speakers = roster.values.toList(),
+        lines = rows.values.filter { line ->
+            forSave || !line.key.startsWith("plain:") || rows.values.none { it.preliminary && it.segment == line.segment && it.text.isNotBlank() }
+        }.sortedWith(compareBy<Line> { it.start }.thenBy { order[it.segment] ?: Int.MAX_VALUE }.thenBy { it.speakerId?.let { id -> labels[id] } ?: Int.MAX_VALUE }),
+        pendingTargets = pendingTargets,
+        notices = notices.toSet(),
+        done = done,
+        gatewayClosed = gatewayClosed,
+    )
+
+    /** 处理一条服务端事件（JSON 文本帧）。返回 false 表示这条事件不改变界面。 */
+    fun receive(raw: String): Boolean = receive(JSONObject(raw))
+
+    fun receive(event: JSONObject): Boolean {
+        val type = event.optString("type")
+        val speaker = event.optString("speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
+        val segment = event.opt("segment")?.toString() ?: ""
+        val key = "$speaker:$segment"
+        if (segment.isNotEmpty()) order.getOrPut(segment) { order.size }
+        when (type) {
+            "ready" -> {
+                sessionId = event.optString("session_id").ifEmpty { null }
+                val seconds = event.optDouble("reference_ready_seconds", Double.NaN)
+                if (seconds > 0) readySeconds = seconds
+            }
+            "speakers" -> {
+                val list = event.optJSONArray("speakers") ?: JSONArray()
+                val next = LinkedHashMap<String, Speaker>()
+                for (i in 0 until list.length()) {
+                    val s = list.getJSONObject(i)
+                    val id = s.getString("id")
+                    val known = s.optJSONObject("known")
+                    val suspect = s.optJSONObject("suspect")
+                    next[id] = Speaker(
+                        id = id,
+                        label = label(id),
+                        enrolled = s.optBoolean("enrolled"),
+                        progress = s.optDouble("progress", 0.0).let { if (it.isNaN()) 0.0 else it },
+                        name = s.optString("name").takeIf { it.isNotBlank() && it != "null" },
+                        knownId = known?.optString("id")?.ifEmpty { null },
+                        knownConfirmed = known?.optString("match") == "confirmed",
+                        suspectId = suspect?.optString("id")?.ifEmpty { null },
+                    )
+                }
+                val removed = roster.keys - next.keys
+                roster.clear(); roster.putAll(next)
+                rows.entries.removeIf { it.value.speakerId in removed }
+                removed.forEach { enrollments.remove(it); memories.remove(it) }
+            }
+            "speaker_merge" -> {
+                val from = event.optString("from_speaker"); val into = event.optString("into_speaker")
+                if (from.isEmpty() || into.isEmpty() || from == into) return false
+                mergedInto[from] = into
+                val moved = rows.values.filter { it.speakerId == from }
+                moved.forEach { rows.remove(it.key) }
+                for (row in moved) {
+                    val k = "$into:${row.segment}"
+                    if (!rows.containsKey(k)) rows[k] = row.copy(key = k, speakerId = into)
+                }
+                for (i in turns.indices) if (turns[i].first == from) turns[i] = turns[i].copy(first = into)
+                roster.remove(from)
+            }
+            "enrollment" -> {
+                val audio = event.optString("audio")
+                if (speaker != null && audio.isNotEmpty()) enrollments[speaker] = Enrollment(speaker, event.optString("version"), audio, event.optDouble("speech", 0.0))
+                return false
+            }
+            "memory" -> {
+                if (speaker != null) memories[speaker] = event.optJSONObject("memory") ?: JSONObject()
+                return false
+            }
+            "profiles" -> { profiles = event.optJSONArray("profiles"); return false }
+            // 不分人的整段原文：只在这一段还没有任何人的按人转写时显示（多是还没人注册好时），有了就让位。
+            "plain_transcript", "plain_transcript_partial" -> {
+                val k = "plain:$segment"
+                val partial = type == "plain_transcript_partial"
+                val text = event.optString("text")
+                if (partial && rows[k]?.partial == false) return false
+                if (text.isBlank()) return rows.remove(k) != null
+                if (rows.values.any { it.segment == segment && it.speakerId != null && !it.preliminary && it.text.isNotEmpty() }) return false
+                rows.remove("live:$segment")
+                val s = event.optDouble("start", 0.0)
+                rows[k] = Line(k, null, segment, s, event.optDouble("end", s), text, partial = partial, preliminary = false)
+            }
+            "partial" -> {
+                val text = event.optString("text")
+                val owned = rows.values.any { it.segment == segment && it.speakerId != null && it.text.isNotEmpty() && !it.preliminary }
+                if (text.isEmpty()) rows.remove("live:$segment")
+                else if (!owned) rows["live:$segment"] = Line("live:$segment", null, segment, Double.MAX_VALUE, Double.MAX_VALUE, text, partial = true, preliminary = false)
+            }
+            "segment" -> {
+                val list = event.optJSONArray("turns") ?: JSONArray()
+                rows.remove("live:$segment")
+                for (i in 0 until list.length()) {
+                    val t = list.getJSONObject(i)
+                    val who = t.optString("speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
+                    val start = t.optDouble("start", 0.0); val end = t.optDouble("end", start)
+                    if (who != null) turns.add(Triple(who, start, end))
+                    if (!rows.containsKey("$who:$segment")) {
+                        val k = "pre:$segment:$i"
+                        rows[k] = Line(k, who, segment, start, end, t.optString("text"), partial = true, preliminary = true)
+                    }
+                }
+            }
+            "transcript", "transcript_partial" -> {
+                if (speaker == null) return false
+                val partial = type == "transcript_partial"
+                val text = event.optString("text")
+                if (partial && rows[key]?.partial == false) return false
+                if (partial && text.isBlank()) { return rows.remove(key) != null }
+                if (!partial || text.isNotEmpty()) { rows.remove("live:$segment"); if (!partial) rows.remove("plain:$segment") }
+                val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
+                var start = if (event.has("start")) event.optDouble("start") else rows[key]?.start
+                val it = rows.entries.iterator()
+                while (it.hasNext()) {
+                    val row = it.next().value
+                    if (!row.preliminary || row.segment != segment) continue
+                    if (row.speakerId == speaker) { if (start == null) start = row.start; it.remove() }
+                    else if (!partial && (row.speakerId == null || row.speakerId in enrolled)) it.remove()
+                }
+                val s = start ?: 0.0
+                rows[key] = Line(key, speaker, segment, s, event.optDouble("end", s), text, partial = partial, preliminary = false)
+            }
+            "transcript_edit" -> {
+                val row = rows[key] ?: return false
+                rows[key] = row.copy(text = event.optString("text"))
+            }
+            "target_failure" -> {
+                if (speaker == null || rows.containsKey(key)) return false
+                val s = event.optDouble("start", 0.0)
+                rows[key] = Line(key, speaker, segment, s, event.optDouble("end", s), "", partial = false, preliminary = false, failed = true)
+            }
+            "target_progress" -> pendingTargets = event.optInt("pending", 0)
+            "llm_error" -> if (!notices.add(Notice.LLM_UNAVAILABLE)) return false
+            "speaker_limit" -> if (!notices.add(Notice.SPEAKER_LIMIT)) return false
+            "error" -> {
+                if (event.optString("code") == "gateway_closed" || event.optBoolean("fatal")) gatewayClosed = true
+                notices.add(Notice.SERVICE_ERROR)
+            }
+            "done" -> {
+                done = true
+                pendingTargets = null
+                val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
+                if (enrolled.isNotEmpty()) rows.entries.removeIf { it.value.preliminary && (it.value.speakerId == null || it.value.speakerId in enrolled) }
+                rows.entries.removeIf { it.value.speakerId == null && (it.value.partial || it.value.key.startsWith("live:")) }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** 整场的纯文字稿（导出、保存用）：只取已出字的行。 */
+    fun transcriptText(): String {
+        val snap = snapshot(forSave = true)
+        val names = snap.speakers.associate { it.id to it.displayName() }
+        return snap.lines.filter { it.text.isNotBlank() && !it.partial }.joinToString("\n") { line ->
+            "${line.speakerId?.let { names[it] } ?: UNASSIGNED} ${clock(line.start)}：${line.text}"
+        }
+    }
+
+    companion object {
+        /** 没认出是谁说的整段原文，显示和保存时用这个名字。 */
+        const val UNASSIGNED = "未确认说话人"
+
+        fun clock(seconds: Double): String {
+            val total = seconds.coerceAtLeast(0.0).toLong()
+            return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60) else "%02d:%02d".format(total / 60, total % 60)
+        }
+    }
+}

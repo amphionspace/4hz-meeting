@@ -1,0 +1,210 @@
+package ai.fourhz.meeting.service
+
+import ai.fourhz.meeting.audio.AudioSource
+import ai.fourhz.meeting.audio.FRAME_BYTES
+import ai.fourhz.meeting.data.IncompleteReason
+import ai.fourhz.meeting.data.Meeting
+import ai.fourhz.meeting.data.MeetingStatus
+import ai.fourhz.meeting.data.MeetingStore
+import ai.fourhz.meeting.data.People
+import ai.fourhz.meeting.data.SavedLine
+import ai.fourhz.meeting.data.SavedSpeaker
+import ai.fourhz.meeting.data.Settings
+import ai.fourhz.meeting.stream.MeetingReducer
+import ai.fourhz.meeting.stream.MeetingSnapshot
+import ai.fourhz.meeting.stream.StreamClient
+import ai.fourhz.meeting.stream.StreamFailure
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONObject
+import java.io.FileOutputStream
+import java.util.UUID
+
+enum class Phase { IDLE, LIVE, FINISHING }
+
+/** 转写这一路的状态，状态条按它显示文字（不只靠颜色）。 */
+enum class Transcribing { CONNECTING, ON, PAUSED_NETWORK, SERVICE_DOWN, AUTH_FAILED, AUDIO_ONLY }
+
+data class LiveState(
+    val phase: Phase = Phase.IDLE,
+    val meetingId: String? = null,
+    val imported: Boolean = false,
+    val title: String = "",
+    val elapsed: Double = 0.0,
+    /** 导入文件的总时长。 */
+    val total: Double? = null,
+    val transcribing: Transcribing = Transcribing.CONNECTING,
+    val snapshot: MeetingSnapshot? = null,
+    /** 结束后可以「不等了，先保存」。 */
+    val canSkipWait: Boolean = false,
+    /** 刚保存好的会议，界面跳到详情后清掉。 */
+    val savedId: String? = null,
+    /** 没能开始的原因（麦克风被占用、文件读不出来），常驻显示直到用户关掉。 */
+    val error: String? = null,
+    /** 用户在会中改的名字（只在本机，优先于服务端的名字）。 */
+    val names: Map<String, String> = emptyMap(),
+    /** 开会时带上的已知的人：人物 id → 名字（疑似确认时显示）。 */
+    val knownNames: Map<String, String> = emptyMap(),
+    /** 刚保存的这场记住/更新了几位，详情页提示一次。 */
+    val remembered: Int = 0,
+)
+
+/**
+ * 一场会议（或一次导入）的全过程：音频来源 → 本地录音文件 + 转写服务 → 事件折叠 → 结束收尾 → 保存。
+ * 同一时间只有一场。由 [MeetingService]（前台服务）驱动，界面只读 [state]。
+ */
+object MeetingController {
+    private val _state = MutableStateFlow(LiveState())
+    val state: StateFlow<LiveState> = _state
+
+    @Volatile private var stopRequested = false
+    @Volatile private var skipWait = false
+    private var client: StreamClient? = null
+    private var reducer = MeetingReducer()
+
+    val busy get() = _state.value.phase != Phase.IDLE
+
+    fun requestStop() { stopRequested = true }
+    fun skipWaiting() { skipWait = true }
+    fun consumeSaved() { _state.value = _state.value.copy(savedId = null) }
+    fun clearError() { _state.value = _state.value.copy(error = null) }
+
+    /** 开始前就失败了（还没有录音文件）。 */
+    fun failed(e: Exception) {
+        val message = when (e.message) {
+            "mic unavailable", "mic busy" -> "麦克风正被其他应用使用，关掉它再试一次"
+            "too long" -> "录音超过 4 小时，请先剪短再导入"
+            "too short" -> "录音太短（不到 1 秒），换一个文件试试"
+            else -> if (_state.value.imported || e is IllegalArgumentException || e is java.io.IOException) "这个文件读不出来，换一个试试" else "没能开始录音，请再试一次"
+        }
+        client?.cancel(); client = null
+        publish { LiveState(error = message) }
+    }
+
+    fun confirmKnown(speaker: String, known: String, yes: Boolean) = client?.confirmKnown(speaker, known, yes)
+    fun merge(from: String, into: String) = client?.merge(from, into)
+    fun rename(speaker: String, name: String) = publish { it.copy(names = it.names + (speaker to name.trim().take(20))) }
+
+    private fun publish(update: (LiveState) -> LiveState) = synchronized(this) { _state.value = update(_state.value) }
+    private fun snapshot() = synchronized(reducer) { reducer.snapshot() }
+
+    /** 在后台线程里跑完整场会议。[openSource] 在这里打开（导入的文件在这一步解码）。 */
+    fun run(settings: Settings, store: MeetingStore, people: People, imported: Boolean, title: String, openSource: () -> AudioSource) {
+        stopRequested = false; skipWait = false
+        reducer = MeetingReducer(settings.readySeconds)
+        val id = UUID.randomUUID().toString()
+        val createdAt = System.currentTimeMillis()
+        val source = openSource()
+        val known = people.knownSpeakers(settings.readySeconds)
+        val knownNames = (0 until known.length()).associate { known.getJSONObject(it).getString("id") to known.getJSONObject(it).getString("name") }
+        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames) }
+
+        var connected = false
+        var failure: StreamFailure? = null
+        val audioAllowed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val stream = if (!settings.configured) null else StreamClient(settings.streamUrl, settings.apiKey,
+            onEvent = { text ->
+                val changed = synchronized(reducer) { reducer.receive(text) }
+                if (!audioAllowed.get() && text.contains("\"ready\"")) {
+                    // 大模型、已知的人、热词都要在第一帧音频之前发。
+                    if (settings.llmReady) client?.sendLlm(settings.llmBaseUrl, settings.llmModel, settings.llmKey)
+                    settings.hotwords.takeIf { it.isNotEmpty() }?.let { client?.sendHotwords(it) }
+                    snapshot().readySeconds.let { settings.readySeconds = it }
+                    connected = true
+                    audioAllowed.set(true)
+                    publish { it.copy(transcribing = Transcribing.ON) }
+                }
+                if (changed) publish { it.copy(snapshot = snapshot(), transcribing = if (snapshot().gatewayClosed) Transcribing.SERVICE_DOWN else it.transcribing) }
+            },
+            onFailure = { f -> failure = f; publish { it.copy(transcribing = when (f) {
+                StreamFailure.UNAUTHORIZED -> Transcribing.AUTH_FAILED
+                StreamFailure.UNREACHABLE -> if (connected) Transcribing.SERVICE_DOWN else Transcribing.AUDIO_ONLY
+                StreamFailure.CLOSED -> Transcribing.SERVICE_DOWN
+            }) } },
+            onClosed = { if (!stopRequested) publish { it.copy(transcribing = Transcribing.SERVICE_DOWN) } },
+        )
+        client = stream
+        stream?.connect()
+
+        val dir = store.dir(id).apply { mkdirs() }
+        val frame = ByteArray(FRAME_BYTES)
+        val pending = ArrayDeque<ByteArray>() // ready 之前最多缓存 2 秒
+        var frames = 0L
+        val started = System.nanoTime()
+        var sourceEnded = false
+        var knownSent = 0
+        FileOutputStream(store.pcm(id)).use { pcm ->
+            while (!stopRequested) {
+                val n = source.read(frame)
+                if (n <= 0) { sourceEnded = true; break }
+                pcm.write(frame, 0, n); pcm.flush()
+                frames++
+                if (stream != null) {
+                    val copy = frame.copyOf(n)
+                    if (audioAllowed.get()) {
+                        while (pending.isNotEmpty()) stream.sendAudio(pending.removeFirst())
+                        stream.sendAudio(copy)
+                        // 已知的人一位一条，在音频帧之间、前一条发完后再发，不挡住实时音频
+                        if (knownSent < known.length() && stream.textBacklog() == 0L) stream.sendKnown(org.json.JSONArray().put(known.getJSONObject(knownSent++)))
+                        if (stream.stalled) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
+                    } else if (pending.size < 20) pending.addLast(copy)
+                }
+                if (frames % 2 == 0L) publish { it.copy(elapsed = frames * 0.1) }
+                // 导入的文件按原速推：服务端按实时处理。麦克风本身就是实时的。
+                if (source.totalSeconds != null) {
+                    val due = started + frames * 100_000_000L
+                    val wait = due - System.nanoTime()
+                    if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
+                }
+            }
+        }
+        source.close()
+        publish { it.copy(phase = Phase.FINISHING, elapsed = frames * 0.1) }
+        val duration = store.finishAudio(id)
+
+        // 收尾：发 stop，等 profiles 和 done，最多 180 秒；15 秒后允许「不等了」。
+        var waited = false
+        if (stream != null && connected && failure == null && !snapshot().gatewayClosed && !stream.stalled) {
+            stream.stop()
+            val begin = System.currentTimeMillis()
+            while (!snapshot().done && failure == null && !skipWait && System.currentTimeMillis() - begin < 180_000) {
+                if (System.currentTimeMillis() - begin > 15_000) publish { if (it.canSkipWait) it else it.copy(canSkipWait = true) }
+                Thread.sleep(200)
+            }
+            waited = snapshot().done
+        }
+        stream?.cancel(); client = null
+
+        val snap = synchronized(reducer) { reducer.snapshot(forSave = true) }
+        val names = _state.value.names
+        val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName()) }
+        // 保存已出字的行；没认出是谁的整段原文记在「未确认说话人」（空编号）名下，不丢。
+        val lines = snap.lines.filter { it.text.isNotBlank() && (it.speakerId != null || !it.partial) }.map { SavedLine(it.speakerId ?: "", it.start, it.end, it.text) }
+        val (status, reason) = when {
+            !connected -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
+            stream?.stalled == true -> MeetingStatus.INCOMPLETE to IncompleteReason.NETWORK
+            snap.gatewayClosed || failure != null -> MeetingStatus.INCOMPLETE to IncompleteReason.SERVICE
+            imported && !sourceEnded -> MeetingStatus.INCOMPLETE to IncompleteReason.STOPPED_IMPORT
+            !waited -> MeetingStatus.INCOMPLETE to IncompleteReason.NOT_WAITED
+            else -> MeetingStatus.COMPLETE to null
+        }
+        val meeting = Meeting(id, title.ifBlank { MeetingStore.defaultTitle(createdAt) }, createdAt, duration, status, reason, imported, speakers, lines)
+        store.save(meeting)
+        // 会后要写人物记忆的原始资料（注册音频、记忆、profiles）先原样存一份，P3 的「核对说话人」用。
+        synchronized(reducer) {
+            val raw = JSONObject().put("profiles", reducer.profiles)
+                .put("memories", JSONObject(reducer.memories as Map<*, *>))
+                .put("enrollments", JSONObject(reducer.enrollments.mapValues { JSONObject().put("version", it.value.version).put("speech", it.value.speech).put("audio", it.value.audioBase64) }))
+            java.io.File(dir, "speakers.json").writeText(raw.toString())
+        }
+        // 人物记忆：有名字的说话人记住（或更新认出的那位），下次开会直接认出。
+        val linked = try {
+            val named = snap.speakers.mapNotNull { s -> (names[s.id]?.takeIf { it.isNotBlank() } ?: s.name)?.let { s.id to it } }.toMap()
+            val knownIds = snap.speakers.mapNotNull { s -> s.knownId?.let { s.id to it } }.toMap()
+            val audio = synchronized(reducer) { reducer.enrollments.filterValues { !it.version.startsWith("known-") }.mapValues { it.value.audioBase64 to it.value.speech } }
+            people.remember(named, knownIds, audio)
+        } catch (e: Exception) { emptyMap() }
+        if (linked.isNotEmpty()) store.save(meeting.copy(personIds = linked))
+        publish { LiveState(savedId = id, remembered = linked.size) }
+    }
+}

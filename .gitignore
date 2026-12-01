@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# 本机密钥与设置（不进仓库）
+.env
+.env.*
+*.key
+/server/speaker-stream.key
+
+# 录音与日志
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.ogg
+*.log
+.DS_Store
+node_modules/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.jks
+android/*.keystore
