@@ -191,12 +191,14 @@ function showMessage(text, setupMeeting = false) {
     messageTimer = setTimeout(() => { message.textContent = ''; }, 3000);
   }
 }
-function confirmRecordingAction(title, explanation, action) {
+// danger=false 时确认按钮用普通主按钮样式（如「开始转写」），默认是删除类操作的红色。
+function confirmRecordingAction(title, explanation, action, danger = true) {
   const dialog = $('confirmDialog');
   if (dialog.open) return Promise.resolve(false);
   $('confirmTitle').textContent = title;
   $('confirmText').textContent = explanation;
   $('confirmButton').textContent = action;
+  $('confirmButton').className = danger ? 'danger' : 'save';
   dialog.returnValue = '';
   dialog.showModal();
   return new Promise(resolve => dialog.addEventListener('close', () => {
@@ -338,8 +340,21 @@ const pageTabs = {
   home: 'homeNav', history: 'historyNav', settingsPage: 'settingsNav',
   dailyPage: 'historyNav', personPage: 'historyNav', detail: 'historyNav',
 };
+// 系统返回键 / 返回手势：进入子页面（录音详情、人物、全天总结）时记一条浏览历史，返回时回到记忆列表，
+// 而不是直接离开网页（手机上最常用的返回方式）。回到一级页面时把这条历史退掉，免得之后要多按一次返回。
+const SUB_PAGES = { detail: 'back', personPage: 'personBack', dailyPage: 'dailyBack' };
+let subPageEntry = false, skipNextPop = false;
+window.addEventListener('popstate', () => {
+  if (skipNextPop) { skipNextPop = false; return; }
+  if (!subPageEntry) return;
+  subPageEntry = false;
+  const back = SUB_PAGES[document.body.dataset.page];
+  if (back) $(back).click();
+});
 function showPage(name) {
   const changed = document.body.dataset.page !== name;
+  if (name in SUB_PAGES && !subPageEntry) { history.pushState({ fourhzSub: name }, ''); subPageEntry = true; }
+  else if (!(name in SUB_PAGES) && subPageEntry) { subPageEntry = false; skipNextPop = true; history.back(); }
   if (name !== 'detail') $('player').pause();
   closeMicMenu();
   for (const page of Object.keys(pageTitles)) $(page).hidden = page !== name;
@@ -716,7 +731,7 @@ $('importButton').onclick=()=>$('audioFile').click();
 async function storeImportedAudio(file){const durationMs=await new Promise(resolve=>{const player=document.createElement('audio'), url=URL.createObjectURL(file);let settled=false;const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);URL.revokeObjectURL(url);resolve(value);};const timer=setTimeout(()=>finish(0),3000);player.onloadedmetadata=()=>finish(Number.isFinite(player.duration)?player.duration*1000:0);player.onerror=()=>finish(0);player.src=url;});const item={id:crypto.randomUUID(),name:file.name,created:Date.now(),duration:durationMs,audio:file,transcript:'',transcriptStatus:'只保存了原音频（导入时没开实时转写）'};const tx=database.transaction('recordings','readwrite');tx.objectStore('recordings').put(item);await done(tx);await render();showMessage('音频已导入，只保存了原音频。');}
 $('audioFile').onchange=async()=>{const file=$('audioFile').files[0];$('audioFile').value='';if(!file)return;
   if(!$('transcribe').checked){try{await storeImportedAudio(file);}catch(e){showMessage('导入失败，请检查存储空间后重试。');}return;}
-  if(!await confirmRecordingAction('导入转写',`「${file.name}」会按原速转写，需要和录音一样长的时间；期间请保持这个页面打开。播完会自动保存。`,'开始转写'))return;
+  if(!await confirmRecordingAction('导入转写',`「${file.name}」会按原速转写，需要和录音一样长的时间；期间请保持这个页面打开。播完会自动保存。`,'开始转写',false))return;
   await begin(file);};
 $('homeNav').onclick=()=>showPage('home'); $('historyNav').onclick=()=>{showPage('history');render().catch(()=>showMessage('无法读取记录。'));}; $('back').onclick=()=>{ $('player').pause(); $('historyNav').onclick(); };
 $('download').onclick=()=>{if(!selected)return; const a=document.createElement('a'); a.href=playerUrl; const extension=audioExtension(selected.audio.type);a.download=selected.name.toLowerCase().endsWith(extension)?selected.name:selected.name+extension; a.click();};

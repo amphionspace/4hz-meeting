@@ -36,3 +36,8 @@ html[data-client="mobile"] #recordSpeakersToggle #recordSpeakerCount { font-size
 @media (max-height: 480px) {
   html[data-client="mobile"] body.recording #home :is(.record-name, .card-top .wave) { display: none; }
 }
+
+/* 手机上弹出键盘时（页面随键盘缩小），固定在底部的导航会被顶到键盘上方、挡住正在输入的内容：输入时先藏起来。 */
+@media (max-width: 760px) {
+  body:has(:is(input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select, [contenteditable=true]):focus) .sidebar nav { display: none; }
+}

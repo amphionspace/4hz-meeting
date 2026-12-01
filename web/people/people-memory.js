@@ -355,7 +355,7 @@
     let people;try{people=await all();}catch(e){status('人物记忆读取失败。');return;}
     const person=people.find(p=>p.id===id);if(!person){showPage('history');render();return;}
     current=person.id;el('peopleForm').hidden=true;editing=null;
-    el('personName').textContent=label(person);showPortrait(el('personName'),person);if(person.id===getMe())el('personName').append(node('span','people-me','我'));el('personMe').textContent=person.id===getMe()?'取消「我」':'设为我';el('personMeta').textContent=details(person);el('personStatus').textContent='';
+    el('personName').textContent=label(person);showPortrait(el('personName'),person);el('personMeta').textContent=details(person);el('personStatus').textContent='';
     await renderAudios(person);
     chips(el('personHotwords'),person);
     const suspect=el('personSuspect'),target=person.suspect&&people.find(x=>x.id===person.suspect.id);suspect.replaceChildren();suspect.hidden=!target;
@@ -521,7 +521,7 @@
     el('peopleAdd').onclick=()=>openForm(null);
     el('peopleCancel').onclick=()=>{el('peopleForm').hidden=true;editing=null;};
     el('personBack').onclick=()=>{el('peopleForm').hidden=true;editing=null;showPage('history');};
-    el('personMe').onclick=async()=>{const person=(await all()).find(p=>p.id===current);if(!person)return;if(!person.name){el('personStatus').textContent='请先编辑填写名字，再设为「我」。';return;}const was=getMe()===person.id;setMe(was?'':person.id);render();await openPerson(person.id);el('personStatus').textContent=was?'已取消。':`已设为「我」：助手会把「${person.name}」当作你。`;};
+    if(el('personMe'))el('personMe').onclick=async()=>{const person=(await all()).find(p=>p.id===current);if(!person)return;if(!person.name){el('personStatus').textContent='请先编辑填写名字，再设为「我」。';return;}const was=getMe()===person.id;setMe(was?'':person.id);render();await openPerson(person.id);el('personStatus').textContent=was?'已取消。':`已设为「我」：助手会把「${person.name}」当作你。`;};
     // 手动合并：同一个人被存成了几个人物时，把这个人并入另一个人（录音链接、热词、手填内容都并过去，这个人物删除）。之后仍可在录音详情的「整理说话人」里改回。
     el('personMerge').onclick=async()=>{
       const people=await all(),person=people.find(p=>p.id===current),others=people.filter(p=>p.id!==current),box=el('personMergePanel');if(!person||!others.length)return;
