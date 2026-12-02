@@ -49,7 +49,7 @@ class MeetingService : Service() {
         Thread({
             try {
                 MeetingController.run(app.settings, app.store, app.people, importUri != null, title) {
-                    if (importUri != null) FileSource.decode(this, importUri) else MicSource()
+                    if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, app.settings.inputDevice)
                 }
             } catch (e: Exception) {
                 MeetingController.failed(e)

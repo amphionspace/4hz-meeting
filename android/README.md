@@ -1,6 +1,6 @@
 # 4Hz 会议 · 安卓 App
 
-Kotlin + Jetpack Compose，包名 `ai.fourhz.meeting`，minSdk 26。直接用 WebSocket（OkHttp）连多人会议转写服务，不需要本机服务。交互设计见 [docs/android-design.md](../docs/android-design.md)。
+Kotlin + Jetpack Compose，包名 `ai.fourhz.meeting`，minSdk 26。直接用 WebSocket（OkHttp）连多人会议转写服务，不需要本机服务。交互设计见 [docs/android-design.md](../docs/android-design.md)。安装、使用、打包与签名的完整说明见[根目录 README](../README.md)，这里只写开发相关的内容。
 
 ## 构建
 
@@ -27,10 +27,11 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # 按你的 SDK �
 |---|---|
 | `stream/MeetingReducer.kt` | 把服务端事件折叠成界面状态（纯 Kotlin，规则与网页版 `meeting-transcriber.js` 一致） |
 | `stream/StreamClient.kt` | WebSocket 收发；音频按实时推，积压超过约 2 秒停推（只算音频，不被大的文字帧误判） |
-| `audio/AudioSources.kt` | 麦克风（AudioRecord 16 kHz）和导入文件（MediaCodec 解码、下混、重采样） |
+| `audio/AudioSources.kt` | 麦克风（AudioRecord 16 kHz，可指定收音设备、会中切换、断开自动回到手机麦克风）和导入文件（MediaCodec 解码、下混、重采样） |
+| `audio/InputDevices.kt` | 收音设备列表（手机麦克风、有线耳机、USB、蓝牙），按「类型 + 产品名」记住用户的选择，重新插拔后仍能认出；蓝牙走 SCO |
 | `service/` | 前台服务（锁屏、后台不停）和整场会议的流程：录音落盘 → 转写 → 收尾 → 保存 → 记住有名字的人 |
 | `data/` | 设置（Key 用 Keystore 加密）、会议（JSON + wav）、人物记忆 |
-| `ui/` | 会议列表、会议中、会议详情、人物、设置 |
+| `ui/` | 会议列表、会议中、会议详情、人物、设置、收音设备选择（`InputDeviceUi.kt`） |
 
 ## 测试
 

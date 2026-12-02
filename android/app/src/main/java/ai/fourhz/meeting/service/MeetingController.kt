@@ -47,6 +47,10 @@ data class LiveState(
     val knownNames: Map<String, String> = emptyMap(),
     /** 刚保存的这场记住/更新了几位，详情页提示一次。 */
     val remembered: Int = 0,
+    /** 实际在用的收音设备（麦克风会议才有）。 */
+    val input: String? = null,
+    /** 收音设备变化要告诉用户的话（断开、切回），常驻到用户关掉。 */
+    val inputNotice: String? = null,
 )
 
 /**
@@ -60,6 +64,7 @@ object MeetingController {
     @Volatile private var stopRequested = false
     @Volatile private var skipWait = false
     private var client: StreamClient? = null
+    @Volatile private var mic: ai.fourhz.meeting.audio.MicSource? = null
     private var reducer = MeetingReducer()
 
     val busy get() = _state.value.phase != Phase.IDLE
@@ -68,6 +73,9 @@ object MeetingController {
     fun skipWaiting() { skipWait = true }
     fun consumeSaved() { _state.value = _state.value.copy(savedId = null) }
     fun clearError() { _state.value = _state.value.copy(error = null) }
+    fun clearInputNotice() = publish { it.copy(inputNotice = null) }
+    /** 开会中换收音设备。 */
+    fun selectInput(key: String) { mic?.select(key) }
 
     /** 开始前就失败了（还没有录音文件）。 */
     fun failed(e: Exception) {
@@ -98,6 +106,10 @@ object MeetingController {
         val known = people.knownSpeakers(settings.readySeconds)
         val knownNames = (0 until known.length()).associate { known.getJSONObject(it).getString("id") to known.getJSONObject(it).getString("name") }
         publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames) }
+        (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
+            mic = m
+            m.watch { label, notice -> publish { if (it.phase != Phase.LIVE) it else it.copy(input = label, inputNotice = notice ?: it.inputNotice) } }
+        }
 
         var connected = false
         var failure: StreamFailure? = null
@@ -158,6 +170,7 @@ object MeetingController {
                 }
             }
         }
+        mic = null
         source.close()
         publish { it.copy(phase = Phase.FINISHING, elapsed = frames * 0.1) }
         val duration = store.finishAudio(id)

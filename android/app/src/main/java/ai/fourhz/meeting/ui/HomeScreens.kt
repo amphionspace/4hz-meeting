@@ -291,6 +291,9 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, o
     var hotwords by remember { mutableStateOf(s.hotwords.joinToString("\n")) }
     var keepOn by remember { mutableStateOf(s.keepScreenOn) }
     var clearing by remember { mutableStateOf(false) }
+    var pickingInput by remember { mutableStateOf(false) }
+    var inputVersion by remember { mutableStateOf(0) }
+    val inputs = rememberInputDevices()
     var saved by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     Column(modifier.fillMaxSize()) {
@@ -299,6 +302,15 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, o
             Section("转写服务")
             Text(if (s.configured) "已配置：${s.streamUrl}" else "还没有配置 API Key", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onConnect) { Text(if (s.configured) "修改连接" else "连接服务") }
+
+            Section("收音设备")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(remember(inputVersion, inputs) { inputChoiceLabel(s, inputs) }, style = MaterialTheme.typography.bodyMedium)
+                    Text("录音笔、领夹麦、录音背贴用 USB-C 连上手机后可以在这里选", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton({ pickingInput = true }) { Text("更换") }
+            }
 
             Section("自动认名字（可选）")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -339,6 +351,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, o
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (pickingInput) InputDeviceDialog(s, onDismiss = { pickingInput = false }) { inputVersion++ }
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清除所有本机数据？") },
         text = { Text("所有会议录音、文字、记住的人和 Key 都会删除，不能恢复。") },
         confirmButton = { TextButton({ app.store.list().forEach { app.store.delete(it.id) }; app.people.clear(); s.apiKey = ""; s.llmKey = ""; clearing = false; onCleared() }) { Text("清除", color = MaterialTheme.colorScheme.error) } },

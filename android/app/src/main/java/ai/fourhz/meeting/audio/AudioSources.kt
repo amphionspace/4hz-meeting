@@ -3,12 +3,16 @@ package ai.fourhz.meeting.audio
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteOrder
@@ -25,16 +29,91 @@ interface AudioSource {
     val totalSeconds: Double?
 }
 
-/** 麦克风：AudioRecord 直接拿 16 kHz 单声道 16 位，不用重采样。 */
-class MicSource @SuppressLint("MissingPermission") constructor() : AudioSource {
+/**
+ * 麦克风：AudioRecord 直接拿 16 kHz 单声道 16 位，不用重采样。
+ * 可以指定收音设备（录音笔、背贴、USB / 蓝牙麦克风），开会中也能换；选的设备断开时系统自动回到手机麦克风，
+ * 再连上时切回去。[onInput] 报告实际在用的设备和要告诉用户的变化（主线程回调）。
+ */
+class MicSource @SuppressLint("MissingPermission") constructor(private val context: Context, preferredKey: String) : AudioSource {
+    private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val main = Handler(Looper.getMainLooper())
     private val record: AudioRecord
+    @Volatile private var wanted = preferredKey
+    private var bluetooth = false
+    private var savedMode = AudioManager.MODE_NORMAL
+    private var lastLabel: String? = null
+    private var stopWatching: () -> Unit = {}
+    private var closed = false
+    var onInput: (label: String, notice: String?) -> Unit = { _, _ -> }
+
     init {
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME_BYTES * 4))
         if (record.state != AudioRecord.STATE_INITIALIZED) { record.release(); throw IllegalStateException("mic unavailable") }
+        applyPreference()
         record.startRecording()
-        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) { record.release(); throw IllegalStateException("mic busy") }
+        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) { release(); throw IllegalStateException("mic busy") }
     }
+
+    /** 开始报告：先报一次当前设备，之后跟着路由和插拔变化报。 */
+    fun watch(listener: (label: String, notice: String?) -> Unit) {
+        onInput = listener
+        main.post {
+            if (closed) return@post
+            record.addOnRoutingChangedListener({ report(null) }, main)
+            var known = InputDevices.list(context).map { it.key }.toSet()
+            stopWatching = InputDevices.watch(context) {
+                if (closed) return@watch
+                val now = InputDevices.list(context)
+                val keys = now.map { it.key }.toSet()
+                val wantedDevice = now.firstOrNull { it.key == wanted }
+                when {
+                    wanted != InputDevices.AUTO && wanted in known && wanted !in keys -> { applyPreference(); report("所选收音设备已断开，改用手机麦克风；重新连上后自动切回") }
+                    wantedDevice != null && wanted !in known -> { applyPreference(); report("已切回${wantedDevice.label}") }
+                }
+                known = keys
+            }
+            report(InputDevices.find(context, wanted).let { if (wanted != InputDevices.AUTO && it == null) "所选收音设备没有连接，先用手机麦克风；连上后自动切换" else null })
+        }
+    }
+
+    /** 开会中换设备。 */
+    fun select(key: String) = main.post { if (!closed) { wanted = key; applyPreference(); report(null) } }
+
+    private fun applyPreference() {
+        val device = InputDevices.find(context, wanted)
+        useBluetooth(device?.takeIf { it.kind == InputDevice.Kind.BLUETOOTH })
+        record.setPreferredDevice(device?.info)
+    }
+
+    /** 蓝牙耳机的麦克风要走通话链路（SCO）才会出声，只在选了蓝牙时打开，换走或结束时关掉。 */
+    private fun useBluetooth(device: InputDevice?) {
+        try {
+            if (device == null) {
+                if (!bluetooth) return
+                bluetooth = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.clearCommunicationDevice()
+                else @Suppress("DEPRECATION") { manager.isBluetoothScoOn = false; manager.stopBluetoothSco() }
+                manager.mode = savedMode
+                return
+            }
+            if (!bluetooth) savedMode = manager.mode
+            bluetooth = true
+            manager.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                manager.availableCommunicationDevices.firstOrNull { it.type == device.info.type && it.productName == device.info.productName }
+                    ?.let { manager.setCommunicationDevice(it) }
+            } else @Suppress("DEPRECATION") { manager.startBluetoothSco(); manager.isBluetoothScoOn = true }
+        } catch (_: Exception) { /* 个别机型不让切，留在系统默认设备上，界面显示实际在用的 */ }
+    }
+
+    private fun report(notice: String?) {
+        val label = record.routedDevice?.let(InputDevices::describe)?.label ?: InputDevices.find(context, wanted)?.label ?: "手机麦克风"
+        if (label == lastLabel && notice == null) return
+        lastLabel = label
+        onInput(label, notice)
+    }
+
     override val totalSeconds: Double? = null
     override fun read(frame: ByteArray): Int {
         var got = 0
@@ -45,7 +124,15 @@ class MicSource @SuppressLint("MissingPermission") constructor() : AudioSource {
         }
         return got
     }
-    override fun close() { try { record.stop() } catch (_: Exception) {}; record.release() }
+    override fun close() { try { record.stop() } catch (_: Exception) {}; main.post { release() } }
+
+    private fun release() {
+        if (closed) return
+        closed = true
+        stopWatching()
+        useBluetooth(null)
+        record.release()
+    }
 }
 
 /**

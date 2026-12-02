@@ -70,13 +70,14 @@ import ai.fourhz.meeting.service.MeetingService
 
 /** 会议中 / 导入转写中 / 收尾：转写占主要空间，录音状态固定在顶部。 */
 @Composable
-fun LiveScreen(live: LiveState, readySeconds: Double) {
+fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meeting.data.Settings) {
     val context = LocalContext.current
     val snap = live.snapshot
     var confirmEnd by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<String?>(null) }
     var hintClosed by remember { mutableStateOf(false) }
+    var pickingInput by remember { mutableStateOf(false) }
     val names = live.names
     val speakers = snap?.speakers.orEmpty()
     fun name(s: Speaker) = names[s.id]?.takeIf { it.isNotBlank() } ?: s.displayName()
@@ -86,8 +87,9 @@ fun LiveScreen(live: LiveState, readySeconds: Double) {
     if (live.phase == Phase.FINISHING) { FinishingScreen(live); return }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        StatusBar(live, onEnd = { confirmEnd = true })
+        StatusBar(live, onEnd = { confirmEnd = true }, onInput = { pickingInput = true })
         transcribingNote(live)?.let { Banner(it) }
+        live.inputNotice?.let { Banner(it, "知道了", MeetingController::clearInputNotice) }
         snap?.notices?.let { n ->
             if (Notice.LLM_UNAVAILABLE in n) Text("自动认名字暂时不可用，转写不受影响", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -104,6 +106,7 @@ fun LiveScreen(live: LiveState, readySeconds: Double) {
             empty = if (transcribing) "说话后文字会出现在这里" else "这场只录音，会后可以在详情里重新转写")
     }
 
+    if (pickingInput) InputDeviceDialog(settings, onDismiss = { pickingInput = false }) { MeetingController.selectInput(it) }
     if (confirmEnd) AlertDialog(onDismissRequest = { confirmEnd = false },
         title = { Text(if (live.imported) "停止导入转写？" else "结束会议？") },
         text = { Text(if (live.imported) "已转写的部分会保存，这场会标为「转写不完整」。" else "录音会立即停止并保存，之后整理最后几句话。") },
@@ -129,7 +132,7 @@ private fun transcribingNote(live: LiveState): String? = when (live.transcribing
 }
 
 @Composable
-private fun StatusBar(live: LiveState, onEnd: () -> Unit) {
+private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
     val pulse by rememberInfiniteTransition(label = "rec").animateFloat(1f, 0.35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "dot")
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).alpha(if (live.imported) 1f else pulse).clip(CircleShape).background(Palette.recording))
@@ -145,6 +148,10 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(MeetingReducer.clock(live.elapsed) + (live.total?.let { " / " + MeetingReducer.clock(it) } ?: ""), color = Palette.recording, style = MaterialTheme.typography.titleMedium)
                 if (live.transcribing == Transcribing.CONNECTING) Text("  · 正在连接", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            live.input?.let { input ->
+                Text("收音：$input  ›", Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onInput).padding(vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             live.total?.let { total ->
                 val left = ((total - live.elapsed) / 60).toInt().coerceAtLeast(0)

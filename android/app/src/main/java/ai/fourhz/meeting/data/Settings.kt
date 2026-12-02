@@ -54,6 +54,14 @@ class Settings(context: Context) {
         get() = (prefs.getString("hotwords", "") ?: "").lines().map { it.trim() }.filter { it.isNotEmpty() }
         set(value) = prefs.edit().putString("hotwords", value.map { it.trim().take(30) }.filter { it.isNotEmpty() }.distinct().take(30).joinToString("\n")).apply()
 
+    /** 收音设备（见 InputDevices）：空表示跟随系统；[inputDeviceLabel] 用来在设备没连上时也能显示选的是哪个。 */
+    var inputDevice: String
+        get() = prefs.getString("input_device", "") ?: ""
+        set(value) = prefs.edit().putString("input_device", value).apply()
+    var inputDeviceLabel: String
+        get() = prefs.getString("input_device_label", "") ?: ""
+        set(value) = prefs.edit().putString("input_device_label", value).apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", true)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()

@@ -94,7 +94,7 @@ fun AppRoot(app: MeetingApp) {
     }
 
     if (live.phase != Phase.IDLE) {
-        LiveScreen(live, app.settings.readySeconds)
+        LiveScreen(live, app.settings.readySeconds, app.settings)
     } else when (val r = route) {
         Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }
         is Route.Connect -> ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = Route.Home }, onDone = { route = Route.Home })
