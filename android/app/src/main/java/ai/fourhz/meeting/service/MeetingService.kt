@@ -48,9 +48,10 @@ class MeetingService : Service() {
         val app = application as MeetingApp
         Thread({
             try {
-                MeetingController.run(app.settings, app.store, app.people, importUri != null, title) {
+                val id = MeetingController.run(app.settings, app.store, app.people, importUri != null, title) {
                     if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, app.settings.inputDevice)
                 }
+                ai.fourhz.meeting.summary.SummaryJobs.autoSummarize(app, id)
             } catch (e: Exception) {
                 MeetingController.failed(e)
             } finally {

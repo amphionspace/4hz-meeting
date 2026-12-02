@@ -1,6 +1,11 @@
 package ai.fourhz.meeting.data
 
 import ai.fourhz.meeting.BuildConfig
+import ai.fourhz.meeting.summary.LlmModel
+import ai.fourhz.meeting.summary.SummaryTemplate
+import ai.fourhz.meeting.summary.Templates
+import org.json.JSONArray
+import org.json.JSONObject
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -34,20 +39,55 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("privacy_accepted", false)
         set(value) = prefs.edit().putBoolean("privacy_accepted", value).apply()
 
-    /** 自动认名字用的大模型（可选，默认关）：失败不影响录音和转写。 */
+    /**
+     * 大模型列表（OpenAI 兼容接口），自动认名字和会议总结都从这里选。每个的 Key 单独加密。
+     * 老版本只有一组 llm_base_url / llm_model / llm_key，第一次读取时迁移成列表里的「默认模型」。
+     */
+    var models: List<LlmModel>
+        get() {
+            val raw = prefs.getString("llm_models", null) ?: return migrateLegacyModel()
+            return try {
+                val a = JSONArray(raw)
+                (0 until a.length()).map { a.getJSONObject(it) }.map { LlmModel(it.getString("id"), it.getString("name"), it.getString("base_url"), it.getString("model"), decrypt(it.optString("key").ifEmpty { null })) }
+            } catch (e: Exception) { emptyList() }
+        }
+        set(value) = prefs.edit().putString("llm_models", JSONArray(value.map {
+            JSONObject().put("id", it.id).put("name", it.name.trim()).put("base_url", it.baseUrl.trim()).put("model", it.model.trim()).put("key", encrypt(it.key.trim()) ?: "")
+        }).toString()).apply()
+
+    private fun migrateLegacyModel(): List<LlmModel> {
+        val url = prefs.getString("llm_base_url", "") ?: ""
+        val list = if (url.isBlank()) emptyList() else listOf(LlmModel("default", "默认模型", url, prefs.getString("llm_model", "") ?: "", decrypt(prefs.getString("llm_key", null))))
+        models = list
+        if (list.isNotEmpty()) namingModelId = list[0].id
+        prefs.edit().remove("llm_base_url").remove("llm_model").remove("llm_key").apply()
+        return list
+    }
+
+    /** 自动认名字（可选，默认关）：开会时把选中的大模型交给转写服务，失败不影响录音和转写。 */
     var llmEnabled: Boolean
         get() = prefs.getBoolean("llm_enabled", false)
         set(value) = prefs.edit().putBoolean("llm_enabled", value).apply()
-    var llmBaseUrl: String
-        get() = prefs.getString("llm_base_url", "") ?: ""
-        set(value) = prefs.edit().putString("llm_base_url", value.trim()).apply()
-    var llmModel: String
-        get() = prefs.getString("llm_model", "") ?: ""
-        set(value) = prefs.edit().putString("llm_model", value.trim()).apply()
-    var llmKey: String
-        get() = decrypt(prefs.getString("llm_key", null))
-        set(value) = prefs.edit().putString("llm_key", encrypt(value.trim())).apply()
-    val llmReady get() = llmEnabled && llmBaseUrl.startsWith("https://") && llmModel.isNotEmpty() && llmKey.isNotEmpty()
+    var namingModelId: String
+        get() = prefs.getString("naming_model", "") ?: ""
+        set(value) = prefs.edit().putString("naming_model", value).apply()
+    val namingModel: LlmModel? get() = models.let { list -> list.firstOrNull { it.id == namingModelId } ?: list.firstOrNull() }
+    val llmReady get() = llmEnabled && namingModel?.valid == true
+
+    /** 会议总结：模板（内置 + 自建）、默认模板和模型、会后是否自动总结。 */
+    var customTemplates: List<SummaryTemplate>
+        get() = try { Templates.custom(JSONArray(prefs.getString("summary_templates", "[]"))) } catch (e: Exception) { emptyList() }
+        set(value) = prefs.edit().putString("summary_templates", Templates.toJson(value).toString()).apply()
+    val templates: List<SummaryTemplate> get() = Templates.builtIn + customTemplates
+    var summaryTemplateId: String
+        get() = prefs.getString("summary_template", Templates.builtIn[0].id) ?: Templates.builtIn[0].id
+        set(value) = prefs.edit().putString("summary_template", value).apply()
+    var summaryModelId: String
+        get() = prefs.getString("summary_model", null) ?: models.firstOrNull()?.id ?: ""
+        set(value) = prefs.edit().putString("summary_model", value).apply()
+    var summaryAuto: Boolean
+        get() = prefs.getBoolean("summary_auto", false)
+        set(value) = prefs.edit().putBoolean("summary_auto", value).apply()
 
     /** 全局热词，每行一个，最多 30 个。 */
     var hotwords: List<String>

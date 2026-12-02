@@ -1,0 +1,60 @@
+package ai.fourhz.meeting
+
+import ai.fourhz.meeting.data.Meeting
+import ai.fourhz.meeting.data.MeetingStatus
+import ai.fourhz.meeting.data.SavedLine
+import ai.fourhz.meeting.data.SavedSpeaker
+import ai.fourhz.meeting.summary.MeetingSummary
+import ai.fourhz.meeting.summary.SummaryPrompt
+import ai.fourhz.meeting.summary.SummaryTemplate
+import ai.fourhz.meeting.summary.Templates
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SummaryPromptTest {
+    private fun meeting(lines: List<SavedLine>) = Meeting("m1", "周会", 0L, 125.0, MeetingStatus.COMPLETE, null, false,
+        listOf(SavedSpeaker("a", 1, "王凯"), SavedSpeaker("b", 2, "说话人 2")), lines)
+
+    @Test fun transcriptMergesSameSpeakerAndKeepsOrder() {
+        val m = meeting(listOf(
+            SavedLine("b", 5.0, 6.0, "我同意。"),
+            SavedLine("a", 0.0, 2.0, "先说进度。"),
+            SavedLine("a", 2.0, 4.0, "下周上线。"),
+            SavedLine("", 70.0, 71.0, "（未确认的人）"),
+            SavedLine("a", 80.0, 81.0, "  "),
+        ))
+        assertEquals("[00:00] 王凯：先说进度。下周上线。\n[00:05] 说话人 2：我同意。\n[01:10] 未确认说话人：（未确认的人）", SummaryPrompt.transcript(m))
+    }
+
+    @Test fun shortTranscriptIsOneChunk() {
+        assertEquals(listOf("a\nb"), SummaryPrompt.chunks("a\nb", 10))
+    }
+
+    @Test fun longTranscriptSplitsOnLinesWithinLimitAndLosesNothing() {
+        val text = (1..50).joinToString("\n") { "第 $it 行：" + "很".repeat(it % 7 * 5) }
+        val parts = SummaryPrompt.chunks(text, 120)
+        assertTrue(parts.size > 1)
+        assertTrue(parts.all { it.length <= 120 })
+        assertEquals(text, parts.joinToString("\n"))
+    }
+
+    @Test fun overlongSingleLineIsHardSplit() {
+        val parts = SummaryPrompt.chunks("x".repeat(250), 100)
+        assertEquals(listOf(100, 100, 50), parts.map { it.length })
+    }
+
+    @Test fun finalPromptCarriesTemplateHeaderAndTranscript() {
+        val m = meeting(listOf(SavedLine("a", 0.0, 1.0, "你好")))
+        val p = SummaryPrompt.final(m, SummaryTemplate("t", "我的模板", "只写结论"), SummaryPrompt.transcript(m), condensed = false)
+        assertTrue(p.startsWith("只写结论"))
+        assertTrue(p.contains("会议：周会") && p.contains("发言人：王凯、说话人 2") && p.contains("[00:00] 王凯：你好"))
+    }
+
+    @Test fun summariesAndCustomTemplatesRoundTrip() {
+        val s = MeetingSummary("s1", "会议纪要", "通义", "## 结论\n- 上线", 42L, auto = true)
+        assertEquals(listOf(s), MeetingSummary.listFrom(MeetingSummary.listToJson(listOf(s))))
+        val custom = SummaryTemplate("c1", "项目周会", "## 进度")
+        assertEquals(listOf(custom), Templates.custom(Templates.toJson(Templates.builtIn + custom)))
+    }
+}

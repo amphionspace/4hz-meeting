@@ -98,7 +98,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf("会议音频会发送到你配置的转写服务", "开会时会把记住的人的声音发给转写服务，用来认人", "开启「自动认名字」时，转写文字会发给你配置的大模型", "录音、文字、记住的人只保存在这台手机上"))
+        for (line in listOf("会议音频会发送到你配置的转写服务", "开会时会把记住的人的声音发给转写服务，用来认人", "开启「自动认名字」或生成会议总结时，转写文字会发给你选的大模型", "录音、文字、总结、记住的人只保存在这台手机上"))
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -284,17 +284,12 @@ fun shareTranscript(context: android.content.Context, m: Meeting) {
 @Composable
 fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, onCleared: () -> Unit) {
     val s = app.settings
-    var llmEnabled by remember { mutableStateOf(s.llmEnabled) }
-    var llmUrl by remember { mutableStateOf(s.llmBaseUrl) }
-    var llmModel by remember { mutableStateOf(s.llmModel) }
-    var llmKey by remember { mutableStateOf(s.llmKey) }
     var hotwords by remember { mutableStateOf(s.hotwords.joinToString("\n")) }
     var keepOn by remember { mutableStateOf(s.keepScreenOn) }
     var clearing by remember { mutableStateOf(false) }
     var pickingInput by remember { mutableStateOf(false) }
     var inputVersion by remember { mutableStateOf(0) }
     val inputs = rememberInputDevices()
-    var saved by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     Column(modifier.fillMaxSize()) {
         TopAppBar(title = { Text("设置") })
@@ -312,20 +307,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, o
                 OutlinedButton({ pickingInput = true }) { Text("更换") }
             }
 
-            Section("自动认名字（可选）")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("用大模型从对话里认出名字、修正错字", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(llmEnabled, { llmEnabled = it; s.llmEnabled = it })
-            }
-            if (llmEnabled) {
-                Text("转写文字会发给这个大模型。失败时只是不认名字，录音和转写不受影响。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(llmUrl, { llmUrl = it }, Modifier.fillMaxWidth(), label = { Text("接口地址（https://…/v1）") }, singleLine = true,
-                    isError = llmUrl.isNotBlank() && !llmUrl.trim().startsWith("https://"), supportingText = { if (llmUrl.isNotBlank() && !llmUrl.trim().startsWith("https://")) Text("需要 https 地址") })
-                OutlinedTextField(llmModel, { llmModel = it }, Modifier.fillMaxWidth(), label = { Text("模型名") }, singleLine = true)
-                OutlinedTextField(llmKey, { llmKey = it }, Modifier.fillMaxWidth(), label = { Text("Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                Button({ s.llmBaseUrl = llmUrl; s.llmModel = llmModel; s.llmKey = llmKey; saved = if (s.llmReady) "已保存，下一场会议生效" else "还缺地址、模型名或 Key，暂不启用" }) { Text("保存") }
-                saved?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            }
+            LlmSettings(s) { Section(it) }
 
             Section("热词")
             Text("会议里常出现的专有名词，每行一个，最多 30 个。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -353,8 +335,8 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, o
     }
     if (pickingInput) InputDeviceDialog(s, onDismiss = { pickingInput = false }) { inputVersion++ }
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清除所有本机数据？") },
-        text = { Text("所有会议录音、文字、记住的人和 Key 都会删除，不能恢复。") },
-        confirmButton = { TextButton({ app.store.list().forEach { app.store.delete(it.id) }; app.people.clear(); s.apiKey = ""; s.llmKey = ""; clearing = false; onCleared() }) { Text("清除", color = MaterialTheme.colorScheme.error) } },
+        text = { Text("所有会议录音、文字、总结、记住的人、大模型和 Key 都会删除，不能恢复。") },
+        confirmButton = { TextButton({ app.store.list().forEach { app.store.delete(it.id) }; app.people.clear(); s.apiKey = ""; s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false; s.llmEnabled = false; clearing = false; onCleared() }) { Text("清除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ clearing = false }) { Text("取消") } })
 }
 

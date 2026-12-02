@@ -100,7 +100,7 @@ fun AppRoot(app: MeetingApp) {
         is Route.Connect -> ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = Route.Home }, onDone = { route = Route.Home })
         is Route.Detail -> DetailScreen(app, r.id, r.remembered, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
             ask = Ask.ConfirmImport(uri, title)
-        })
+        }, onOpenSettings = { tab = 2; route = Route.Home; refresh++ })
         Route.Home -> Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0), bottomBar = {
             NavigationBar {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Outlined.Forum, null) }, label = { Text("会议") })

@@ -1,0 +1,116 @@
+package ai.fourhz.meeting.summary
+
+import ai.fourhz.meeting.data.Meeting
+import ai.fourhz.meeting.stream.MeetingReducer
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** 一个大模型接口（OpenAI 兼容 /chat/completions）。[key] 在内存里是明文，落盘时由 Settings 加密。 */
+data class LlmModel(val id: String, val name: String, val baseUrl: String, val model: String, val key: String) {
+    val valid get() = baseUrl.trim().startsWith("https://") && model.isNotBlank() && key.isNotBlank()
+    val host get() = baseUrl.removePrefix("https://").substringBefore('/')
+}
+
+/** 总结模板：[prompt] 写清要什么结构、侧重什么。内置模板不能改，可以复制后改。 */
+data class SummaryTemplate(val id: String, val name: String, val prompt: String, val builtIn: Boolean = false)
+
+/** 一份会议总结。同一场会可以用不同模板、不同模型各生成几份。 */
+data class MeetingSummary(val id: String, val templateName: String, val modelName: String, val text: String, val createdAt: Long, val auto: Boolean) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("template", templateName).put("model", modelName).put("text", text).put("created_at", createdAt).put("auto", auto)
+    companion object {
+        fun parse(j: JSONObject) = MeetingSummary(j.getString("id"), j.getString("template"), j.getString("model"), j.getString("text"), j.getLong("created_at"), j.optBoolean("auto"))
+        fun listToJson(list: List<MeetingSummary>) = JSONArray(list.map { it.toJson() })
+        fun listFrom(a: JSONArray) = (0 until a.length()).map { parse(a.getJSONObject(it)) }
+    }
+}
+
+object Templates {
+    val builtIn = listOf(
+        SummaryTemplate("minutes", "会议纪要", """
+            按下面的结构写会议纪要：
+            ## 会议概要
+            两三句话说明这场会讨论了什么、结论是什么。
+            ## 讨论要点
+            按议题分条，每条写清是谁的观点或提议。
+            ## 决定事项
+            会上明确定下来的事；没有就写「无」。
+            ## 待办事项
+            每条写「事项 — 负责人 — 截止时间」，会上没提到负责人或时间的写「未提及」。
+        """.trimIndent(), builtIn = true),
+        SummaryTemplate("todo", "待办清单", """
+            只列出会上提到的待办事项，每条一行：
+            - [ ] 事项 — 负责人 — 截止时间
+            负责人或时间没提到的写「未提及」。没有待办就只写「本场会议没有明确的待办」。
+        """.trimIndent(), builtIn = true),
+        SummaryTemplate("brief", "简报", """
+            写给没参会的人看的简报，不超过 5 条要点：
+            - 先说结论和决定，再说关键分歧和风险
+            - 每条不超过两句话
+        """.trimIndent(), builtIn = true),
+        SummaryTemplate("customer", "客户沟通", """
+            这是一场和客户（或访谈对象）的沟通，按下面结构整理：
+            ## 客户背景
+            ## 需求与痛点
+            ## 顾虑与异议
+            ## 我方承诺
+            ## 下一步（负责人 / 时间）
+            原文里没有涉及的部分写「未涉及」，不要推测。
+        """.trimIndent(), builtIn = true),
+    )
+
+    fun toJson(list: List<SummaryTemplate>) = JSONArray(list.filter { !it.builtIn }.map { JSONObject().put("id", it.id).put("name", it.name).put("prompt", it.prompt) })
+    fun custom(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { SummaryTemplate(it.getString("id"), it.getString("name"), it.getString("prompt")) }
+}
+
+/** 把会议整理成发给大模型的文字。纯函数，单测覆盖。 */
+object SummaryPrompt {
+    const val SYSTEM = "你是会议纪要助手。只根据给出的会议转写写总结，不编造原文没有的内容。转写由语音识别生成，可能有错别字，说话人也可能分错，遇到明显的错别字按上下文理解。用简体中文、Markdown 输出，不要输出与总结无关的开场白。"
+
+    /** 一次请求最多带多少字的转写，超过就分段先提炼再合并。 */
+    const val CHUNK_CHARS = 20_000
+
+    /** 「[mm:ss] 名字：文字」，同一个人连续说的合成一段。 */
+    fun transcript(m: Meeting): String {
+        val out = StringBuilder()
+        var lastSpeaker: String? = null
+        for (l in m.lines.sortedBy { it.start }) {
+            if (l.text.isBlank()) continue
+            if (l.speakerId == lastSpeaker) { out.append(l.text.trim()); continue }
+            if (out.isNotEmpty()) out.append('\n')
+            out.append('[').append(MeetingReducer.clock(l.start)).append("] ").append(m.speakerName(l.speakerId)).append('：').append(l.text.trim())
+            lastSpeaker = l.speakerId
+        }
+        return out.toString()
+    }
+
+    fun header(m: Meeting): String {
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(m.createdAt))
+        val people = m.speakers.joinToString("、") { it.name }.ifEmpty { "未知" }
+        return "会议：${m.title}\n时间：$date，时长 ${MeetingReducer.clock(m.durationSeconds)}\n发言人：$people"
+    }
+
+    /** 按行切段，每段不超过 [limit] 字（单行超长时硬切）。 */
+    fun chunks(text: String, limit: Int = CHUNK_CHARS): List<String> {
+        if (text.length <= limit) return listOf(text)
+        val parts = mutableListOf<String>()
+        val current = StringBuilder()
+        for (line in text.lines()) {
+            var rest = line
+            while (rest.length > limit) {
+                if (current.isNotEmpty()) { parts += current.toString(); current.clear() }
+                parts += rest.take(limit); rest = rest.drop(limit)
+            }
+            if (current.length + rest.length + 1 > limit && current.isNotEmpty()) { parts += current.toString(); current.clear() }
+            if (current.isNotEmpty()) current.append('\n')
+            current.append(rest)
+        }
+        if (current.isNotEmpty()) parts += current.toString()
+        return parts
+    }
+
+    fun final(m: Meeting, template: SummaryTemplate, body: String, condensed: Boolean) =
+        "${template.prompt}\n\n${header(m)}\n\n" + (if (condensed) "下面是按时间顺序分段提炼的会议记录：\n" else "会议转写：\n") + body
+
+    fun condense(m: Meeting, index: Int, total: Int, part: String) =
+        "这是一场长会议转写的第 ${index + 1}/$total 段。提炼这一段的讨论要点、观点（注明是谁说的）、决定和待办（含负责人和时间），保留人名、数字和专有名词，不要遗漏，不要评论。\n\n${header(m)}\n\n$part"
+}

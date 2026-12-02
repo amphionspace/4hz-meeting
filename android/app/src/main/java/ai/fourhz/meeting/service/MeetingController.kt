@@ -97,7 +97,8 @@ object MeetingController {
     private fun snapshot() = synchronized(reducer) { reducer.snapshot() }
 
     /** 在后台线程里跑完整场会议。[openSource] 在这里打开（导入的文件在这一步解码）。 */
-    fun run(settings: Settings, store: MeetingStore, people: People, imported: Boolean, title: String, openSource: () -> AudioSource) {
+    /** 返回保存好的会议 id。 */
+    fun run(settings: Settings, store: MeetingStore, people: People, imported: Boolean, title: String, openSource: () -> AudioSource): String {
         stopRequested = false; skipWait = false
         reducer = MeetingReducer(settings.readySeconds)
         val id = UUID.randomUUID().toString()
@@ -119,7 +120,7 @@ object MeetingController {
                 val changed = synchronized(reducer) { reducer.receive(text) }
                 if (!audioAllowed.get() && text.contains("\"ready\"")) {
                     // 大模型、已知的人、热词都要在第一帧音频之前发。
-                    if (settings.llmReady) client?.sendLlm(settings.llmBaseUrl, settings.llmModel, settings.llmKey)
+                    if (settings.llmReady) settings.namingModel?.let { m -> client?.sendLlm(m.baseUrl, m.model, m.key) }
                     settings.hotwords.takeIf { it.isNotEmpty() }?.let { client?.sendHotwords(it) }
                     snapshot().readySeconds.let { settings.readySeconds = it }
                     connected = true
@@ -219,5 +220,6 @@ object MeetingController {
         } catch (e: Exception) { emptyMap() }
         if (linked.isNotEmpty()) store.save(meeting.copy(personIds = linked))
         publish { LiveState(savedId = id, remembered = linked.size) }
+        return id
     }
 }

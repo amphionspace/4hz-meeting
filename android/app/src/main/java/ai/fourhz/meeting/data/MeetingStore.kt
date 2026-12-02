@@ -57,6 +57,21 @@ class MeetingStore(context: Context) {
 
     fun delete(id: String) = dir(id).deleteRecursively()
 
+    /** 会议总结单独存在 summaries.json：后台生成总结时不会和详情页改会议内容互相覆盖。 */
+    fun summaries(id: String): List<ai.fourhz.meeting.summary.MeetingSummary> = try {
+        ai.fourhz.meeting.summary.MeetingSummary.listFrom(JSONArray(File(dir(id), "summaries.json").readText())).sortedByDescending { it.createdAt }
+    } catch (e: Exception) { emptyList() }
+
+    @Synchronized fun addSummary(id: String, summary: ai.fourhz.meeting.summary.MeetingSummary) = writeSummaries(id, summaries(id) + summary)
+    @Synchronized fun deleteSummary(id: String, summaryId: String) = writeSummaries(id, summaries(id).filter { it.id != summaryId })
+
+    private fun writeSummaries(id: String, list: List<ai.fourhz.meeting.summary.MeetingSummary>) {
+        val dir = dir(id).takeIf { it.exists() } ?: return
+        val tmp = File(dir, "summaries.json.tmp")
+        tmp.writeText(ai.fourhz.meeting.summary.MeetingSummary.listToJson(list).toString())
+        if (!tmp.renameTo(File(dir, "summaries.json"))) throw IllegalStateException("保存失败")
+    }
+
     /** 把录音时写的 audio.pcm 补上 WAV 头，改名为 audio.wav。返回时长（秒）。 */
     fun finishAudio(id: String): Double {
         val pcm = pcm(id)

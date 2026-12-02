@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,7 +88,7 @@ private fun reasonText(m: Meeting): String? = when (m.status) {
 /** 会议详情：回放（点一句从这句开始播）、按人筛选、改句子归属、导出、重新转写、删除。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit) {
+fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
     var meeting by remember(id) { mutableStateOf(app.store.load(id)) }
     val m = meeting ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val context = LocalContext.current
@@ -100,6 +101,8 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Uni
     var moving by remember { mutableStateOf<SavedLine?>(null) }
     var naming by remember { mutableStateOf<ai.fourhz.meeting.data.SavedSpeaker?>(null) }
     var namedNote by remember { mutableStateOf<String?>(null) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(0) } // 0 文字，1 总结
+    val summaryJob = ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle().value[id]
     BackHandler(onBack = onBack)
 
     val audio = app.store.audio(m.id)
@@ -134,6 +137,11 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Uni
         namedNote?.let { Banner(it, "知道了", { namedNote = null }, ok = true) }
         if (rememberedShown) Banner("已记住 $remembered 位有名字的人，下次开会自动认出", "知道了", { rememberedShown = false }, ok = true)
         reasonText(m)?.let { Banner(it + if (audio.exists()) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
+        androidx.compose.material3.TabRow(page) {
+            androidx.compose.material3.Tab(page == 0, { page = 0 }, text = { Text("文字") })
+            androidx.compose.material3.Tab(page == 1, { page = 1 }, text = { Text(if (summaryJob?.running == true) "总结 · 生成中" else "总结") })
+        }
+        if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
         if (m.speakers.isNotEmpty()) Text("长按说话人可以起名字，起了名字的人下次开会会自动认出", Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (m.speakers.size > 1) LazyRow(Modifier.padding(vertical = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text("全部") }) }
