@@ -4,6 +4,8 @@ import ai.fourhz.meeting.data.Settings
 import ai.fourhz.meeting.summary.LlmClient
 import ai.fourhz.meeting.summary.LlmException
 import ai.fourhz.meeting.summary.LlmModel
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material3.Button
 import ai.fourhz.meeting.summary.Providers
 import ai.fourhz.meeting.summary.SummaryTemplate
 import androidx.compose.foundation.clickable
@@ -46,98 +48,103 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/**
- * 设置页里和大模型有关的三块：大模型列表、自动认名字、会议总结（模板、默认模型、自动总结）。
- * [Section] 由调用方传入，保持和设置页其他分组一样的样式。
- */
+/** 设置里和大模型有关的三个子页面共用的状态：改动后 [version] 加一，列表重新读取。 */
+private class LlmState(val s: Settings) {
+    var version by mutableIntStateOf(0)
+    fun changed() { version++ }
+}
+
 @Composable
-fun LlmSettings(s: Settings, section: @Composable (String) -> Unit) {
-    var version by remember { mutableIntStateOf(0) }
-    val models = remember(version) { s.models }
-    val templates = remember(version) { s.templates }
+private fun rememberLlm(s: Settings) = remember { LlmState(s) }
+
+/** 设置 → 大模型：列表、添加、编辑、删除。 */
+@Composable
+fun ModelsPage(s: Settings) {
+    val st = rememberLlm(s)
+    val models = remember(st.version) { s.models }
     var editing by remember { mutableStateOf<LlmModel?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var pick by remember { mutableStateOf<String?>(null) } // naming / template / model
-    var editingTemplate by remember { mutableStateOf<SummaryTemplate?>(null) }
-    var namingOn by remember { mutableStateOf(s.llmEnabled) }
-    var autoOn by remember { mutableStateOf(s.summaryAuto) }
-    fun changed() { version++ }
-
-    section("大模型")
-    Text("会议总结和自动认名字都用这里的大模型，支持 OpenAI 兼容接口（https）。Key 加密保存在手机上。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (models.isEmpty()) Text("还没有添加", style = MaterialTheme.typography.bodyMedium)
-    models.forEach { m ->
-        Row(Modifier.fillMaxWidth().clickable { editing = m }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (m.valid) m.detail else "没填完整，点这里补全", style = MaterialTheme.typography.bodySmall,
-                    color = if (m.valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text("编辑", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    Hint("会议总结和自动认名字都用这里的大模型。选官方服务商只要填 Key；中转站和自建服务填接口地址。Key 加密保存在这台手机上。", Modifier.padding(horizontal = 4.dp))
+    SettingsGroup {
+        if (models.isEmpty()) SettingRow(null, "还没有添加大模型", "添加后可以生成会议总结") { adding = true }
+        models.forEachIndexed { i, m ->
+            if (i > 0) RowDivider()
+            SettingRow(Icons.Outlined.SmartToy, m.name, if (m.valid) m.detail else "没填完整，点这里补全", valueTone = if (m.valid) null else Tone.ERROR) { editing = m }
         }
     }
-    OutlinedButton({ adding = true }) { Text("添加大模型") }
-
-    section("会议总结")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("会后自动总结")
-            Text(if (models.isEmpty()) "先添加一个大模型" else "每场会议保存后，用下面的默认模板和模型生成一份总结；详情页随时可以换模板再生成",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(autoOn && models.isNotEmpty(), { autoOn = it; s.summaryAuto = it }, enabled = models.isNotEmpty())
-    }
-    ChoiceRow("默认模板", templates.firstOrNull { it.id == s.summaryTemplateId }?.name ?: "未选择") { pick = "template" }
-    ChoiceRow("默认模型", models.firstOrNull { it.id == s.summaryModelId }?.name ?: "未选择", enabled = models.isNotEmpty()) { pick = "model" }
-    Text("模板", style = MaterialTheme.typography.bodyMedium)
-    templates.forEach { t ->
-        Row(Modifier.fillMaxWidth().clickable { editingTemplate = t }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(t.name + if (t.builtIn) "（内置）" else "", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t.prompt.lineSequence().firstOrNull { it.isNotBlank() } ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(if (t.builtIn) "查看" else "编辑", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-    OutlinedButton({ editingTemplate = SummaryTemplate("", "", "") }) { Text("新建模板") }
-
-    section("自动认名字（可选）")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("开会时用大模型从对话里认出名字、修正错字", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(namingOn, { namingOn = it; s.llmEnabled = it }, enabled = models.isNotEmpty() || namingOn)
-    }
-    if (namingOn) {
-        ChoiceRow("使用的模型", s.namingModel?.name ?: "先在上面添加大模型", enabled = models.isNotEmpty()) { pick = "naming" }
-        Text("这个模型由转写服务调用，地址要能从公网访问。转写文字会发给它，失败时只是不认名字，录音和转写不受影响。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
+    Button({ adding = true }, Modifier.fillMaxWidth().height(48.dp)) { Text("添加大模型") }
     if (adding || editing != null) ModelDialog(editing, onDismiss = { adding = false; editing = null }, onSave = { m ->
-        s.models = if (models.any { it.id == m.id }) models.map { if (it.id == m.id) m else it } else models + m
-        if (models.isEmpty()) { s.summaryModelId = m.id; s.namingModelId = m.id }
-        adding = false; editing = null; changed()
+        val list = s.models
+        s.models = if (list.any { it.id == m.id }) list.map { if (it.id == m.id) m else it } else list + m
+        if (list.isEmpty()) { s.summaryModelId = m.id; s.namingModelId = m.id }
+        adding = false; editing = null; st.changed()
     }, onDelete = { m ->
-        val rest = models.filter { it.id != m.id }
+        val rest = s.models.filter { it.id != m.id }
         s.models = rest
         if (s.summaryModelId == m.id) s.summaryModelId = rest.firstOrNull()?.id ?: ""
         if (s.namingModelId == m.id) s.namingModelId = rest.firstOrNull()?.id ?: ""
-        if (rest.isEmpty()) { s.summaryAuto = false; autoOn = false }
-        editing = null; changed()
+        if (rest.isEmpty()) { s.summaryAuto = false; s.llmEnabled = false }
+        editing = null; st.changed()
     })
+}
+
+/** 设置 → 会议总结：自动总结开关、默认模板和模型、模板管理。 */
+@Composable
+fun SummaryPage(s: Settings, onOpenModels: () -> Unit) {
+    val st = rememberLlm(s)
+    val models = remember(st.version) { s.models }
+    val templates = remember(st.version) { s.templates }
+    var auto by remember { mutableStateOf(s.summaryAuto && models.isNotEmpty()) }
+    var pick by remember { mutableStateOf<String?>(null) }
+    var editingTemplate by remember { mutableStateOf<SummaryTemplate?>(null) }
+
+    if (models.isEmpty()) SettingsGroup { SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", "总结由你自己的大模型生成", valueTone = Tone.WARN, onClick = onOpenModels) }
+    SettingsGroup {
+        SwitchRow("会后自动总结", "每场会议保存后自动生成一份；详情页随时可以换模板再生成", auto, enabled = models.isNotEmpty()) { auto = it; s.summaryAuto = it }
+        RowDivider()
+        SettingRow(null, "默认模板", null, value = templates.firstOrNull { it.id == s.summaryTemplateId }?.name ?: "未选择") { pick = "template" }
+        RowDivider()
+        SettingRow(null, "默认模型", null, value = models.firstOrNull { it.id == s.summaryModelId }?.name ?: "未选择", enabled = models.isNotEmpty()) { pick = "model" }
+    }
+    SectionTitle("模板", Modifier.padding(horizontal = 4.dp))
+    SettingsGroup {
+        templates.forEachIndexed { i, t ->
+            if (i > 0) RowDivider()
+            SettingRow(null, t.name, t.prompt.lineSequence().firstOrNull { it.isNotBlank() }, value = if (t.builtIn) "内置" else null) { editingTemplate = t }
+        }
+    }
+    OutlinedButton({ editingTemplate = SummaryTemplate("", "", "") }, Modifier.fillMaxWidth().height(48.dp)) { Text("新建模板") }
+
     editingTemplate?.let { t -> TemplateDialog(t, onDismiss = { editingTemplate = null }, onCopy = { editingTemplate = SummaryTemplate("", t.name + " 副本", t.prompt) }, onSave = { saved ->
         val custom = s.customTemplates
         val next = if (saved.id.isEmpty()) saved.copy(id = UUID.randomUUID().toString()) else saved
         s.customTemplates = if (custom.any { it.id == next.id }) custom.map { if (it.id == next.id) next else it } else custom + next
-        editingTemplate = null; changed()
+        editingTemplate = null; st.changed()
     }, onDelete = {
         s.customTemplates = s.customTemplates.filter { it.id != t.id }
         if (s.summaryTemplateId == t.id) s.summaryTemplateId = s.templates.first().id
-        editingTemplate = null; changed()
+        editingTemplate = null; st.changed()
     }) }
     when (pick) {
-        "template" -> PickDialog("默认模板", templates.map { it.id to it.name }, s.summaryTemplateId, { pick = null }) { s.summaryTemplateId = it; pick = null; changed() }
-        "model" -> PickDialog("默认模型", models.map { it.id to it.name }, s.summaryModelId, { pick = null }) { s.summaryModelId = it; pick = null; changed() }
-        "naming" -> PickDialog("自动认名字用的模型", models.map { it.id to it.name }, s.namingModel?.id ?: "", { pick = null }) { s.namingModelId = it; pick = null; changed() }
+        "template" -> PickDialog("默认模板", templates.map { it.id to it.name }, s.summaryTemplateId, { pick = null }) { s.summaryTemplateId = it; pick = null; st.changed() }
+        "model" -> PickDialog("默认模型", models.map { it.id to it.name }, s.summaryModelId, { pick = null }) { s.summaryModelId = it; pick = null; st.changed() }
     }
+}
+
+/** 设置 → 自动认名字：开关和使用的模型。 */
+@Composable
+fun NamingPage(s: Settings, onOpenModels: () -> Unit) {
+    val st = rememberLlm(s)
+    val models = remember(st.version) { s.models }
+    var on by remember { mutableStateOf(s.llmEnabled) }
+    var pick by remember { mutableStateOf(false) }
+    if (models.isEmpty()) SettingsGroup { SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", null, valueTone = Tone.WARN, onClick = onOpenModels) }
+    SettingsGroup {
+        SwitchRow("自动认名字", "开会时从对话里认出说话人的名字、修正错字", on, enabled = models.isNotEmpty() || on) { on = it; s.llmEnabled = it }
+        if (on) { RowDivider(); SettingRow(null, "使用的模型", null, value = s.namingModel?.name ?: "未选择", enabled = models.isNotEmpty()) { pick = true } }
+    }
+    Hint("这个模型由转写服务调用，接口地址要能从公网访问。转写文字会发给它；调用失败时只是不认名字，录音和转写不受影响。", Modifier.padding(horizontal = 4.dp))
+    if (pick) PickDialog("自动认名字用的模型", models.map { it.id to it.name }, s.namingModel?.id ?: "", { pick = false }) { s.namingModelId = it; pick = false; st.changed() }
 }
 
 @Composable

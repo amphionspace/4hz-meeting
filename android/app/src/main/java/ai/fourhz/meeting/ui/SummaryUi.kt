@@ -27,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -111,7 +113,7 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
                 summaries.isEmpty() && job?.running == true -> Empty("总结生成后会出现在这里。\n可以先切到「文字」看完整转写。")
                 summaries.isEmpty() -> Empty("选一个模板，用你配置的大模型生成会议总结")
                 else -> LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(summaries, key = { it.id }) { s -> Card(Modifier.animateItem()) { SummaryItem(s, m, onDelete = { deleting = s }) } }
+                    items(summaries, key = { it.id }) { s -> Card(Modifier.animateItem(), padding = 18) { SummaryItem(s, m, onDelete = { deleting = s }) } }
                 }
             }
         }
@@ -140,23 +142,25 @@ private fun SummaryItem(s: MeetingSummary, m: Meeting, onDelete: () -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(s.templateName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(s.modelName, SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(s.createdAt)), "会后自动".takeIf { s.auto }, "已复制".takeIf { copied }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(s.templateName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (s.auto) { Spacer(Modifier.width(8.dp)); StatusTag("会后自动") }
+                }
             }
+            IconButton({ clipboard.setText(AnnotatedString("${m.title} · ${s.templateName}\n\n${s.text}")); copied = true }) { Icon(Icons.Outlined.ContentCopy, "复制总结", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconButton({
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "${m.title} · ${s.templateName}").putExtra(Intent.EXTRA_TEXT, "${m.title} · ${s.templateName}\n\n${s.text}"), "分享总结"))
+            }) { Icon(Icons.Outlined.Share, "分享总结", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "这份总结的操作") }
+                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("复制") }, onClick = { menu = false; clipboard.setText(AnnotatedString(s.text)); copied = true })
-                    DropdownMenuItem(text = { Text("分享") }, onClick = {
-                        menu = false
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "${m.title} · ${s.templateName}").putExtra(Intent.EXTRA_TEXT, s.text), "分享总结"))
-                    })
-                    DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text("删除这份总结", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Text(if (copied) "已复制到剪贴板" else "${s.modelName} · ${SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(s.createdAt))}",
+            style = MaterialTheme.typography.bodySmall, color = if (copied) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
         MarkdownText(s.text)
     }
 }

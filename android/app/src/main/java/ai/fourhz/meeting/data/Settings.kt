@@ -48,10 +48,10 @@ class Settings(context: Context) {
             val raw = prefs.getString("llm_models", null) ?: return migrateLegacyModel()
             return try {
                 val a = JSONArray(raw)
-                (0 until a.length()).map { a.getJSONObject(it) }.map { LlmModel(it.getString("id"), it.getString("name"), it.getString("base_url"), it.getString("model"), decrypt(it.optString("key").ifEmpty { null }), it.optString("provider", "custom")) }
+                (0 until a.length()).map { a.getJSONObject(it) }.map { LlmModel(it.getString("id"), it.getString("name"), it.getString("base_url"), it.getString("model"), decrypt(it.optString("key").ifEmpty { null }), it.optString("provider", "custom")).safe() }
             } catch (e: Exception) { emptyList() }
         }
-        set(value) = prefs.edit().putString("llm_models", JSONArray(value.map {
+        set(value) = prefs.edit().putString("llm_models", JSONArray(value.map { it.safe() }.map {
             JSONObject().put("id", it.id).put("name", it.name.trim()).put("base_url", it.baseUrl.trim()).put("model", it.model.trim()).put("key", encrypt(it.key.trim()) ?: "").put("provider", it.provider)
         }).toString()).apply()
 

@@ -1,0 +1,290 @@
+package ai.fourhz.meeting.ui
+
+import ai.fourhz.meeting.BuildConfig
+import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.data.Settings
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.ScreenLockPortrait
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/** 设置的子页面。 */
+private enum class SettingsPage(val title: String) { RECORDING("录音"), MODELS("大模型"), SUMMARY("会议总结"), NAMING("自动认名字"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
+
+/**
+ * 设置首页：分组列表，每行写清当前状态，点进去是子页面。
+ * 首页只放状态和入口，具体的表单都在子页面里，避免一页铺满输入框。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, onCleared: () -> Unit) {
+    val s = app.settings
+    var pageName by rememberSaveable { mutableStateOf<String?>(null) }
+    val page = pageName?.let { SettingsPage.valueOf(it) }
+    var version by remember { mutableIntStateOf(0) } // 子页面返回后刷新首页的状态文字
+    fun open(p: SettingsPage) { pageName = p.name }
+    fun back() { pageName = if (page == SettingsPage.CHANGELOG) SettingsPage.ABOUT.name else null; version++ }
+    BackHandler(enabled = page != null) { back() }
+
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        TopAppBar(title = { Text(page?.title ?: "设置") },
+            navigationIcon = { if (page != null) IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (page) {
+                null -> SettingsHome(app, version, onConnect, ::open)
+                SettingsPage.RECORDING -> RecordingPage(s)
+                SettingsPage.MODELS -> ModelsPage(s)
+                SettingsPage.SUMMARY -> SummaryPage(s) { open(SettingsPage.MODELS) }
+                SettingsPage.NAMING -> NamingPage(s) { open(SettingsPage.MODELS) }
+                SettingsPage.PRIVACY -> PrivacyPage(app) { pageName = null; onCleared() }
+                SettingsPage.ABOUT -> AboutPage { open(SettingsPage.CHANGELOG) }
+                SettingsPage.CHANGELOG -> ChangelogPage()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, open: (SettingsPage) -> Unit) {
+    val s = app.settings
+    val inputs = rememberInputDevices()
+    val models = remember(version) { s.models }
+    val summaryText = remember(version) {
+        when {
+            models.isEmpty() -> "未配置大模型"
+            s.summaryAuto -> "会后自动 · " + (s.templates.firstOrNull { it.id == s.summaryTemplateId }?.name ?: "")
+            else -> "手动生成"
+        }
+    }
+    SettingsGroup("转写") {
+        SettingRow(Icons.Outlined.Cloud, "转写服务", if (s.configured) s.streamUrl.removePrefix("wss://").substringBefore('/') else "填入 API Key 后才能转写",
+            value = if (s.configured) "已连接" else "未配置", valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
+    }
+    SettingsGroup("录音") {
+        SettingRow(Icons.Outlined.Mic, "收音设备、热词、屏幕常亮", remember(version, inputs) { inputChoiceLabel(s, inputs) + " · 热词 ${s.hotwords.size} 个" }) { open(SettingsPage.RECORDING) }
+    }
+    SettingsGroup("智能") {
+        SettingRow(Icons.Outlined.SmartToy, "大模型", if (models.isEmpty()) "添加后可以生成会议总结" else models.joinToString("、") { it.name }, value = if (models.isEmpty()) "未添加" else "${models.size} 个",
+            valueTone = if (models.isEmpty()) Tone.WARN else null) { open(SettingsPage.MODELS) }
+        RowDivider()
+        SettingRow(Icons.Outlined.Summarize, "会议总结", "模板、默认模型、会后自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
+        RowDivider()
+        SettingRow(Icons.Outlined.Badge, "自动认名字", "开会时从对话里认出名字", value = remember(version) { if (s.llmReady) "已开启" else "未开启" }) { open(SettingsPage.NAMING) }
+    }
+    SettingsGroup("其他") {
+        SettingRow(Icons.Outlined.PrivacyTip, "数据与隐私", "数据去向、清除本机数据") { open(SettingsPage.PRIVACY) }
+        RowDivider()
+        SettingRow(Icons.Outlined.Info, "关于", "版本、更新记录、源码", value = BuildConfig.VERSION_NAME) { open(SettingsPage.ABOUT) }
+    }
+}
+
+/** 设置 → 录音：收音设备、屏幕常亮、热词。 */
+@Composable
+private fun RecordingPage(s: Settings) {
+    val inputs = rememberInputDevices()
+    var inputVersion by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+    var keepOn by remember { mutableStateOf(s.keepScreenOn) }
+    var hotwords by remember { mutableStateOf(s.hotwords.joinToString("\n")) }
+    var saved by remember { mutableStateOf(true) }
+    SettingsGroup {
+        SettingRow(Icons.Outlined.Mic, "收音设备", "录音笔、领夹麦、录音背贴用 USB-C 连上后可以选", value = remember(inputVersion, inputs) { inputChoiceLabel(s, inputs) }) { picking = true }
+        RowDivider()
+        SwitchRow("录音时屏幕常亮", "关掉后锁屏也会继续录音", keepOn, icon = Icons.Outlined.ScreenLockPortrait) { keepOn = it; s.keepScreenOn = it }
+    }
+    SectionTitle("热词", Modifier.padding(horizontal = 4.dp))
+    SettingsGroup {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Tag, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp))
+                Text("会议里常出现的人名、产品名、术语，每行一个，最多 30 个", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedTextField(hotwords, { hotwords = it; saved = false }, Modifier.fillMaxWidth().height(160.dp), placeholder = { Text("例如：\n4Hz\n季度预算\n王凯") })
+            val count = hotwords.lines().count { it.isNotBlank() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (saved) "已保存 · $count / 30" else "$count / 30", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    color = if (count > 30) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                Button({ s.hotwords = hotwords.lines(); hotwords = s.hotwords.joinToString("\n"); saved = true }, enabled = !saved) { Text("保存") }
+            }
+        }
+    }
+    if (picking) InputDeviceDialog(s, onDismiss = { picking = false }) { inputVersion++ }
+}
+
+/** 设置 → 数据与隐私。 */
+@Composable
+private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
+    var clearing by remember { mutableStateOf(false) }
+    SettingsGroup("数据去向") { Column(Modifier.padding(16.dp)) { PrivacyText() } }
+    SettingsGroup {
+        SettingRow(Icons.Outlined.DeleteForever, "清除所有本机数据", "会议、录音、总结、记住的人、大模型和 Key", titleTone = Tone.ERROR) { clearing = true }
+    }
+    if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清除所有本机数据？") },
+        text = { Text("所有会议录音、文字、总结、记住的人、大模型和 Key 都会删除，不能恢复。") },
+        confirmButton = { TextButton({
+            val s = app.settings
+            app.store.list().forEach { app.store.delete(it.id) }; app.people.clear()
+            s.apiKey = ""; s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false; s.llmEnabled = false
+            clearing = false; onCleared()
+        }) { Text("清除", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ clearing = false }) { Text("取消") } })
+}
+
+/** 一行文字的版本信息，复制给反馈用。 */
+fun versionInfo() = "4Hz 会议 ${BuildConfig.VERSION_NAME}（构建 ${BuildConfig.VERSION_CODE}，${BuildConfig.GIT_SHA}，${BuildConfig.BUILD_TIME}）· Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}"
+
+/** 设置 → 关于：版本标识、更新记录、源码、许可证。 */
+@Composable
+private fun AboutPage(onChangelog: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Text("4Hz", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        Gap(12)
+        Text("4Hz 会议", style = MaterialTheme.typography.titleLarge)
+        Text("版本 ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    SettingsGroup("版本信息") {
+        InfoRow("版本", BuildConfig.VERSION_NAME); RowDivider()
+        InfoRow("构建号", BuildConfig.VERSION_CODE.toString()); RowDivider()
+        InfoRow("代码版本", BuildConfig.GIT_SHA); RowDivider()
+        InfoRow("构建时间", BuildConfig.BUILD_TIME); RowDivider()
+        InfoRow("系统", "Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}")
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton({ clipboard.setText(AnnotatedString(versionInfo())); copied = true }) { Text(if (copied) "已复制，反馈问题时粘贴即可" else "复制版本信息") }
+    }
+    SettingsGroup {
+        SettingRow(null, "更新记录", "每个版本改了什么", onClick = onChangelog); RowDivider()
+        SettingRow(null, "源码", SOURCE_URL.removePrefix("https://")) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL))) }; RowDivider()
+        InfoRow("开源许可", "Apache-2.0")
+    }
+}
+
+/** 设置 → 关于 → 更新记录：读打包进 assets 的 CHANGELOG.md。 */
+@Composable
+private fun ChangelogPage() {
+    val context = LocalContext.current
+    val text = remember { runCatching { context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrNull() }
+    if (text == null) Hint("这个安装包没有带更新记录，可以在源码仓库的 CHANGELOG.md 查看。")
+    else Card { MarkdownText(text.lines().dropWhile { it.startsWith("# ") || it.isBlank() }.joinToString("\n")) }
+}
+
+// ---- 设置用的通用行 ----
+
+/** 一组设置：可选的小标题 + 白底圆角卡片。 */
+@Composable
+fun SettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        title?.let { Text(it, Modifier.padding(start = 4.dp, bottom = 6.dp, top = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape), content = content)
+    }
+}
+
+@Composable
+fun RowDivider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+/** 设置行：图标、标题、说明、右侧当前值、箭头。 */
+@Composable
+fun SettingRow(icon: ImageVector?, title: String, subtitle: String?, value: String? = null, valueTone: Tone? = null, titleTone: Tone? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(it, null, tint = if (titleTone == Tone.ERROR) Palette.danger else MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = when { !enabled -> MaterialTheme.colorScheme.onSurfaceVariant; titleTone == Tone.ERROR -> Palette.danger; else -> MaterialTheme.colorScheme.onSurface })
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        value?.let {
+            Spacer(Modifier.width(8.dp))
+            if (valueTone != null) StatusTag(it, valueTone)
+            else Text(it, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked && enabled, onChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

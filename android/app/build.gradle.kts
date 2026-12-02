@@ -1,3 +1,6 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,6 +10,17 @@ plugins {
 // 默认的多人会议转写服务地址；自建或换环境：./gradlew assembleRelease -Pmeeting.STREAM_URL=wss://…
 val streamUrl = (findProperty("meeting.STREAM_URL") as String?) ?: "wss://playground.amphion.top/speaker-enroll/v1/stream"
 
+// 版本标识：代码提交号（-Pmeeting.GIT_SHA 优先，否则读 git，取不到写 dev）和构建时间，显示在「设置 → 关于」，反馈问题时附上
+val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {
+    providers.exec { commandLine("git", "rev-parse", "--short", "HEAD"); isIgnoreExitValue = true }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
+val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm").format(Date())
+
+// 更新记录：仓库根目录的 CHANGELOG.md 打进 assets，「设置 → 关于 → 更新记录」读取
+val changelogDir = layout.buildDirectory.dir("generated/changelog")
+val copyChangelog = tasks.register<Copy>("copyChangelog") { from(rootProject.file("../CHANGELOG.md")); into(changelogDir) }
+tasks.named("preBuild") { dependsOn(copyChangelog) }
+
 android {
     namespace = "ai.fourhz.meeting"
     compileSdk = 36
@@ -15,11 +29,14 @@ android {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "DEFAULT_STREAM_URL", "\"$streamUrl\"")
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
     buildFeatures { compose = true; buildConfig = true }
+    sourceSets["main"].assets.srcDir(changelogDir)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

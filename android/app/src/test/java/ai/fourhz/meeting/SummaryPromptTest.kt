@@ -81,6 +81,14 @@ class SummaryPromptTest {
         ai.fourhz.meeting.summary.Providers.all.forEach { assertTrue(it.baseUrl, it.baseUrl.startsWith("https://")) }
     }
 
+    @Test fun keysPastedIntoNameAreNotShown() {
+        val f = ai.fourhz.meeting.summary.LlmModel("1", "sk-Test0000Fake1111Example2222Key", "https://api.x.com/v1", "deepseek-chat", "sk-Test0000Fake1111Example2222Key")
+        assertEquals("deepseek-chat", f.safe().name)
+        assertEquals("DeepSeek", f.copy(name = "AbCdEf123456GhIjKl789012Mn", provider = "deepseek").safe().name)
+        for (ok in listOf("deepseek-v4-1-flash-261017", "通义 Plus", "公司中转", "doubao-seed-2-1-pro-260915", "qwen-plus"))
+            assertFalse(ok, ai.fourhz.meeting.summary.looksLikeSecret(ok, "sk-other"))
+    }
+
     @Test fun summariesAndCustomTemplatesRoundTrip() {
         val s = MeetingSummary("s1", "会议纪要", "通义", "## 结论\n- 上线", 42L, auto = true)
         assertEquals(listOf(s), MeetingSummary.listFrom(MeetingSummary.listToJson(listOf(s))))

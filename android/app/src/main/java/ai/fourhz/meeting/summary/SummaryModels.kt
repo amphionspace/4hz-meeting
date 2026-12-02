@@ -12,8 +12,22 @@ import org.json.JSONObject
 data class LlmModel(val id: String, val name: String, val baseUrl: String, val model: String, val key: String, val provider: String = Providers.CUSTOM) {
     val valid get() = baseUrl.trim().startsWith("https://") && key.isNotBlank()
     val host get() = baseUrl.trim().removePrefix("https://").substringBefore('/')
+    /** 名称里误填了 Key（如把 Key 粘贴进名称栏）时不显示它，改用服务商 / 模型名 / 主机。 */
+    fun safe(): LlmModel = if (looksLikeSecret(name, key)) copy(name = Providers.find(provider)?.name ?: model.trim().ifEmpty { host }) else this
+
     /** 列表里第二行：模型名 · 主机。 */
     val detail get() = listOf(model.trim().ifEmpty { "接口默认模型" }, host).joinToString(" · ")
+}
+
+/** 看起来像密钥：和 Key 相同、以 sk- 等开头的长串，或 24 位以上不含空格的字母数字串。 */
+fun looksLikeSecret(text: String, key: String = ""): Boolean {
+    val t = text.trim()
+    if (t.isEmpty()) return false
+    if (key.isNotBlank() && (t == key.trim() || (t.length >= 12 && key.contains(t)))) return true
+    if (Regex("^(sk|ak|pk|key|api)[-_][A-Za-z0-9_\\-]{12,}$", RegexOption.IGNORE_CASE).matches(t)) return true
+    if (t.contains(' ') || t.length < 24) return false
+    // 密钥是高熵串：大小写和数字混在一起，或很长的十六进制；模型名（如 deepseek-v4-1-flash-261017）通常全小写
+    return (t.any { it.isUpperCase() } && t.any { it.isLowerCase() } && t.count { it.isDigit() } >= 3) || Regex("^[0-9a-fA-F.]{32,}$").matches(t)
 }
 
 /** 常用官方服务商：选了就自动填好接口地址和常用模型，用户只填 Key。[model] 为空表示必须自己选（如豆包要填方舟里的模型 ID）。 */
@@ -54,11 +68,11 @@ object Templates {
             ## 会议概要
             两三句话说明这场会讨论了什么、结论是什么。
             ## 讨论要点
-            按议题分条，每条写清是谁的观点或提议。
+            按议题分条，写成「- **议题**：谁提出了什么、结论如何」。
             ## 决定事项
             会上明确定下来的事；没有就写「无」。
             ## 待办事项
-            每条写「事项 — 负责人 — 截止时间」，会上没提到负责人或时间的写「未提及」。
+            每条写成「- [ ] 事项 — 负责人 — 截止时间」，会上没提到负责人或时间的写「未提及」。
         """.trimIndent(), builtIn = true),
         SummaryTemplate("todo", "待办清单", """
             只列出会上提到的待办事项，每条一行：
@@ -76,7 +90,8 @@ object Templates {
             ## 需求与痛点
             ## 顾虑与异议
             ## 我方承诺
-            ## 下一步（负责人 / 时间）
+            ## 下一步
+            每条写成「- [ ] 事项 — 负责人 — 时间」。
             原文里没有涉及的部分写「未涉及」，不要推测。
         """.trimIndent(), builtIn = true),
     )
@@ -87,7 +102,13 @@ object Templates {
 
 /** 把会议整理成发给大模型的文字。纯函数，单测覆盖。 */
 object SummaryPrompt {
-    const val SYSTEM = "你是会议纪要助手。只根据给出的会议转写写总结，不编造原文没有的内容。转写由语音识别生成，可能有错别字，说话人也可能分错，遇到明显的错别字按上下文理解。用简体中文、Markdown 输出，不要输出与总结无关的开场白。"
+    const val SYSTEM = """你是专业的会议纪要助手。只根据给出的会议转写写总结，不编造原文没有的内容。转写由语音识别生成，可能有错别字，说话人也可能分错，遇到明显的错别字按上下文理解。
+输出要求（App 按这个格式排版，务必遵守）：
+- 用简体中文和 Markdown；直接从第一个小节开始，不要开场白、不要重复会议标题和时间、不要结尾客套话。
+- 小节标题只用「## 标题」；不要用表格、分隔线、代码块、引用。
+- 要点用「- 」开头，一条只说一件事，简洁书面；需要强调主题时写成「- **主题**：内容」。
+- 待办一律写成「- [ ] 事项 — 负责人 — 时间」，负责人或时间原文没提到就写「未提及」。
+- 人名按转写里的称呼；数字、时间、金额保持原文。"""
 
     /** 一次请求最多带多少字的转写，超过就分段先提炼再合并。 */
     const val CHUNK_CHARS = 20_000
