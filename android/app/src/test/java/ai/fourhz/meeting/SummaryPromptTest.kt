@@ -62,6 +62,25 @@ class SummaryPromptTest {
         assertFalse(noModel.copy(baseUrl = "http://llm.example.com/v1").valid)
     }
 
+    @Test fun endpointCandidatesTolerateCommonMistakes() {
+        assertEquals(listOf("https://api.x.com/v1"), ai.fourhz.meeting.summary.LlmClient.candidates("https://api.x.com/v1/chat/completions/"))
+        assertEquals(listOf("https://api.x.com", "https://api.x.com/v1"), ai.fourhz.meeting.summary.LlmClient.candidates(" https://api.x.com/ "))
+        assertEquals(listOf("https://open.bigmodel.cn/api/paas/v4"), ai.fourhz.meeting.summary.LlmClient.candidates("https://open.bigmodel.cn/api/paas/v4"))
+        assertEquals(listOf("https://ark.cn-beijing.volces.com/api/v3"), ai.fourhz.meeting.summary.LlmClient.candidates("https://ark.cn-beijing.volces.com/api/v3/models"))
+    }
+
+    @Test fun providerErrorReasonIsExtractedAndShortened() {
+        val c = ai.fourhz.meeting.summary.LlmClient
+        assertEquals("Model name not specified, model name cannot be empty", c.reason("""{"error":{"code":"","message":"Model name not specified, model name cannot be empty (request id: 2026120206)","type":"new_api_error"}}"""))
+        assertEquals("Token is invalid.", c.reason("""{"code":30014,"data":null,"message":"Token is invalid."}"""))
+        assertEquals("令牌已过期或验证不正确", c.reason("""{"error":{"code":"401","message":"令牌已过期或验证不正确"}}"""))
+        assertEquals(null, c.reason("<html>405 Not Allowed</html>"))
+    }
+
+    @Test fun everyProviderPresetIsHttps() {
+        ai.fourhz.meeting.summary.Providers.all.forEach { assertTrue(it.baseUrl, it.baseUrl.startsWith("https://")) }
+    }
+
     @Test fun summariesAndCustomTemplatesRoundTrip() {
         val s = MeetingSummary("s1", "会议纪要", "通义", "## 结论\n- 上线", 42L, auto = true)
         assertEquals(listOf(s), MeetingSummary.listFrom(MeetingSummary.listToJson(listOf(s))))

@@ -9,11 +9,29 @@ import org.json.JSONObject
  * 一个大模型接口（OpenAI 兼容 /chat/completions）。[key] 在内存里是明文，落盘时由 Settings 加密。
  * [model] 选填：有的接口自带默认模型或在地址里已经指定，不填时请求里不带 model 字段。
  */
-data class LlmModel(val id: String, val name: String, val baseUrl: String, val model: String, val key: String) {
+data class LlmModel(val id: String, val name: String, val baseUrl: String, val model: String, val key: String, val provider: String = Providers.CUSTOM) {
     val valid get() = baseUrl.trim().startsWith("https://") && key.isNotBlank()
     val host get() = baseUrl.trim().removePrefix("https://").substringBefore('/')
     /** 列表里第二行：模型名 · 主机。 */
     val detail get() = listOf(model.trim().ifEmpty { "接口默认模型" }, host).joinToString(" · ")
+}
+
+/** 常用官方服务商：选了就自动填好接口地址和常用模型，用户只填 Key。[model] 为空表示必须自己选（如豆包要填方舟里的模型 ID）。 */
+data class Provider(val id: String, val name: String, val baseUrl: String, val model: String, val keyHint: String)
+
+object Providers {
+    const val CUSTOM = "custom"
+    val all = listOf(
+        Provider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", "在 platform.deepseek.com 的 API keys 里创建"),
+        Provider("qwen", "通义千问（阿里云百炼）", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "在阿里云百炼控制台的 API-KEY 里创建"),
+        Provider("kimi", "Kimi（月之暗面）", "https://api.moonshot.cn/v1", "moonshot-v1-32k", "在 platform.moonshot.cn 的 API Key 管理里创建"),
+        Provider("glm", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", "在 open.bigmodel.cn 的 API Keys 里创建"),
+        Provider("doubao", "豆包（火山方舟）", "https://ark.cn-beijing.volces.com/api/v3", "", "在火山方舟控制台的 API Key 管理里创建；模型名填方舟里的模型 ID 或接入点 ID"),
+        Provider("siliconflow", "硅基流动", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3", "在 cloud.siliconflow.cn 的 API 密钥里创建"),
+        Provider("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", "在 platform.openai.com 的 API keys 里创建"),
+        Provider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "deepseek/deepseek-chat", "在 openrouter.ai 的 Keys 里创建，以 sk-or- 开头"),
+    )
+    fun find(id: String) = all.firstOrNull { it.id == id }
 }
 
 /** 总结模板：[prompt] 写清要什么结构、侧重什么。内置模板不能改，可以复制后改。 */

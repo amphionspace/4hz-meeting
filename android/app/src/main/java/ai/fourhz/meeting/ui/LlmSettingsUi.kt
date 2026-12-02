@@ -4,6 +4,7 @@ import ai.fourhz.meeting.data.Settings
 import ai.fourhz.meeting.summary.LlmClient
 import ai.fourhz.meeting.summary.LlmException
 import ai.fourhz.meeting.summary.LlmModel
+import ai.fourhz.meeting.summary.Providers
 import ai.fourhz.meeting.summary.SummaryTemplate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -153,55 +155,115 @@ private fun PickDialog(title: String, options: List<Pair<String, String>>, selec
     }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
 }
 
-/** 添加 / 编辑一个大模型。保存前可以「测试」，测试会真的发一次很短的请求。 */
+/**
+ * 添加 / 编辑一个大模型。先选服务商：官方服务商自动填好接口地址和常用模型，只要填 Key；「中转站 / 自定义」自己填地址。
+ * 模型可以从接口拉取列表来选；测试时接口说要选模型，会自动拉取列表。测试通过后保存实际可用的地址（可能自动补了 /v1）。
+ */
 @Composable
 private fun ModelDialog(initial: LlmModel?, onDismiss: () -> Unit, onSave: (LlmModel) -> Unit, onDelete: (LlmModel) -> Unit) {
+    var provider by remember { mutableStateOf(initial?.provider ?: Providers.all.first().id) }
+    val preset = Providers.find(provider)
     var name by remember { mutableStateOf(initial?.name ?: "") }
-    var url by remember { mutableStateOf(initial?.baseUrl ?: "") }
-    var model by remember { mutableStateOf(initial?.model ?: "") }
+    var url by remember { mutableStateOf(initial?.baseUrl ?: preset?.baseUrl ?: "") }
+    var model by remember { mutableStateOf(initial?.model ?: preset?.model ?: "") }
     var key by remember { mutableStateOf(initial?.key ?: "") }
-    var testing by remember { mutableStateOf(false) }
+    var editUrl by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) } // 正在测试… / 正在拉取…
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var choosingProvider by remember { mutableStateOf(false) }
+    var modelList by remember { mutableStateOf<List<String>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val custom = preset == null
     val badUrl = url.isNotBlank() && !url.trim().startsWith("https://")
-    fun current() = LlmModel(initial?.id ?: UUID.randomUUID().toString(), name.trim().ifEmpty { model.trim() }.ifEmpty { url.trim().removePrefix("https://").substringBefore('/') }, url.trim(), model.trim(), key.trim())
-    val complete = url.isNotBlank() && !badUrl && key.isNotBlank()
+    fun current(base: String = url) = LlmModel(initial?.id ?: UUID.randomUUID().toString(),
+        name.trim().ifEmpty { preset?.name ?: model.trim().ifEmpty { base.trim().removePrefix("https://").substringBefore('/') } },
+        LlmClient.normalize(base), model.trim(), key.trim(), provider)
+    val complete = url.isNotBlank() && !badUrl && key.isNotBlank() && (preset?.model?.isNotEmpty() != false || model.isNotBlank())
 
-    AlertDialog(onDismissRequest = { if (!testing) onDismiss() }, title = { Text(if (initial == null) "添加大模型" else "编辑大模型") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称（选填）") }, placeholder = { Text("自己看的，如「通义 Plus」") }, singleLine = true)
-            OutlinedTextField(url, { url = it; result = null }, Modifier.fillMaxWidth(), label = { Text("接口地址") }, placeholder = { Text("https://…/v1") }, singleLine = true,
-                isError = badUrl, supportingText = { Text(if (badUrl) "需要 https 地址" else "填到 /v1 为止，不要带 /chat/completions") })
-            OutlinedTextField(model, { model = it; result = null }, Modifier.fillMaxWidth(), label = { Text("模型名（选填）") }, singleLine = true,
-                supportingText = { Text("接口要求时再填，如 deepseek-chat；不填就用接口的默认模型") })
-            OutlinedTextField(key, { key = it; result = null }, Modifier.fillMaxWidth(), label = { Text("API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton({
-                    testing = true; result = null
-                    scope.launch {
-                        result = withContext(Dispatchers.IO) {
-                            try { LlmClient.test(current()); true to "可以使用" } catch (e: LlmException) { false to e.userMessage } catch (e: Exception) { false to "测试失败，请检查填写的内容" }
-                        }
-                        testing = false
-                    }
-                }, enabled = complete && !testing) { Text(if (testing) "正在测试…" else "测试") }
-                Spacer(Modifier.size(8.dp))
-                result?.let { (ok, text) ->
-                    Icon(if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = if (ok) Palette.ok else MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.size(4.dp))
-                    Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-                }
+    fun fetchModels() {
+        busy = "正在拉取模型列表…"; result = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { try { Result.success(LlmClient.listModels(current())) } catch (e: LlmException) { Result.failure(e) } catch (e: Exception) { Result.failure(LlmException("没能拉取模型列表，请手动填写模型名")) } }
+            busy = null
+            r.onSuccess { (ids, base) -> url = base; modelList = ids }.onFailure { result = false to ((it as? LlmException)?.userMessage ?: "没能拉取模型列表") }
+        }
+    }
+    fun test() {
+        busy = "正在测试…"; result = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { try { Result.success(LlmClient.test(current())) } catch (e: LlmException) { Result.failure(e) } catch (e: Exception) { Result.failure(LlmException("测试失败，请检查填写的内容")) } }
+            busy = null
+            r.onSuccess { url = it.baseUrl; result = true to "可以使用" }.onFailure { e ->
+                val le = e as? LlmException
+                result = false to (le?.userMessage ?: "测试失败")
+                if (le?.needsModel == true) fetchModels()
             }
+        }
+    }
+
+    AlertDialog(onDismissRequest = { if (busy == null) onDismiss() }, title = { Text(if (initial == null) "添加大模型" else "编辑大模型") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(enabled = busy == null) { choosingProvider = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("服务商", Modifier.weight(1f))
+                Text("${preset?.name ?: "中转站 / 自定义"}  ›", color = MaterialTheme.colorScheme.primary)
+            }
+            if (custom || editUrl) OutlinedTextField(url, { url = it; result = null }, Modifier.fillMaxWidth(), label = { Text("接口地址") }, placeholder = { Text("https://api.xxx.com/v1") }, singleLine = true,
+                isError = badUrl, supportingText = { Text(if (badUrl) "需要 https 地址" else "中转站一般是 https://api.xxx.com/v1；不确定时先填域名，测试时会自动补全") })
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(url, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton({ editUrl = true }) { Text("改地址") }
+            }
+            OutlinedTextField(key, { key = it; result = null }, Modifier.fillMaxWidth(), label = { Text("API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                supportingText = preset?.let { p -> { Text(p.keyHint) } })
+            OutlinedTextField(model, { model = it; result = null }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(if (preset?.model?.isEmpty() == true) "模型名" else "模型名（选填）") },
+                supportingText = { Text(if (preset != null && preset.model.isNotEmpty()) "默认 ${preset.model}，可以点「选择模型」换" else "点「选择模型」从接口拉取；不填就用接口的默认模型") })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(::fetchModels, enabled = url.isNotBlank() && !badUrl && key.isNotBlank() && busy == null) { Text("选择模型") }
+                OutlinedButton(::test, enabled = complete && busy == null) { Text("测试") }
+            }
+            busy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            result?.let { (ok, text) -> Row(verticalAlignment = Alignment.Top) {
+                Icon(if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = if (ok) Palette.ok else MaterialTheme.colorScheme.error)
+                Spacer(Modifier.size(4.dp))
+                Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+            } }
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称（选填）") }, placeholder = { Text(preset?.name ?: "自己看的，如「公司中转」") }, singleLine = true)
             if (initial != null) TextButton({ confirmDelete = true }) { Text("删除这个模型", color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { TextButton({ onSave(current()) }, enabled = complete && !testing) { Text("保存") } },
-        dismissButton = { TextButton(onDismiss, enabled = !testing) { Text("取消") } })
+    }, confirmButton = { TextButton({ onSave(current()) }, enabled = complete && busy == null) { Text("保存") } },
+        dismissButton = { TextButton(onDismiss, enabled = busy == null) { Text("取消") } })
+
+    if (choosingProvider) PickDialog("服务商", Providers.all.map { it.id to it.name } + (Providers.CUSTOM to "中转站 / 自定义"), provider, { choosingProvider = false }) { id ->
+        choosingProvider = false
+        if (id != provider) {
+            val p = Providers.find(id)
+            provider = id; url = p?.baseUrl ?: ""; model = p?.model ?: ""; editUrl = false; result = null
+        }
+    }
+    modelList?.let { ids -> ModelPicker(ids, model, onDismiss = { modelList = null }) { picked -> model = picked; modelList = null; result = null; test() } }
 
     if (confirmDelete && initial != null) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("删除「${initial.name}」？") },
         text = { Text("它的 Key 会从手机上删除。已经生成的总结不受影响。") },
         confirmButton = { TextButton({ confirmDelete = false; onDelete(initial) }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ confirmDelete = false }) { Text("取消") } })
+}
+
+/** 从接口拉到的模型列表里选一个；模型多时可以搜。 */
+@Composable
+private fun ModelPicker(ids: List<String>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val shown = ids.filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("选择模型（${ids.size} 个）") }, text = {
+        Column {
+            if (ids.size > 8) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索，如 deepseek、qwen") }, singleLine = true)
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                shown.forEach { id -> Choice(id, null, id == selected, true) { onPick(id) } }
+                if (shown.isEmpty()) Text("没有匹配的模型", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
 }
 
 /** 模板：内置的只能看和复制；自建的可以改名、改要求、删除。 */
