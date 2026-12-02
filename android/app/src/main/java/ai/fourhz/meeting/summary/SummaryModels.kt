@@ -130,7 +130,17 @@ object SummaryPrompt {
     fun header(m: Meeting): String {
         val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(m.createdAt))
         val people = m.speakers.joinToString("、") { it.name }.ifEmpty { "未知" }
-        return "会议：${m.title}\n时间：$date，时长 ${MeetingReducer.clock(m.durationSeconds)}\n发言人：$people"
+        // 时长写成「18 秒」「22 分钟」：写「00:18」时大模型会读成 18 分钟
+        return "会议：${m.title}\n时间：$date，时长 ${spoken(m.durationSeconds)}\n发言人：$people\n（转写每行方括号里的时间，是从会议开始算起的分:秒）"
+    }
+
+    fun spoken(seconds: Double): String {
+        val s = Math.round(seconds).toInt().coerceAtLeast(1)
+        return when {
+            s < 60 -> "$s 秒"
+            s < 3600 -> if (s % 60 == 0) "${s / 60} 分钟" else "${s / 60} 分 ${s % 60} 秒"
+            else -> "${s / 3600} 小时 ${(s % 3600) / 60} 分钟"
+        }
     }
 
     /** 按行切段，每段不超过 [limit] 字（单行超长时硬切）。 */

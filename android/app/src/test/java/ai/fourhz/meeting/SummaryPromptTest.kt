@@ -51,6 +51,9 @@ class SummaryPromptTest {
         val p = SummaryPrompt.final(m, SummaryTemplate("t", "我的模板", "只写结论"), SummaryPrompt.transcript(m), condensed = false)
         assertTrue(p.startsWith("只写结论"))
         assertTrue(p.contains("会议：周会") && p.contains("发言人：王凯、说话人 2") && p.contains("[00:00] 王凯：你好"))
+        assertTrue("时长写成中文，不写 02:05", p.contains("时长 2 分 5 秒"))
+        assertEquals("18 秒", SummaryPrompt.spoken(18.0))
+        assertEquals("22 分 6 秒", SummaryPrompt.spoken(1326.0))
     }
 
     @Test fun modelNameIsOptional() {
