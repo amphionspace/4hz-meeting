@@ -198,8 +198,8 @@ object MeetingController {
         val snap = synchronized(reducer) { reducer.snapshot(forSave = true) }
         val names = _state.value.names
         val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName()) }
-        // 保存已出字的行；没认出是谁的整段原文记在「未确认说话人」（空编号）名下，不丢。
-        val lines = snap.lines.filter { it.text.isNotBlank() && (it.speakerId != null || !it.partial) }.map { SavedLine(it.speakerId ?: "", it.start, it.end, it.text) }
+        // 保存所有已出字的行（包括还没定稿的）；没认出是谁的话记在「未确认说话人」（空编号）名下，一个字都不丢。
+        val lines = snap.lines.filter { it.text.isNotBlank() && !it.failed }.map { SavedLine(it.speakerId ?: "", it.start, it.end, it.text) }
         val (status, reason) = when {
             !connected -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
             stream?.stalled == true -> MeetingStatus.INCOMPLETE to IncompleteReason.NETWORK

@@ -158,9 +158,7 @@ class MeetingTranscriber extends Transcriber {
       const around=nearby(row.segment),left=(String(row.text).match(/[^。！？!?；;]+[。！？!?；;]*/g)||[]).filter(sentence=>MeetingTranscriber.coverage(sentence,around)<.5).join('').trim();
       return left?{...row,text:left}:null;
     };
-    // 保存时：只有整段都没有分人结果的（多是一两秒的短句、没人攒够声音注册），原文才作为不分人的文字保存，不然这些话在记录里一个字都没有。
-    // 有分人结果的段不存原文：两种识别用字可能完全不同（同一句话会存成两种写法，进会议纪要和人物记忆）；
-    // 当时还没认出的人，注册后服务端会把他从第一次开口起的话补识别，以他的身份存下来。
+    // 保存时：已被分人结果覆盖的句子不存（同一句话不存两种写法）；其余原文都存——有人一直没注册上时，这是他的话唯一的记录。
     // 录音时没人认领的原文：这段时间里主要是谁在说（服务端分段给的发言起止，占六成以上），就先挂在他名下「待确认」，
     // 和右侧名单、发言时间轴对得上（注册好之前服务端只告诉是谁在说，不给他说了什么）；只是显示，不按他保存。
     const likely=row=>{
@@ -176,7 +174,8 @@ class MeetingTranscriber extends Transcriber {
       return id&&spoke>=total*.6&&!registered.has(id)&&!this.removedSpeakers?.has(id)&&!this.dormant?.has(id)?id:'';
     };
     const plain=live?[...this.plainRows].map(([id,row])=>{const left=unclaimed(row);return [id,left&&{...left,speaker_candidate:likely(left)||left.speaker_candidate}];}).filter(([,row])=>row)
-      :[...this.plainRows].filter(([,row])=>!row.partial&&!ownText.has(row.segment)).map(([id,row])=>[id,{...row,raw:false}]);
+      // 保存时同样一个字不丢：整段没人认领的原文、有人认领的段里剩下的句子、没等到定稿的原文都存下来（记在「未确认说话人」名下）
+      :[...this.plainRows].map(([id,row])=>{const left=unclaimed(row);return [id,left&&{...left,partial:false,raw:false}];}).filter(([,row])=>row);
     return this.formatSegments([...plain,...own,...failed],row=>row.speaker||
       (registered.has(row.speaker_candidate)?row.speaker_candidate:''),live);
   }

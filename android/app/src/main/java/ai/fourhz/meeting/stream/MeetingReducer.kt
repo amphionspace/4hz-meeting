@@ -60,6 +60,62 @@ data class MeetingSnapshot(
  * 消失的编号说明已并到别人身上；done 时去掉已注册的人没有按人转写的初步结果（多是语气声、噪声）。
  * 纯 Kotlin，不依赖安卓，录好的事件流可以直接回放测试。
  */
+/** 已识别文字的数量（字母、数字、汉字），用来过滤「。」「嗯」这类碎片。 */
+fun meaningful(s: String) = s.count { it.isLetterOrDigit() }
+
+/**
+ * 逐字比对：[text] 里没有被 [covered] 覆盖的部分。用最长公共子序列对齐（忽略标点和空格），
+ * 取出没对上的连续片段（至少 2 个字），用「…」连接；覆盖了 85% 以上视为全部认领。纯函数，单测覆盖。
+ */
+object Coverage {
+    private fun keep(c: Char) = c.isLetterOrDigit()
+
+    /**
+     * [text] 里没有被 [covered] 中任何一句认领的部分。每句分别和原文剩下的字做最长公共子序列对齐（几个人的话交错时也对得上），
+     * 认领了 85% 以上视为全部认领；剩下的连续片段至少 3 个字才保留（同一段声音两次识别用字不同会留下一两个字的差异，不算）。
+     */
+    fun remainder(text: String, covered: List<String>): String {
+        val idx = text.indices.filter { keep(text[it]) }
+        val a = idx.map { text[it].lowercaseChar() }
+        if (a.isEmpty()) return ""
+        val claims = covered.map { c -> c.filter(::keep).lowercase() }.filter { it.isNotEmpty() }
+        if (claims.isEmpty()) return text
+        val matched = BooleanArray(a.size)
+        for (b in claims) {
+            val open = a.indices.filter { !matched[it] }
+            if (open.isEmpty()) break
+            if (open.size.toLong() * b.length > 4_000_000L) { if (b.length >= open.size) open.forEach { matched[it] = true }; continue }
+            val dp = Array(open.size + 1) { IntArray(b.length + 1) }
+            for (i in open.indices.reversed()) for (j in b.indices.reversed())
+                dp[i][j] = if (a[open[i]] == b[j]) dp[i + 1][j + 1] + 1 else maxOf(dp[i + 1][j], dp[i][j + 1])
+            var i = 0; var j = 0
+            while (i < open.size && j < b.length) when {
+                a[open[i]] == b[j] -> { matched[open[i]] = true; i++; j++ }
+                dp[i + 1][j] >= dp[i][j + 1] -> i++
+                else -> j++
+            }
+        }
+        if (matched.count { it } >= a.size * 0.85) return ""
+        val runs = mutableListOf<String>()
+        var k = 0
+        while (k < a.size) {
+            if (matched[k]) { k++; continue }
+            var e = k
+            while (e + 1 < a.size && !matched[e + 1]) e++
+            if (e - k + 1 >= 3) {
+                // 从原文截出这一段：带上中间的标点和紧跟在后面的句末标点
+                var to = idx[e] + 1
+                while (to < text.length && !keep(text[to]) && !text[to].isWhitespace() && (e + 1 >= a.size || to < idx[e + 1])) to++
+                runs += text.substring(idx[k], to).trim()
+            }
+            k = e + 1
+        }
+        return if (runs.sumOf { it.count(::keep) } >= 4) runs.joinToString("…") else ""
+    }
+
+    fun remainder(text: String, covered: String): String = remainder(text, listOf(covered))
+}
+
 class MeetingReducer(initialReadySeconds: Double = 2.0) {
     private var sessionId: String? = null
     private var readySeconds = initialReadySeconds
@@ -90,21 +146,44 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
     private fun label(id: String): Int = labels.getOrPut(id) { nextLabel++ }
 
     /**
-     * 当前状态。不分人的原文（plain:）在同一段已有初步分人结果时不显示，免得同一句话出现两次；
-     * [forSave] 时都保留：没人注册好时那是这段唯一的文字。
+     * 当前状态。原则：已经识别出的文字一个字都不丢。
+     * - 已分到人的行（定稿、中间结果、初步分人）照常显示；
+     * - 每段「不分人的原文」都留着：这段没人认领时整段显示为「未确认说话人」；有人认领时只显示没被认领的部分
+     *   （逐字比对后剩下的，多是没注册上的人说的话），全部被认领就不显示；
+     * - 一段只有「正在听」的实时文字时，也作为这一段的未确认行显示，键和原文行相同，文字原地更新不跳动。
      */
-    fun snapshot(forSave: Boolean = false): MeetingSnapshot = MeetingSnapshot(
-        sessionId = sessionId,
-        readySeconds = readySeconds,
-        speakers = roster.values.toList(),
-        lines = rows.values.filter { line ->
-            forSave || !line.key.startsWith("plain:") || rows.values.none { it.preliminary && it.segment == line.segment && it.text.isNotBlank() }
-        }.sortedWith(compareBy<Line> { it.start }.thenBy { order[it.segment] ?: Int.MAX_VALUE }.thenBy { it.speakerId?.let { id -> labels[id] } ?: Int.MAX_VALUE }),
-        pendingTargets = pendingTargets,
-        notices = notices.toSet(),
-        done = done,
-        gatewayClosed = gatewayClosed,
-    )
+    fun snapshot(forSave: Boolean = false): MeetingSnapshot {
+        val out = ArrayList<Line>(rows.size)
+        val bySegment = rows.values.groupBy { it.segment }
+        for ((segment, group) in bySegment) {
+            val owned = group.filter { it.speakerId != null && !it.key.startsWith("plain:") && !it.key.startsWith("live:") }
+            out += owned
+            val plain = group.firstOrNull { it.key.startsWith("plain:") }
+            val live = group.firstOrNull { it.key.startsWith("live:") }
+            val source = plain ?: live ?: continue
+            val covered = owned.filter { !it.failed && it.text.isNotBlank() }.map { it.text }
+            val rest = if (covered.isEmpty()) source.text else remainder(source.text, covered)
+            if (meaningful(rest) < 1) continue
+            // 有人认领时，剩下的话排在这一段已分人的行之后
+            val start = if (owned.isEmpty()) (plain?.start ?: source.start) else owned.maxOf { it.start } + 0.001
+            out += Line("plain:$segment", null, segment, start, source.end, rest.trim(), partial = source.partial, preliminary = false)
+        }
+        return MeetingSnapshot(
+            sessionId = sessionId,
+            readySeconds = readySeconds,
+            speakers = roster.values.toList(),
+            lines = out.sortedWith(compareBy<Line> { it.start }.thenBy { order[it.segment] ?: Int.MAX_VALUE }.thenBy { it.speakerId?.let { id -> labels[id] } ?: Int.MAX_VALUE }),
+            pendingTargets = pendingTargets,
+            notices = notices.toSet(),
+            done = done,
+            gatewayClosed = gatewayClosed,
+        )
+    }
+
+    private val remainders = object : LinkedHashMap<Pair<String, List<String>>, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, List<String>>, String>?) = size > 256
+    }
+    private fun remainder(text: String, covered: List<String>): String = remainders.getOrPut(text to covered) { Coverage.remainder(text, covered) }
 
     /** 处理一条服务端事件（JSON 文本帧）。返回 false 表示这条事件不改变界面。 */
     fun receive(raw: String): Boolean = receive(JSONObject(raw))
@@ -174,21 +253,21 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 val partial = type == "plain_transcript_partial"
                 val text = event.optString("text")
                 if (partial && rows[k]?.partial == false) return false
-                if (text.isBlank()) return rows.remove(k) != null
-                if (rows.values.any { it.segment == segment && it.speakerId != null && !it.preliminary && it.text.isNotEmpty() }) return false
+                // 空的中间结果不撤回已有的文字（不缩短、不消失）；定稿为空才删
+                if (text.isBlank()) return if (partial) false else rows.remove(k) != null
                 rows.remove("live:$segment")
                 val s = event.optDouble("start", 0.0)
                 rows[k] = Line(k, null, segment, s, event.optDouble("end", s), text, partial = partial, preliminary = false)
             }
             "partial" -> {
                 val text = event.optString("text")
-                val owned = rows.values.any { it.segment == segment && it.speakerId != null && it.text.isNotEmpty() && !it.preliminary }
-                if (text.isEmpty()) rows.remove("live:$segment")
-                else if (!owned) rows["live:$segment"] = Line("live:$segment", null, segment, Double.MAX_VALUE, Double.MAX_VALUE, text, partial = true, preliminary = false)
+                // 已有这一段的原文时，实时文字只是它的一部分，不再单独记；空文字不撤回已显示的
+                if (text.isBlank() || rows.containsKey("plain:$segment")) return false
+                val prev = rows["live:$segment"]
+                rows["live:$segment"] = Line("live:$segment", null, segment, prev?.start ?: Double.MAX_VALUE, Double.MAX_VALUE, text, partial = true, preliminary = false)
             }
             "segment" -> {
                 val list = event.optJSONArray("turns") ?: JSONArray()
-                rows.remove("live:$segment")
                 for (i in 0 until list.length()) {
                     val t = list.getJSONObject(i)
                     val who = t.optString("speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
@@ -206,7 +285,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 val text = event.optString("text")
                 if (partial && rows[key]?.partial == false) return false
                 if (partial && text.isBlank()) { return rows.remove(key) != null }
-                if (!partial || text.isNotEmpty()) { rows.remove("live:$segment"); if (!partial) rows.remove("plain:$segment") }
+                // 不分人的原文不删：快照里会算出没被认领的部分
                 val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
                 var start = if (event.has("start")) event.optDouble("start") else rows[key]?.start
                 val it = rows.entries.iterator()
@@ -240,7 +319,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 pendingTargets = null
                 val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
                 if (enrolled.isNotEmpty()) rows.entries.removeIf { it.value.preliminary && (it.value.speakerId == null || it.value.speakerId in enrolled) }
-                rows.entries.removeIf { it.value.speakerId == null && (it.value.partial || it.value.key.startsWith("live:")) }
+                // 没等到定稿的原文和实时文字转成定稿保留（不删）
+                for ((k, row) in rows.entries.toList()) if (row.speakerId == null && row.partial) rows[k] = row.copy(partial = false)
             }
             else -> return false
         }

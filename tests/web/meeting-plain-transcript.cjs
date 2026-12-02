@@ -103,9 +103,11 @@ async function run(browser, plain) {
   assert.ok(on.late.every(r => r.final));
   // 实时总结和字数读同一份：只算分人的结果（哦我同意啊同意 7 + 有点慢 3），不算原文
   assert.equal(on.words, '共 10 字（不含标点）');
-  assert.match(on.saved.transcript, /^.+：哦，我同意啊，同意。\n有点慢。$/, '只存分人的结果，原文和 MOSS 编的英文都不进记录');
-  assert.deepEqual(on.saved.segments.map(s => [s.text, !!s.raw, !!s.speaker]),
-    [['哦，我同意啊，同意。', false, true], ['有点慢。', false, false]]);
+  // 录音时显示在「未分人」里的原文，保存时也要有（看到什么就存什么，识别出的文字不丢）；MOSS 编的英文不进记录
+  assert.ok(on.saved.transcript.includes('哦，我同意啊，同意。') && on.saved.transcript.includes('有点慢。') && on.saved.transcript.includes('哦，对，对，对。'), on.saved.transcript);
+  assert.ok(!/[A-Za-z]{3}/.test(on.saved.transcript), '没有 MOSS 编的英文');
+  assert.deepEqual(on.saved.segments.map(s => [s.text, !!s.raw, !!s.speaker]).sort(),
+    [['哦，对，对，对。', false, false], ['哦，我同意啊，同意。', false, true], ['有点慢。', false, false]].sort());
 
   const off = await run(browser, false);
   assert.deepEqual(off.early.map(r => r.text), ['Thank you.'], '服务没开普通识别：照旧显示 MOSS 的中间结果');

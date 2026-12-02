@@ -88,9 +88,12 @@ const rows = page => page.locator('#liveText .speaker-row, #unassignedRows .spea
   assert.ok(saved, 'recording saved');
   const lines = saved.transcript.split('\n');
   assert.equal(lines[0], '开始吧，我先说两句。', '没人认领的原文作为不分人的文字保存');
-  assert.match(lines[1], /：这个方案可以。$/); assert.match(lines[2], /：预算够吗？$/); assert.match(lines[3], /：时间有点紧。$/);
-  // 有分人结果的段不存原文（两种识别的用字可能完全不同，会把同一句话存成两种写法）；没认出的人注册后服务端会补识别他之前的话。
-  assert.equal(lines.length, 4, '有分人结果的段，原文不保存');
+  assert.match(lines[1], /：这个方案可以。$/); assert.match(lines[2], /：预算够吗？$/);
+  assert.ok(lines.some(l => /：时间有点紧。$/.test(l)), '分人的结果照常保存');
+  // 识别出的文字一个字都不丢：有人认领的段里剩下的句子（多是没注册上的人说的）也保存；已被认领的句子不重复存
+  assert.ok(lines.includes('我是新来的。'), '没人认领的句子要保存，不能只在录音时显示');
+  assert.equal(lines.filter(l => l.includes('时间有点紧')).length, 1, '已被认领的句子不存第二遍');
+  assert.equal(lines.length, 5);
   assert.ok(saved.segments.every(s => !s.raw));
   assert.deepEqual(errors, []);
   await browser.close();

@@ -171,7 +171,7 @@ fun ImportScreen(live: LiveState) {
     val progress by animateFloatAsState(if (finishing || total <= 0) 1f else (live.elapsed / total).toFloat().coerceIn(0f, 1f), label = "import")
     val speakers = snap?.speakers.orEmpty()
     fun name(id: String?) = speakers.firstOrNull { it.id == id }?.let { live.names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName() }
-    val finals = snap?.lines.orEmpty().filter { it.speakerId != null && !it.partial && !it.preliminary && !it.failed && it.text.isNotBlank() }
+    val finals = snap?.lines.orEmpty().filter { !it.partial && !it.preliminary && !it.failed && it.text.isNotBlank() }
     val pending = snap?.pendingTargets
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
