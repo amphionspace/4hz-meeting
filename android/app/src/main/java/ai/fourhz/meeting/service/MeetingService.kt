@@ -39,6 +39,8 @@ class MeetingService : Service() {
         if (MeetingController.busy) return START_NOT_STICKY
         val importUri = intent?.getStringExtra(EXTRA_IMPORT)?.let(Uri::parse)
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: ""
+        // 导入时用户可以单独选总结方式："off" 不总结，"模板id|模型id" 用指定的；没给就按设置里的会后自动总结
+        val summary = intent?.getStringExtra(EXTRA_SUMMARY)
         createChannel()
         val type = if (importUri != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, notification(if (importUri != null) "正在准备导入的录音" else "会议录音中", 0, 0), type)
@@ -46,15 +48,21 @@ class MeetingService : Service() {
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "meeting:recording").apply { acquire(5 * 3600 * 1000L) }
 
         val app = application as MeetingApp
+        val s = app.settings
+        val chosen = summary?.takeIf { it != "off" }?.split('|')?.let { (t, m) -> s.templates.firstOrNull { it.id == t }?.let { tpl -> s.models.firstOrNull { it.id == m }?.let { tpl to it } } }
+        val auto = if (summary == null && s.summaryAuto) s.templates.firstOrNull { it.id == s.summaryTemplateId }?.let { tpl -> s.models.firstOrNull { it.id == s.summaryModelId }?.let { tpl to it } } else null
+        val plan = chosen ?: auto
         Thread({
             try {
-                val id = MeetingController.run(app.settings, app.store, app.people, importUri != null, title) {
-                    if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, app.settings.inputDevice)
+                val id = MeetingController.run(s, app.store, app.people, importUri != null, title, plan?.first?.name) {
+                    if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, s.inputDevice)
                 }
-                ai.fourhz.meeting.summary.SummaryJobs.autoSummarize(app, id)
+                if (plan != null && app.store.load(id)?.lines?.any { it.text.isNotBlank() } == true)
+                    ai.fourhz.meeting.summary.SummaryJobs.start(app, id, plan.first, plan.second, auto = true)
             } catch (e: Exception) {
                 MeetingController.failed(e)
             } finally {
+                MeetingController.publishSaved()
                 scope.launch { stopSelf() }
             }
         }, "meeting").start()
@@ -105,10 +113,12 @@ class MeetingService : Service() {
         private const val ACTION_STOP = "stop"
         private const val EXTRA_IMPORT = "import"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_SUMMARY = "summary"
 
         fun startMeeting(context: Context) = context.startForegroundService(Intent(context, MeetingService::class.java))
-        fun startImport(context: Context, uri: Uri, title: String) =
-            context.startForegroundService(Intent(context, MeetingService::class.java).putExtra(EXTRA_IMPORT, uri.toString()).putExtra(EXTRA_TITLE, title))
+        /** [summary]："off" 不总结；"模板id|模型id" 转写完用它们总结。 */
+        fun startImport(context: Context, uri: Uri, title: String, summary: String) =
+            context.startForegroundService(Intent(context, MeetingService::class.java).putExtra(EXTRA_IMPORT, uri.toString()).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SUMMARY, summary))
         fun stop(context: Context) = context.startService(Intent(context, MeetingService::class.java).setAction(ACTION_STOP))
     }
 }

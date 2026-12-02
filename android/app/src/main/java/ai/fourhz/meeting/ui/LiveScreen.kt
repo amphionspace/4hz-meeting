@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -102,8 +103,11 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
             TextButton({ hintClosed = true }) { Text("知道了") }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Transcript(snap?.lines.orEmpty(), speakers.associateBy { it.id }, ::name, Modifier.weight(1f),
+        // 不分人的实时结果会频繁改写、撤回，不插进列表，放在底部固定的「正在听」区域
+        val all = snap?.lines.orEmpty()
+        Transcript(all.filterNot { it.speakerId == null && it.partial }, speakers.associateBy { it.id }, ::name, Modifier.weight(1f),
             empty = if (transcribing) "说话后文字会出现在这里" else "这场只录音，会后可以在详情里重新转写")
+        if (transcribing) Listening(all.lastOrNull { it.speakerId == null && it.partial }?.text)
     }
 
     if (pickingInput) InputDeviceDialog(settings, onDismiss = { pickingInput = false }) { MeetingController.selectInput(it) }
@@ -159,7 +163,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
                 Text(if (left < 1) "还要不到 1 分钟" else "还要约 $left 分钟", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Button(onEnd) { Text(if (live.imported) "停止" else "结束") }
+        Button(onEnd, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Palette.danger)) { Text(if (live.imported) "停止" else "结束会议") }
     }
 }
 
@@ -193,7 +197,8 @@ private fun Transcript(lines: List<Line>, speakers: Map<String, Speaker>, name: 
     var follow by remember { mutableStateOf(true) }
     val atEnd by remember { derivedStateOf { val info = list.layoutInfo; info.visibleItemsInfo.lastOrNull()?.index?.let { it >= info.totalItemsCount - 1 } ?: true } }
     LaunchedEffect(list.isScrollInProgress, atEnd) { if (list.isScrollInProgress) follow = atEnd else if (atEnd) follow = true }
-    LaunchedEffect(lines.size, lines.lastOrNull()?.text) { if (follow && lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
+    LaunchedEffect(lines.size) { if (follow && lines.isNotEmpty()) list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1) }
+    LaunchedEffect(lines.lastOrNull()?.text) { if (follow && lines.isNotEmpty() && !list.isScrollInProgress) list.scrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1) }
     Box(modifier.fillMaxWidth()) {
         if (lines.isEmpty()) Text(empty, Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -201,7 +206,7 @@ private fun Transcript(lines: List<Line>, speakers: Map<String, Speaker>, name: 
             for (line in lines) {
                 val minute = if (line.start == Double.MAX_VALUE) lastMinute else (line.start / 60).toLong()
                 if (minute != lastMinute && line.start != Double.MAX_VALUE) { lastMinute = minute; item(key = "m$minute") { Text(MeetingReducer.clock(minute * 60.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                item(key = line.key) { LineRow(line, line.speakerId?.let(speakers::get), name) }
+                item(key = line.key) { Box(Modifier.animateItem()) { LineRow(line, line.speakerId?.let(speakers::get), name) } }
             }
         }
         if (!follow && lines.isNotEmpty()) SmallFloatingActionButton(onClick = { follow = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("↓ 回到最新", Modifier.padding(horizontal = 12.dp)) }
@@ -210,19 +215,45 @@ private fun Transcript(lines: List<Line>, speakers: Map<String, Speaker>, name: 
 
 @Composable
 fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String) {
-    val color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant
-    Row(Modifier.fillMaxWidth()) {
-        Box(Modifier.width(3.dp).height(40.dp).background(color))
+    val color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outline
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (line.preliminary) color.copy(alpha = 0.4f) else color))
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(when {
-                speaker == null && line.partial -> "正在听…"
-                speaker == null -> "未确认说话人"
-                line.preliminary -> name(speaker) + " · 初步"
-                else -> name(speaker)
-            }, style = MaterialTheme.typography.labelMedium, color = if (speaker == null) MaterialTheme.colorScheme.onSurfaceVariant else color)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (speaker == null) "未确认说话人" else name(speaker), style = MaterialTheme.typography.labelLarge, color = if (speaker == null) MaterialTheme.colorScheme.onSurfaceVariant else color)
+                if (line.preliminary) { Spacer(Modifier.width(6.dp)); StatusTag("待确认") }
+                if (line.start != Double.MAX_VALUE) { Spacer(Modifier.width(8.dp)); Text(MeetingReducer.clock(line.start), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            Spacer(Modifier.height(2.dp))
             if (line.failed) Text("这段没有识别出来", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else Text(line.text, style = MaterialTheme.typography.bodyLarge, color = if (line.partial) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            else Text(line.text, style = MaterialTheme.typography.bodyLarge, color = if (line.partial || line.preliminary) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/**
+ * 底部固定的「正在听」：显示还没分到人的实时文字。高度固定，不推动列表；碎片（不到 2 个字）不显示；
+ * 文字被撤回后再保留 1.5 秒，避免一闪而过。
+ */
+@Composable
+private fun Listening(text: String?) {
+    var shown by remember { mutableStateOf("") }
+    LaunchedEffect(text) {
+        val t = text?.trim().orEmpty()
+        if (t.count { it.isLetterOrDigit() } >= 2) shown = t
+        else { kotlinx.coroutines.delay(1500); shown = "" }
+    }
+    val pulse by rememberInfiniteTransition(label = "listen").animateFloat(1f, 0.3f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
+    Row(Modifier.fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).alpha(if (shown.isEmpty()) 1f else pulse).clip(CircleShape).background(if (shown.isEmpty()) MaterialTheme.colorScheme.outline else Palette.recording))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("正在听", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.animation.Crossfade(shown, label = "listen-text") { t ->
+                Text(t.ifEmpty { "等待有人说话…" }.let { if (it.length > 40) "…" + it.takeLast(40) else it }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -276,17 +307,16 @@ private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, nam
 
 @Composable
 private fun FinishingScreen(live: LiveState) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val pending = live.snapshot?.pendingTargets
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(24.dp))
-        CircularProgressIndicator()
-        Text("正在整理最后几句", style = MaterialTheme.typography.titleLarge)
-        val pending = live.snapshot?.pendingTargets
-        Text(if (pending != null && pending > 0) "还剩 $pending 段" else "录音已保存，正在等最后的文字", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (live.canSkipWait) OutlinedButton(MeetingController::skipWaiting) { Text("不等了，先保存") }
-        Spacer(Modifier.weight(1f))
-        val lines = live.snapshot?.lines.orEmpty().filter { it.speakerId != null && it.text.isNotBlank() }.takeLast(4)
-        val speakers = live.snapshot?.speakers.orEmpty().associateBy { it.id }
-        for (l in lines) LineRow(l, speakers[l.speakerId]) { s -> live.names[s.id] ?: s.displayName() }
+        Text("会议已结束", style = MaterialTheme.typography.headlineSmall)
+        Text("${MeetingReducer.clock(live.elapsed)} · 录音已保存", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card {
+            Step("保存录音", "已保存在手机上", StepState.DONE)
+            Step("整理最后几句", if (pending != null && pending > 0) "还剩 $pending 段" else "马上就好", StepState.ACTIVE, last = live.summaryPlan == null)
+            live.summaryPlan?.let { Step("生成总结", "模板「$it」，完成后在详情页查看", StepState.WAITING, last = true) }
+            if (live.canSkipWait) TextButton(MeetingController::skipWaiting, Modifier.padding(start = 26.dp)) { Text("不等了，先保存") }
+        }
     }
 }
-

@@ -48,7 +48,7 @@ sealed interface Route {
     data object Welcome : Route
     data class Connect(val fromSettings: Boolean) : Route
     data object Home : Route
-    data class Detail(val id: String, val remembered: Int = 0) : Route
+    data class Detail(val id: String, val remembered: Int = 0, val summaryTab: Boolean = false) : Route
 }
 
 @Composable
@@ -69,7 +69,7 @@ fun AppRoot(app: MeetingApp) {
     }
     // 保存好了：跳到这场会议的详情
     LaunchedEffect(live.savedId) {
-        live.savedId?.let { route = Route.Detail(it, live.remembered); refresh++; MeetingController.consumeSaved() }
+        live.savedId?.let { route = Route.Detail(it, live.remembered, summaryTab = ai.fourhz.meeting.summary.SummaryJobs.running(it)); refresh++; MeetingController.consumeSaved() }
     }
 
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -78,7 +78,7 @@ fun AppRoot(app: MeetingApp) {
         else if (!activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) ask = Ask.MicDenied
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) ask = Ask.ConfirmImport(uri, displayName(context, uri))
+        if (uri != null) ask = Ask.ConfirmImport(uri, displayName(context, uri), retranscribe = false)
     }
 
     fun startMeeting() {
@@ -94,12 +94,12 @@ fun AppRoot(app: MeetingApp) {
     }
 
     if (live.phase != Phase.IDLE) {
-        LiveScreen(live, app.settings.readySeconds, app.settings)
+        if (live.imported) ImportScreen(live) else LiveScreen(live, app.settings.readySeconds, app.settings)
     } else when (val r = route) {
         Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }
         is Route.Connect -> ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = Route.Home }, onDone = { route = Route.Home })
-        is Route.Detail -> DetailScreen(app, r.id, r.remembered, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
-            ask = Ask.ConfirmImport(uri, title)
+        is Route.Detail -> DetailScreen(app, r.id, r.remembered, r.summaryTab, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
+            ask = Ask.ConfirmImport(uri, title, retranscribe = true)
         }, onOpenSettings = { tab = 2; route = Route.Home; refresh++ })
         Route.Home -> Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0), bottomBar = {
             NavigationBar {
@@ -125,18 +125,14 @@ fun AppRoot(app: MeetingApp) {
             title = { Text("现在连不上转写服务") }, text = { Text("可以先只录音，之后可以在会议详情里用「重新转写」补上文字（需要和录音一样长的时间）。") },
             confirmButton = { TextButton({ ask = null; MeetingService.startMeeting(context) }) { Text("只录音") } },
             dismissButton = { TextButton({ ask = null }) { Text("取消") } })
-        is Ask.ConfirmImport -> AlertDialog(onDismissRequest = { ask = null },
-            title = { Text("导入转写") },
-            text = { Text("「${a.title}」会按原速转写，需要和录音一样长的时间。期间可以锁屏或做别的事，完成后会通知你。") },
-            confirmButton = { TextButton({ ask = null; MeetingService.startImport(context, a.uri, a.title) }) { Text("开始") } },
-            dismissButton = { TextButton({ ask = null }) { Text("取消") } })
+        is Ask.ConfirmImport -> ImportSheet(app, a.uri, a.title, a.retranscribe, onDismiss = { ask = null }, onOpenSettings = { tab = 2; route = Route.Home })
     }
 }
 
 sealed interface Ask {
     data object MicDenied : Ask
     data object Offline : Ask
-    data class ConfirmImport(val uri: Uri, val title: String) : Ask
+    data class ConfirmImport(val uri: Uri, val title: String, val retranscribe: Boolean) : Ask
 }
 
 private fun beginMeeting(app: MeetingApp, context: android.content.Context, onAsk: (Ask) -> Unit) {

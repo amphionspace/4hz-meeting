@@ -8,6 +8,7 @@ import ai.fourhz.meeting.summary.SummaryJobs
 import ai.fourhz.meeting.summary.SummaryTemplate
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,8 +74,8 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
 
     Column(modifier.fillMaxWidth()) {
         when {
-            job?.running == true -> Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            job?.running == true -> Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("正在用「${job.templateName}」生成总结 · ${job.modelName}", style = MaterialTheme.typography.bodyMedium)
@@ -107,9 +108,10 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
                     Spacer(Modifier.height(16.dp))
                     OutlinedButton(onOpenSettings) { Text("去设置添加") }
                 }
-                summaries.isEmpty() && job?.running != true -> Empty("选一个模板，用你配置的大模型生成会议总结")
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(summaries, key = { it.id }) { s -> SummaryItem(s, m, onDelete = { deleting = s }); HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
+                summaries.isEmpty() && job?.running == true -> Empty("总结生成后会出现在这里。\n可以先切到「文字」看完整转写。")
+                summaries.isEmpty() -> Empty("选一个模板，用你配置的大模型生成会议总结")
+                else -> LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(summaries, key = { it.id }) { s -> Card(Modifier.animateItem()) { SummaryItem(s, m, onDelete = { deleting = s }) } }
                 }
             }
         }

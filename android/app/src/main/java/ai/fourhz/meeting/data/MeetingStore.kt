@@ -102,7 +102,7 @@ class MeetingStore(context: Context) {
     }
 
     companion object {
-        fun defaultTitle(time: Long): String = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(time)) + " 未命名会议"
+        fun defaultTitle(time: Long): String = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(time)) + " 的会议"
 
         fun wavHeader(dataBytes: Long, rate: Int = 16000): ByteArray {
             val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)

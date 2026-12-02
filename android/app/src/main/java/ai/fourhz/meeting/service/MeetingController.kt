@@ -51,6 +51,8 @@ data class LiveState(
     val input: String? = null,
     /** 收音设备变化要告诉用户的话（断开、切回），常驻到用户关掉。 */
     val inputNotice: String? = null,
+    /** 这场结束后要生成的总结（模板名），导入进度页的步骤用；null 表示不总结。 */
+    val summaryPlan: String? = null,
 )
 
 /**
@@ -97,8 +99,12 @@ object MeetingController {
     private fun snapshot() = synchronized(reducer) { reducer.snapshot() }
 
     /** 在后台线程里跑完整场会议。[openSource] 在这里打开（导入的文件在这一步解码）。 */
-    /** 返回保存好的会议 id。 */
-    fun run(settings: Settings, store: MeetingStore, people: People, imported: Boolean, title: String, openSource: () -> AudioSource): String {
+    /** 保存好、等界面跳转的那一场（先启动总结再通知界面，详情页一打开就能看到「生成中」）。 */
+    private var saved: LiveState? = null
+    fun publishSaved() { saved?.let { s -> saved = null; publish { s } } }
+
+    /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
+    fun run(settings: Settings, store: MeetingStore, people: People, imported: Boolean, title: String, summaryPlan: String?, openSource: () -> AudioSource): String {
         stopRequested = false; skipWait = false
         reducer = MeetingReducer(settings.readySeconds)
         val id = UUID.randomUUID().toString()
@@ -106,7 +112,7 @@ object MeetingController {
         val source = openSource()
         val known = people.knownSpeakers(settings.readySeconds)
         val knownNames = (0 until known.length()).associate { known.getJSONObject(it).getString("id") to known.getJSONObject(it).getString("name") }
-        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames) }
+        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
             mic = m
             m.watch { label, notice -> publish { if (it.phase != Phase.LIVE) it else it.copy(input = label, inputNotice = notice ?: it.inputNotice) } }
@@ -219,7 +225,7 @@ object MeetingController {
             people.remember(named, knownIds, audio)
         } catch (e: Exception) { emptyMap() }
         if (linked.isNotEmpty()) store.save(meeting.copy(personIds = linked))
-        publish { LiveState(savedId = id, remembered = linked.size) }
+        saved = LiveState(savedId = id, remembered = linked.size)
         return id
     }
 }

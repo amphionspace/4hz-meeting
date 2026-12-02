@@ -25,16 +25,6 @@ object SummaryJobs {
     fun dismiss(id: String) = update(id, null)
     fun running(id: String) = _jobs.value[id]?.running == true
 
-    /** 会后自动总结：打开了开关、选好的模板和模型都在、这场有文字时才跑。 */
-    fun autoSummarize(app: MeetingApp, meetingId: String) {
-        val s = app.settings
-        if (!s.summaryAuto) return
-        val template = s.templates.firstOrNull { it.id == s.summaryTemplateId } ?: return
-        val model = s.models.firstOrNull { it.id == s.summaryModelId } ?: return
-        if (app.store.load(meetingId)?.lines?.any { it.text.isNotBlank() } != true) return
-        start(app, meetingId, template, model, auto = true)
-    }
-
     fun start(app: MeetingApp, meetingId: String, template: SummaryTemplate, model: LlmModel, auto: Boolean = false) {
         if (running(meetingId)) return
         update(meetingId, SummaryJob(template.name, model.name))

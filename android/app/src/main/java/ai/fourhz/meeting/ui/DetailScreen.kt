@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -88,7 +89,7 @@ private fun reasonText(m: Meeting): String? = when (m.status) {
 /** 会议详情：回放（点一句从这句开始播）、按人筛选、改句子归属、导出、重新转写、删除。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
+fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boolean, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
     var meeting by remember(id) { mutableStateOf(app.store.load(id)) }
     val m = meeting ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val context = LocalContext.current
@@ -101,7 +102,8 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Uni
     var moving by remember { mutableStateOf<SavedLine?>(null) }
     var naming by remember { mutableStateOf<ai.fourhz.meeting.data.SavedSpeaker?>(null) }
     var namedNote by remember { mutableStateOf<String?>(null) }
-    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(0) } // 0 文字，1 总结
+    // 0 文字，1 总结：有总结或正在生成时先看总结
+    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(if (summaryTab || app.store.summaries(id).isNotEmpty()) 1 else 0) }
     val summaryJob = ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle().value[id]
     BackHandler(onBack = onBack)
 
@@ -131,18 +133,26 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Uni
                     DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = true })
                 }
             } })
-        Text(SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(m.createdAt)) + " · " + MeetingReducer.clock(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
-            Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(dayLabel(m.createdAt) + " " + SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt)) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (m.imported) StatusTag("导入")
+        }
         var rememberedShown by remember { mutableStateOf(remembered > 0) }
         namedNote?.let { Banner(it, "知道了", { namedNote = null }, ok = true) }
         if (rememberedShown) Banner("已记住 $remembered 位有名字的人，下次开会自动认出", "知道了", { rememberedShown = false }, ok = true)
         reasonText(m)?.let { Banner(it + if (audio.exists()) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
-        androidx.compose.material3.TabRow(page) {
-            androidx.compose.material3.Tab(page == 0, { page = 0 }, text = { Text("文字") })
-            androidx.compose.material3.Tab(page == 1, { page = 1 }, text = { Text(if (summaryJob?.running == true) "总结 · 生成中" else "总结") })
+        androidx.compose.material3.TabRow(page, containerColor = MaterialTheme.colorScheme.surface) {
+            androidx.compose.material3.Tab(page == 0, { page = 0 }, text = { Text("文字 · ${m.lines.count { it.text.isNotBlank() }} 句") })
+            androidx.compose.material3.Tab(page == 1, { page = 1 }, text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (summaryJob?.running == true) { androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp); Spacer(Modifier.width(6.dp)) }
+                    Text(if (summaryJob?.running == true) "总结生成中" else "总结")
+                }
+            })
         }
         if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
-        if (m.speakers.isNotEmpty()) Text("长按说话人可以起名字，起了名字的人下次开会会自动认出", Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (m.speakers.isNotEmpty()) Text("长按说话人可以起名字，起了名字的人下次开会会自动认出", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (m.speakers.size > 1) LazyRow(Modifier.padding(vertical = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text("全部") }) }
             items(m.speakers, key = { it.id }) { s ->
@@ -166,9 +176,9 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Uni
                 itemsIndexed(lines) { i, l ->
                     val s = m.speakers.firstOrNull { it.id == l.speakerId }
                     val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant
-                    Row(Modifier.fillMaxWidth().background(if (i == current && playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
+                    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(6.dp)).background(if (i == current && playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
                         .combinedClickable(onClick = { seek(l.start) }, onLongClick = { lineAction = l })) {
-                        Box(Modifier.width(3.dp).height(40.dp).background(color))
+                        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text("${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = color)
@@ -178,12 +188,12 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, onBack: () -> Uni
                 }
             }
         }
-        if (player != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ if (playing) { player.pause(); playing = false } else { player.start(); playing = true } }) {
+        if (player != null) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.FilledIconButton({ if (playing) { player.pause(); playing = false } else { player.start(); playing = true } }) {
                 Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "暂停" else "播放")
             }
-            Slider(position, { position = it; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
-            Text(MeetingReducer.clock(position.toDouble()), style = MaterialTheme.typography.bodySmall)
+            Slider(position, { position = it; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f).padding(horizontal = 4.dp), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
+            Text(MeetingReducer.clock(position.toDouble()) + " / " + MeetingReducer.clock(player.duration / 1000.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; runCatching { player.playbackParams = player.playbackParams.setSpeed(speed); if (!playing) player.pause() } }) { Text("${speed}x".replace(".0x", "x")) }
         } else Text("录音文件不在了，只能看文字", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

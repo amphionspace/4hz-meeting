@@ -16,6 +16,10 @@ object Palette {
     val recording = Color(0xFFD98A00)
     val ok = Color(0xFF2E7D4F)
     val danger = Color(0xFFC23B3B)
+    /** 列表、设置等页面的底色；卡片和阅读页用白色。 */
+    val page = Color(0xFFF4F6F9)
+    val recordingSoft = Color(0xFFFFF4E0)
+    val okSoft = Color(0xFFE7F3EC)
     /** 说话人色：按本场第一次出现的顺序循环使用。 */
     val speakers = listOf(Color(0xFF315AA6), Color(0xFFB4532A), Color(0xFF2E7D6B), Color(0xFF8A4FB0), Color(0xFFB0306A), Color(0xFF5F7A1F), Color(0xFF1F7FA8), Color(0xFF8C6D1F))
     fun speaker(label: Int) = speakers[(label - 1).mod(speakers.size)]
@@ -23,7 +27,15 @@ object Palette {
 
 @Composable
 fun MeetingTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF8FB0EC), onPrimary = Color(0xFF0E1E3A))
-    else lightColorScheme(primary = Palette.brand, onSurface = Palette.ink, onSurfaceVariant = Palette.muted, outlineVariant = Palette.border, error = Palette.danger, background = Color.White, surface = Color.White)
+    val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF8FB0EC), onPrimary = Color(0xFF0E1E3A), secondaryContainer = Color(0xFF2A3A55), onSecondaryContainer = Color(0xFFD6E2FA))
+    else lightColorScheme(
+        primary = Palette.brand, onPrimary = Color.White,
+        primaryContainer = Color(0xFFE6EDFA), onPrimaryContainer = Color(0xFF1C3D78),
+        secondaryContainer = Color(0xFFE6EDFA), onSecondaryContainer = Color(0xFF1C3D78),
+        onSurface = Palette.ink, onSurfaceVariant = Palette.muted, outline = Color(0xFFB8C3D3), outlineVariant = Palette.border,
+        error = Palette.danger, background = Palette.page, surface = Color.White,
+        surfaceContainerLowest = Color.White, surfaceContainerLow = Palette.page, surfaceContainer = Color(0xFFF0F3F7),
+        surfaceContainerHigh = Color(0xFFEAEEF4), surfaceContainerHighest = Color(0xFFE3E8EF),
+    )
     MaterialTheme(colorScheme = colors, content = content)
 }

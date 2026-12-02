@@ -27,6 +27,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +40,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
@@ -179,59 +188,55 @@ fun statusLabel(m: Meeting): String? = when (m.status) {
 fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: String?, onDismissError: () -> Unit,
                       onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit) {
     var version by remember { mutableStateOf(0) }
-    val meetings = remember(refresh, version) { app.store.list() }
+    val jobs by ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle()
+    // 总结跑完后刷新预览
+    val finished = jobs.count { it.value.running }
+    val meetings = remember(refresh, version, finished) { app.store.list() }
+    val previews = remember(meetings) { meetings.associate { m -> m.id to (app.store.summaries(m.id).firstOrNull()?.let { plainPreview(it.text) } to (app.store.summaries(m.id).size)) } }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     var action by remember { mutableStateOf<Meeting?>(null) }
     var renaming by remember { mutableStateOf<Meeting?>(null) }
     var deleting by remember { mutableStateOf<Meeting?>(null) }
     var recovered by remember { mutableStateOf(app.recovered) }
     val context = LocalContext.current
-    val shown = if (query.isBlank()) meetings else meetings.filter { m -> m.title.contains(query) || m.speakers.any { it.name.contains(query) } || m.lines.any { it.text.contains(query) } }
+    val shown = if (query.isBlank()) meetings else meetings.filter { m -> m.title.contains(query, true) || m.speakers.any { it.name.contains(query, true) } || m.lines.any { it.text.contains(query, true) } }
 
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(title = {
-            if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜标题、人名、文字") }, singleLine = true)
+            if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜标题、人名、发言内容") }, singleLine = true)
             else Text("会议")
         }, actions = {
-            IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(Icons.Outlined.Search, "搜索") }
-            Box {
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多") }
-                DropdownMenu(menu, { menu = false }) { DropdownMenuItem(text = { Text("导入录音") }, onClick = { menu = false; onImport() }) }
-            }
-        })
+            IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, if (searching) "关闭搜索" else "搜索") }
+        }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         error?.let { Banner(it, "知道了", onDismissError) }
         if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })
         Box(Modifier.weight(1f)) {
-            if (meetings.isEmpty()) Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 88.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (meetings.isEmpty()) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Forum, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Gap(16)
                 Text("还没有会议", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Text("开始一场会议，每个人说满约 2 秒清晰的话后，就会按人出文字。", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Gap(8)
+                Text("开始一场会议，或导入已有的录音。每个人说满约 2 秒清晰的话后，就会按人出文字。", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else if (shown.isEmpty()) Text("没有找到「$query」", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else LazyColumn(Modifier.fillMaxSize()) {
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 var lastDay = ""
                 for (m in shown) {
-                    val day = SimpleDateFormat("MM-dd", Locale.CHINA).format(Date(m.createdAt))
-                    if (day != lastDay) { lastDay = day; item(key = "d$day") { Text(day, Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                    val day = dayLabel(m.createdAt)
+                    if (day != lastDay) { lastDay = day; item(key = "d$day") { Text(day, Modifier.padding(top = 8.dp, start = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     item(key = m.id) {
-                        Column(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(m.id) }, onLongClick = { action = m }).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                            Text(m.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val names = m.speakers.map { it.name }.filterNot { it.startsWith("说话人") }.take(3).joinToString("、")
-                            val parts = listOfNotNull((if (m.durationSeconds < 60) "${m.durationSeconds.toInt().coerceAtLeast(1)} 秒" else "${Math.round(m.durationSeconds / 60)} 分钟"), "${m.speakers.size} 人".takeIf { m.speakers.isNotEmpty() }, names.ifEmpty { null })
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                statusLabel(m)?.let { Spacer(Modifier.size(8.dp)); Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = Palette.recording); Text(" $it", style = MaterialTheme.typography.bodyMedium, color = Palette.recording) }
-                            }
-                        }
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        val (preview, count) = previews[m.id] ?: (null to 0)
+                        MeetingCard(m, preview, count, jobs[m.id], Modifier.animateItem(), onOpen = { onOpen(m.id) }, onMore = { action = m })
                     }
                 }
-                item { Spacer(Modifier.height(96.dp)) }
             }
-            Button(onStart, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().height(56.dp)) {
-                Icon(Icons.Outlined.Mic, null); Spacer(Modifier.size(8.dp)); Text("开始会议", style = MaterialTheme.typography.titleMedium)
-            }
+        }
+        // 两个主入口常驻底部：开会和导入同等重要，不藏在菜单里
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onImport, Modifier.weight(1f).height(52.dp)) { Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("导入录音") }
+            Button(onStart, Modifier.weight(1.4f).height(52.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("开始会议", style = MaterialTheme.typography.titleSmall) }
         }
     }
 
@@ -249,6 +254,34 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除这场会议？") }, text = { Text("录音和文字都会删除，不能恢复。") },
             confirmButton = { TextButton({ app.store.delete(m.id); deleting = null; version++ }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ deleting = null }) { Text("取消") } })
+    }
+}
+
+/** 会议卡片：标题和时间、时长人数、总结或发言的预览、状态标签；点开详情，右侧「⋯」是更多操作。 */
+@Composable
+private fun MeetingCard(m: Meeting, preview: String?, summaries: Int, job: ai.fourhz.meeting.summary.SummaryJob?, modifier: Modifier, onOpen: () -> Unit, onMore: () -> Unit) {
+    val text = preview ?: m.lines.firstOrNull { it.text.isNotBlank() }?.let { "${m.speakerName(it.speakerId)}：${it.text}" }
+    Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape)
+        .clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(m.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onMore, Modifier.size(36.dp)) { Icon(Icons.Outlined.MoreVert, "更多操作", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Column(Modifier.padding(end = 12.dp)) {
+            val names = m.speakers.map { it.name }.filterNot { it.startsWith("说话人") }.take(3)
+            Text(listOfNotNull(durationLabel(m.durationSeconds), "${m.speakers.size} 人".takeIf { m.speakers.isNotEmpty() }, names.joinToString("、").ifEmpty { null }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            text?.let { Gap(8); Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            val tags = buildList<@Composable () -> Unit> {
+                if (job?.running == true) add { StatusTag("总结生成中", Tone.BRAND, busy = true) }
+                else if (job?.error != null) add { StatusTag("总结失败", Tone.ERROR) }
+                else if (summaries > 0) add { StatusTag(if (summaries > 1) "$summaries 份总结" else "已总结", Tone.OK) }
+                statusLabel(m)?.let { add { StatusTag(it, Tone.WARN) } }
+                if (m.imported) add { StatusTag("导入") }
+            }
+            if (tags.isNotEmpty()) { Gap(10); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { it() } } }
+        }
     }
 }
 
