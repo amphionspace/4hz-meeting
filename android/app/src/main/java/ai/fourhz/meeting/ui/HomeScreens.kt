@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -203,7 +204,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
         error?.let { Banner(it, "知道了", onDismissError) }
         if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })
         Box(Modifier.weight(1f)) {
-            if (meetings.isEmpty()) Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (meetings.isEmpty()) Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 88.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("还没有会议", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text("开始一场会议，每个人说满约 2 秒清晰的话后，就会按人出文字。", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -228,7 +229,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
                 }
                 item { Spacer(Modifier.height(96.dp)) }
             }
-            Button(onStart, Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth().height(56.dp)) {
+            Button(onStart, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().height(56.dp)) {
                 Icon(Icons.Outlined.Mic, null); Spacer(Modifier.size(8.dp)); Text("开始会议", style = MaterialTheme.typography.titleMedium)
             }
         }
