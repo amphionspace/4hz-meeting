@@ -170,7 +170,7 @@ fun GenerateDialog(templates: List<SummaryTemplate>, models: List<LlmModel>, tem
             templates.forEach { x -> Choice(x.name, x.prompt.lineSequence().firstOrNull { it.isNotBlank() }, t.id == x.id, true) { t = x } }
             Spacer(Modifier.height(12.dp))
             Text("大模型", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            models.forEach { x -> Choice(x.name, if (x.valid) "${x.model} · ${x.host}" else "没填完整，到设置里补全", model?.id == x.id, x.valid) { model = x } }
+            models.forEach { x -> Choice(x.name, if (x.valid) x.detail else "没填完整，到设置里补全", model?.id == x.id, x.valid) { model = x } }
             Spacer(Modifier.height(8.dp))
             Text("会议文字会发给所选的大模型。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

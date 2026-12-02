@@ -68,7 +68,7 @@ fun LlmSettings(s: Settings, section: @Composable (String) -> Unit) {
         Row(Modifier.fillMaxWidth().clickable { editing = m }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (m.valid) "${m.model} · ${m.host}" else "没填完整，点这里补全", style = MaterialTheme.typography.bodySmall,
+                Text(if (m.valid) m.detail else "没填完整，点这里补全", style = MaterialTheme.typography.bodySmall,
                     color = if (m.valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text("编辑", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -165,15 +165,16 @@ private fun ModelDialog(initial: LlmModel?, onDismiss: () -> Unit, onSave: (LlmM
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val badUrl = url.isNotBlank() && !url.trim().startsWith("https://")
-    fun current() = LlmModel(initial?.id ?: UUID.randomUUID().toString(), name.trim().ifEmpty { model.trim() }, url.trim(), model.trim(), key.trim())
-    val complete = url.isNotBlank() && !badUrl && model.isNotBlank() && key.isNotBlank()
+    fun current() = LlmModel(initial?.id ?: UUID.randomUUID().toString(), name.trim().ifEmpty { model.trim() }.ifEmpty { url.trim().removePrefix("https://").substringBefore('/') }, url.trim(), model.trim(), key.trim())
+    val complete = url.isNotBlank() && !badUrl && key.isNotBlank()
 
     AlertDialog(onDismissRequest = { if (!testing) onDismiss() }, title = { Text(if (initial == null) "添加大模型" else "编辑大模型") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称（自己看的，如「通义 Plus」）") }, singleLine = true)
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称（选填）") }, placeholder = { Text("自己看的，如「通义 Plus」") }, singleLine = true)
             OutlinedTextField(url, { url = it; result = null }, Modifier.fillMaxWidth(), label = { Text("接口地址") }, placeholder = { Text("https://…/v1") }, singleLine = true,
                 isError = badUrl, supportingText = { Text(if (badUrl) "需要 https 地址" else "填到 /v1 为止，不要带 /chat/completions") })
-            OutlinedTextField(model, { model = it; result = null }, Modifier.fillMaxWidth(), label = { Text("模型名") }, singleLine = true)
+            OutlinedTextField(model, { model = it; result = null }, Modifier.fillMaxWidth(), label = { Text("模型名（选填）") }, singleLine = true,
+                supportingText = { Text("接口要求时再填，如 deepseek-chat；不填就用接口的默认模型") })
             OutlinedTextField(key, { key = it; result = null }, Modifier.fillMaxWidth(), label = { Text("API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton({

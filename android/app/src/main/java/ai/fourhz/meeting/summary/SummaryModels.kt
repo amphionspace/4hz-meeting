@@ -5,10 +5,15 @@ import ai.fourhz.meeting.stream.MeetingReducer
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 一个大模型接口（OpenAI 兼容 /chat/completions）。[key] 在内存里是明文，落盘时由 Settings 加密。 */
+/**
+ * 一个大模型接口（OpenAI 兼容 /chat/completions）。[key] 在内存里是明文，落盘时由 Settings 加密。
+ * [model] 选填：有的接口自带默认模型或在地址里已经指定，不填时请求里不带 model 字段。
+ */
 data class LlmModel(val id: String, val name: String, val baseUrl: String, val model: String, val key: String) {
-    val valid get() = baseUrl.trim().startsWith("https://") && model.isNotBlank() && key.isNotBlank()
-    val host get() = baseUrl.removePrefix("https://").substringBefore('/')
+    val valid get() = baseUrl.trim().startsWith("https://") && key.isNotBlank()
+    val host get() = baseUrl.trim().removePrefix("https://").substringBefore('/')
+    /** 列表里第二行：模型名 · 主机。 */
+    val detail get() = listOf(model.trim().ifEmpty { "接口默认模型" }, host).joinToString(" · ")
 }
 
 /** 总结模板：[prompt] 写清要什么结构、侧重什么。内置模板不能改，可以复制后改。 */

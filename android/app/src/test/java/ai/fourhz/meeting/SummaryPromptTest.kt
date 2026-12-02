@@ -4,11 +4,13 @@ import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.data.MeetingStatus
 import ai.fourhz.meeting.data.SavedLine
 import ai.fourhz.meeting.data.SavedSpeaker
+import ai.fourhz.meeting.summary.LlmModel
 import ai.fourhz.meeting.summary.MeetingSummary
 import ai.fourhz.meeting.summary.SummaryPrompt
 import ai.fourhz.meeting.summary.SummaryTemplate
 import ai.fourhz.meeting.summary.Templates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,6 +51,15 @@ class SummaryPromptTest {
         val p = SummaryPrompt.final(m, SummaryTemplate("t", "我的模板", "只写结论"), SummaryPrompt.transcript(m), condensed = false)
         assertTrue(p.startsWith("只写结论"))
         assertTrue(p.contains("会议：周会") && p.contains("发言人：王凯、说话人 2") && p.contains("[00:00] 王凯：你好"))
+    }
+
+    @Test fun modelNameIsOptional() {
+        val noModel = LlmModel("1", "网关", "https://llm.example.com/v1", "", "sk-x")
+        assertTrue(noModel.valid)
+        assertEquals("接口默认模型 · llm.example.com", noModel.detail)
+        assertEquals("deepseek-chat · llm.example.com", noModel.copy(model = "deepseek-chat").detail)
+        assertFalse(noModel.copy(key = " ").valid)
+        assertFalse(noModel.copy(baseUrl = "http://llm.example.com/v1").valid)
     }
 
     @Test fun summariesAndCustomTemplatesRoundTrip() {

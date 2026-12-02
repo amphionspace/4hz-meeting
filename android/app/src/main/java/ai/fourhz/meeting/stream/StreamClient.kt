@@ -85,7 +85,7 @@ class StreamClient(
 
     /** 大模型设置：必须在第一帧音频之前发。 */
     fun sendLlm(baseUrl: String, model: String, apiKey: String) =
-        sendJson(JSONObject().put("type", "llm").put("base_url", baseUrl).put("model", model).put("api_key", apiKey).put("extra_body", JSONObject()))
+        sendJson(JSONObject().put("type", "llm").put("base_url", baseUrl).apply { if (model.isNotBlank()) put("model", model) }.put("api_key", apiKey).put("extra_body", JSONObject()))
 
     /** 已知的人（一条消息里的若干位）。服务端支持分几条、开会中也可以发（ready.known_batches）。 */
     fun sendKnown(speakers: JSONArray) { if (speakers.length() > 0) sendJson(JSONObject().put("type", "known_speakers").put("speakers", speakers)) }

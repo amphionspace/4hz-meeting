@@ -22,9 +22,9 @@ object LlmClient {
         .build()
 
     fun chat(model: LlmModel, system: String, user: String, maxTokens: Int? = null): String {
-        if (!model.valid) throw LlmException("「${model.name}」的地址、模型名或 Key 不完整，请到设置里补全")
+        if (!model.valid) throw LlmException("「${model.name}」的地址或 Key 不完整，请到设置里补全")
         val body = JSONObject()
-            .put("model", model.model.trim())
+            .apply { model.model.trim().takeIf { it.isNotEmpty() }?.let { put("model", it) } }
             .put("temperature", 0.3)
             .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", system)).put(JSONObject().put("role", "user").put("content", user)))
             .apply { maxTokens?.let { put("max_tokens", it) } }
@@ -45,6 +45,7 @@ object LlmClient {
             when {
                 r.code == 401 || r.code == 403 -> throw LlmException("「${model.name}」的 Key 无效或没有权限")
                 r.code == 404 -> throw LlmException("「${model.name}」的接口地址或模型名不对")
+                r.code == 400 && model.model.isBlank() -> throw LlmException("「${model.name}」要求填写模型名，请到设置里补上")
                 r.code == 429 -> throw LlmException("「${model.name}」请求太频繁或额度用完了，稍后再试")
                 r.code in 300..399 -> throw LlmException("「${model.name}」的接口地址不对（发生了跳转），请填写完整的 …/v1 地址")
                 !r.isSuccessful -> throw LlmException("「${model.name}」暂时不可用，稍后再试")
