@@ -63,6 +63,9 @@ data class MeetingSnapshot(
 /** 已识别文字的数量（字母、数字、汉字），用来过滤「。」「嗯」这类碎片。 */
 fun meaningful(s: String) = s.count { it.isLetterOrDigit() }
 
+/** MOSS 实时结果里把短促声音、噪声写成的英文碎片：没有汉字、不超过 3 个字母或数字（「I」「Yes.」「OK」）。 */
+fun isMossNoise(s: String) = s.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } && meaningful(s) <= 3
+
 /**
  * 逐字比对：[text] 里没有被 [covered] 覆盖的部分。用最长公共子序列对齐（忽略标点和空格），
  * 取出没对上的连续片段（至少 2 个字），用「…」连接；覆盖了 85% 以上视为全部认领。纯函数，单测覆盖。
@@ -81,7 +84,11 @@ object Coverage {
         val claims = covered.map { c -> c.filter(::keep).lowercase() }.filter { it.isNotEmpty() }
         if (claims.isEmpty()) return text
         val matched = BooleanArray(a.size)
-        for (b in claims) {
+        // 每个原文字被哪一句（claimOf）的第几个字（claimAt）认领，用来判断剩下的片段是不是「同一处换了字」
+        val claimOf = IntArray(a.size) { -1 }
+        val claimAt = IntArray(a.size) { -1 }
+        val claimUsed = claims.map { BooleanArray(it.length) }
+        for ((ci, b) in claims.withIndex()) {
             val open = a.indices.filter { !matched[it] }
             if (open.isEmpty()) break
             if (open.size.toLong() * b.length > 4_000_000L) { if (b.length >= open.size) open.forEach { matched[it] = true }; continue }
@@ -90,7 +97,7 @@ object Coverage {
                 dp[i][j] = if (a[open[i]] == b[j]) dp[i + 1][j + 1] + 1 else maxOf(dp[i + 1][j], dp[i][j + 1])
             var i = 0; var j = 0
             while (i < open.size && j < b.length) when {
-                a[open[i]] == b[j] -> { matched[open[i]] = true; i++; j++ }
+                a[open[i]] == b[j] -> { matched[open[i]] = true; claimOf[open[i]] = ci; claimAt[open[i]] = j; claimUsed[ci][j] = true; i++; j++ }
                 dp[i + 1][j] >= dp[i][j + 1] -> i++
                 else -> j++
             }
@@ -102,7 +109,7 @@ object Coverage {
             if (matched[k]) { k++; continue }
             var e = k
             while (e + 1 < a.size && !matched[e + 1]) e++
-            if (e - k + 1 >= 3) {
+            if (e - k + 1 >= 3 && !substituted(k, e, claimOf, claimAt, claimUsed)) {
                 // 从原文截出这一段：带上中间的标点和紧跟在后面的句末标点
                 var to = idx[e] + 1
                 while (to < text.length && !keep(text[to]) && !text[to].isWhitespace() && (e + 1 >= a.size || to < idx[e + 1])) to++
@@ -111,6 +118,29 @@ object Coverage {
             k = e + 1
         }
         return if (runs.sumOf { it.count(::keep) } >= 4) runs.joinToString("…") else ""
+    }
+
+    /**
+     * 原文 [k..e] 没对上，但紧挨着它的字被某一句认领，而那一句在对应位置也有差不多长（相差不超过 1 个字、最多 8 个字）
+     * 没对上的字：同一处声音两次识别换了字（如「前台签到」和「钱财先造」），不是别人说的话。
+     */
+    private fun substituted(k: Int, e: Int, claimOf: IntArray, claimAt: IntArray, used: List<BooleanArray>): Boolean {
+        val r = e - k + 1
+        if (r > 8) return false
+        fun close(g: Int) = g > 0 && kotlin.math.abs(g - r) <= 1
+        if (k > 0 && claimOf[k - 1] >= 0) {
+            val u = used[claimOf[k - 1]]
+            var j = claimAt[k - 1] + 1; var g = 0
+            while (j < u.size && !u[j]) { g++; j++ }
+            if (close(g)) return true
+        }
+        if (e + 1 < claimOf.size && claimOf[e + 1] >= 0) {
+            val u = used[claimOf[e + 1]]
+            var j = claimAt[e + 1] - 1; var g = 0
+            while (j >= 0 && !u[j]) { g++; j-- }
+            if (close(g)) return true
+        }
+        return false
     }
 
     fun remainder(text: String, covered: String): String = remainder(text, listOf(covered))
@@ -155,18 +185,27 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
     fun snapshot(forSave: Boolean = false): MeetingSnapshot {
         val out = ArrayList<Line>(rows.size)
         val bySegment = rows.values.groupBy { it.segment }
+        // 只有实时文字（MOSS partial，不带时间）的行，结束或保存时放在已知的最后时间上，不留占位的无穷大
+        val settled = done || forSave
+        val lastKnown by lazy { lastKnownTime() }
         for ((segment, group) in bySegment) {
             val owned = group.filter { it.speakerId != null && !it.key.startsWith("plain:") && !it.key.startsWith("live:") }
+                .map { if (it.preliminary) it else it.copy(start = spokeAt(it)) }
             out += owned
             val plain = group.firstOrNull { it.key.startsWith("plain:") }
             val live = group.firstOrNull { it.key.startsWith("live:") }
             val source = plain ?: live ?: continue
+            // 没等到普通识别、只剩 MOSS 实时文字的段：结束时去掉 MOSS 把短促声音写成的英文碎片（如「I」「Yes.」）
+            if (plain == null && settled && isMossNoise(source.text)) continue
             val covered = owned.filter { !it.failed && it.text.isNotBlank() }.map { it.text }
             val rest = if (covered.isEmpty()) source.text else remainder(source.text, covered)
             if (meaningful(rest) < 1) continue
             // 有人认领时，剩下的话排在这一段已分人的行之后
-            val start = if (owned.isEmpty()) (plain?.start ?: source.start) else owned.maxOf { it.start } + 0.001
-            out += Line("plain:$segment", null, segment, start, source.end, rest.trim(), partial = source.partial, preliminary = false)
+            var start = if (owned.isEmpty()) (plain?.start ?: source.start) else owned.maxOf { it.start } + 0.001
+            var end = source.end
+            if (settled && start == Double.MAX_VALUE) start = lastKnown
+            if (settled && end == Double.MAX_VALUE) end = start
+            out += Line("plain:$segment", null, segment, start, end, rest.trim(), partial = source.partial, preliminary = false)
         }
         return MeetingSnapshot(
             sessionId = sessionId,
@@ -178,6 +217,26 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
             done = done,
             gatewayClosed = gatewayClosed,
         )
+    }
+
+    /**
+     * 这个人在这一段里真正开口的时间。按人转写带的是整段的起止时间（协议如此），同一段几个人会显示同一个时间、
+     * 点句回放也会跳错。用这段里 MOSS 给的轮次（谁在几秒说话）取这个人最早的一轮；没有他的轮次时，
+     * 取这段里无主（没认出或还没注册）的最早一轮；都没有就用整段开始。规则与网页版 spokeAt() 一致。
+     */
+    private fun spokeAt(row: Line): Double {
+        val id = row.speakerId ?: return row.start
+        if (!row.start.isFinite() || !row.end.isFinite() || row.start == Double.MAX_VALUE) return row.start
+        val inside = turns.filter { it.second >= row.start - 0.05 && it.second < row.end + 0.05 }
+        val own = inside.filter { it.first == id }
+        val pick = own.ifEmpty { inside.filter { t -> t.first.isEmpty() || roster[t.first]?.enrolled != true } }
+        return pick.minOfOrNull { it.second } ?: row.start
+    }
+
+    /** 已知的最后时间（各行和轮次的结束时间），给只有实时文字、不带时间的行兜底。 */
+    private fun lastKnownTime(): Double {
+        val ends = rows.values.flatMap { listOf(it.start, it.end) } + turns.map { it.third }
+        return ends.filter { it.isFinite() && it != Double.MAX_VALUE }.maxOrNull() ?: 0.0
     }
 
     private val remainders = object : LinkedHashMap<Pair<String, List<String>>, String>(64, 0.75f, true) {
@@ -272,7 +331,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                     val t = list.getJSONObject(i)
                     val who = t.optString("speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
                     val start = t.optDouble("start", 0.0); val end = t.optDouble("end", start)
-                    if (who != null) turns.add(Triple(who, start, end))
+                    // 无主的轮次也记下（说话人记为空串）：按人转写没有自己的轮次时，用它定开口时间
+                    turns.add(Triple(who ?: "", start, end))
                     if (!rows.containsKey("$who:$segment")) {
                         val k = "pre:$segment:$i"
                         rows[k] = Line(k, who, segment, start, end, t.optString("text"), partial = true, preliminary = true)
@@ -341,6 +401,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
         const val UNASSIGNED = "未确认说话人"
 
         fun clock(seconds: Double): String {
+            // 没有时间的行（旧版本保存过占位的无穷大）不显示成一长串数字
+            if (!seconds.isFinite() || seconds >= 100 * 3600) return "--:--"
             val total = seconds.coerceAtLeast(0.0).toLong()
             return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60) else "%02d:%02d".format(total / 60, total % 60)
         }
