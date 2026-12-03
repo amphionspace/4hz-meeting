@@ -70,7 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** 设置的子页面。 */
-private enum class SettingsPage(val title: String) { RECORDING("录音"), MODELS("大模型"), SUMMARY("会议总结"), NAMING("自动认名字"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
+private enum class SettingsPage(val title: String) { RECORDING("录音"), MODELS("大模型"), SUMMARY("会议总结"), TEMPLATE("模板"), PEOPLE("人物识别"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
 
 /**
  * 设置首页：分组列表，每行写清当前状态，点进去是子页面。
@@ -78,26 +78,50 @@ private enum class SettingsPage(val title: String) { RECORDING("录音"), MODELS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: MeetingApp, modifier: Modifier, onConnect: () -> Unit, onCleared: () -> Unit) {
+fun SettingsScreen(app: MeetingApp, modifier: Modifier, onBack: () -> Unit, onConnect: () -> Unit, onCleared: () -> Unit) {
     val s = app.settings
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
     val page = pageName?.let { SettingsPage.valueOf(it) }
+    /** 模板页打开的是哪个：模板 id；「new」新建；「copy:<id>」复制那个模板。 */
+    var templateKey by rememberSaveable { mutableStateOf("") }
     var version by remember { mutableIntStateOf(0) } // 子页面返回后刷新首页的状态文字
+    /** 子页面有没保存的修改时设置：返回前先问。 */
+    var leaveGuard by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun open(p: SettingsPage) { pageName = p.name }
-    fun back() { pageName = if (page == SettingsPage.CHANGELOG) SettingsPage.ABOUT.name else null; version++ }
-    BackHandler(enabled = page != null) { back() }
+    fun openTemplate(key: String) { templateKey = key; open(SettingsPage.TEMPLATE) }
+    fun leave() {
+        leaveGuard = null
+        when (page) {
+            null -> onBack()
+            SettingsPage.CHANGELOG -> pageName = SettingsPage.ABOUT.name
+            SettingsPage.TEMPLATE -> pageName = SettingsPage.SUMMARY.name
+            else -> pageName = null
+        }
+        version++
+    }
+    fun back() { leaveGuard?.invoke() ?: leave() }
+    BackHandler { back() }
+    val title = when (page) {
+        null -> "设置"
+        SettingsPage.TEMPLATE -> when {
+            templateKey == "new" || templateKey.startsWith("copy:") -> "新建模板"
+            else -> s.templates.firstOrNull { it.id == templateKey }?.let { if (it.builtIn) it.name else "编辑模板" } ?: "模板"
+        }
+        else -> page.title
+    }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TopAppBar(title = { Text(page?.title ?: "设置") },
-            navigationIcon = { if (page != null) IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
+        TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (page) {
                 null -> SettingsHome(app, version, onConnect, ::open)
                 SettingsPage.RECORDING -> RecordingPage(s)
                 SettingsPage.MODELS -> ModelsPage(s)
-                SettingsPage.SUMMARY -> SummaryPage(s) { open(SettingsPage.MODELS) }
-                SettingsPage.NAMING -> NamingPage(s) { open(SettingsPage.MODELS) }
+                SettingsPage.SUMMARY -> SummaryPage(s, onOpenModels = { open(SettingsPage.MODELS) }, onOpenTemplate = ::openTemplate)
+                SettingsPage.TEMPLATE -> TemplatePage(s, templateKey, onGuard = { leaveGuard = it }, onDone = ::leave, onCopy = { openTemplate("copy:$it") })
+                SettingsPage.PEOPLE -> PeoplePage(app) { open(SettingsPage.MODELS) }
                 SettingsPage.PRIVACY -> PrivacyPage(app) { pageName = null; onCleared() }
                 SettingsPage.ABOUT -> AboutPage { open(SettingsPage.CHANGELOG) }
                 SettingsPage.CHANGELOG -> ChangelogPage()
@@ -131,7 +155,8 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         RowDivider()
         SettingRow(Icons.Outlined.Summarize, "会议总结", "模板、默认模型、会后自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
-        SettingRow(Icons.Outlined.Badge, "自动认名字", "开会时从对话里认出名字", value = remember(version) { if (s.llmReady) "已开启" else "未开启" }) { open(SettingsPage.NAMING) }
+        // 人物识别是可选能力，放在智能分组最后，只写状态，不做醒目提示
+        SettingRow(Icons.Outlined.Badge, "人物识别", "认出以前开过会的人，需要大模型", value = remember(version) { if (s.peopleReady) "已开启" else "未开启" }) { open(SettingsPage.PEOPLE) }
     }
     SettingsGroup("其他") {
         SettingRow(Icons.Outlined.PrivacyTip, "数据与隐私", "数据去向、清除本机数据") { open(SettingsPage.PRIVACY) }

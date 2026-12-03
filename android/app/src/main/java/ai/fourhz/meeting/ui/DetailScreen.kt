@@ -152,11 +152,11 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             })
         }
         if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
-        if (m.speakers.isNotEmpty()) Text("长按说话人可以起名字，起了名字的人下次开会会自动认出", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (m.speakers.isNotEmpty()) Text(if (app.settings.peopleReady) "长按说话人可以起名字，起了名字的人下次开会会自动认出" else "长按说话人可以改名字", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (m.speakers.size > 1) LazyRow(Modifier.padding(vertical = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text("全部") }) }
             items(m.speakers, key = { it.id }) { s ->
-                // 点：只看他；长按：起名字（并记住他，下次开会自动认出）
+                // 点：只看他；长按：起名字（人物识别开着时并记住他，下次开会自动认出）
                 val selected = filter == s.id
                 Row(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
                     .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
@@ -202,11 +202,17 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
         naming = null
         val personId = m.personIds[sp.id]
         var linked = m.personIds
+        val remember = app.settings.peopleReady
+        // 人物识别关着时只改这场会议里的名字，不记住他
         if (personId != null && app.people.all().any { it.id == personId }) app.people.rename(personId, newName)
-        else linked = linked + app.people.remember(mapOf(sp.id to newName), emptyMap(), app.people.enrollmentsOf(app.store.dir(m.id)))
+        else if (remember) linked = linked + app.people.remember(mapOf(sp.id to newName), emptyMap(), app.people.enrollmentsOf(app.store.dir(m.id)))
         val next = m.copy(speakers = m.speakers.map { if (it.id == sp.id) it.copy(name = newName) else it }, personIds = linked)
         app.store.save(next); meeting = next
-        namedNote = if (linked[sp.id] != null) "已记住「$newName」，下次开会自动认出" else "已改名（这场没有他足够清晰的声音，没法记住）"
+        namedNote = when {
+            linked[sp.id] != null -> "已记住「$newName」，下次开会自动认出"
+            remember -> "已改名（这场没有他足够清晰的声音，没法记住）"
+            else -> "已改名"
+        }
     } }
     if (renaming) RenameDialog(m.title, onDismiss = { renaming = false }) { val next = m.copy(title = it); app.store.save(next); meeting = next; renaming = false }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这场会议？") }, text = { Text("录音和文字都会删除，不能恢复。") },

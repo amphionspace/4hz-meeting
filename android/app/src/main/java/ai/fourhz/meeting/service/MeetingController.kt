@@ -110,7 +110,9 @@ object MeetingController {
         val id = UUID.randomUUID().toString()
         val createdAt = System.currentTimeMillis()
         val source = openSource()
-        val known = people.knownSpeakers(settings.readySeconds)
+        // 人物识别关着时不带记住的人的声音，也不会认出谁
+        val peopleOn = settings.peopleReady
+        val known = if (peopleOn) people.knownSpeakers(settings.readySeconds) else org.json.JSONArray()
         val knownNames = (0 until known.length()).associate { known.getJSONObject(it).getString("id") to known.getJSONObject(it).getString("name") }
         publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
@@ -217,8 +219,8 @@ object MeetingController {
                 .put("enrollments", JSONObject(reducer.enrollments.mapValues { JSONObject().put("version", it.value.version).put("speech", it.value.speech).put("audio", it.value.audioBase64) }))
             java.io.File(dir, "speakers.json").writeText(raw.toString())
         }
-        // 人物记忆：有名字的说话人记住（或更新认出的那位），下次开会直接认出。
-        val linked = try {
+        // 人物记忆：有名字的说话人记住（或更新认出的那位），下次开会直接认出。人物识别关着时不记。
+        val linked = if (!peopleOn) emptyMap() else try {
             val named = snap.speakers.mapNotNull { s -> (names[s.id]?.takeIf { it.isNotBlank() } ?: s.name)?.let { s.id to it } }.toMap()
             val knownIds = snap.speakers.mapNotNull { s -> s.knownId?.let { s.id to it } }.toMap()
             val audio = synchronized(reducer) { reducer.enrollments.filterValues { !it.version.startsWith("known-") }.mapValues { it.value.audioBase64 to it.value.speech } }

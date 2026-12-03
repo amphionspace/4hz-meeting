@@ -49,13 +49,13 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** 设置里和大模型有关的三个子页面共用的状态：改动后 [version] 加一，列表重新读取。 */
-private class LlmState(val s: Settings) {
+internal class LlmState(val s: Settings) {
     var version by mutableIntStateOf(0)
     fun changed() { version++ }
 }
 
 @Composable
-private fun rememberLlm(s: Settings) = remember { LlmState(s) }
+internal fun rememberLlm(s: Settings) = remember { LlmState(s) }
 
 /** 设置 → 大模型：列表、添加、编辑、删除。 */
 @Composable
@@ -64,7 +64,7 @@ fun ModelsPage(s: Settings) {
     val models = remember(st.version) { s.models }
     var editing by remember { mutableStateOf<LlmModel?>(null) }
     var adding by remember { mutableStateOf(false) }
-    Hint("会议总结和自动认名字都用这里的大模型。选官方服务商只要填 Key；中转站和自建服务填接口地址。Key 加密保存在这台手机上。", Modifier.padding(horizontal = 4.dp))
+    Hint("会议总结和人物识别都用这里的大模型。选官方服务商只要填 Key；中转站和自建服务填接口地址。Key 加密保存在这台手机上。", Modifier.padding(horizontal = 4.dp))
     SettingsGroup {
         if (models.isEmpty()) SettingRow(null, "还没有添加大模型", "添加后可以生成会议总结") { adding = true }
         models.forEachIndexed { i, m ->
@@ -88,65 +88,6 @@ fun ModelsPage(s: Settings) {
     })
 }
 
-/** 设置 → 会议总结：自动总结开关、默认模板和模型、模板管理。 */
-@Composable
-fun SummaryPage(s: Settings, onOpenModels: () -> Unit) {
-    val st = rememberLlm(s)
-    val models = remember(st.version) { s.models }
-    val templates = remember(st.version) { s.templates }
-    var auto by remember { mutableStateOf(s.summaryAuto && models.isNotEmpty()) }
-    var pick by remember { mutableStateOf<String?>(null) }
-    var editingTemplate by remember { mutableStateOf<SummaryTemplate?>(null) }
-
-    if (models.isEmpty()) SettingsGroup { SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", "总结由你自己的大模型生成", valueTone = Tone.WARN, onClick = onOpenModels) }
-    SettingsGroup {
-        SwitchRow("会后自动总结", "每场会议保存后自动生成一份；详情页随时可以换模板再生成", auto, enabled = models.isNotEmpty()) { auto = it; s.summaryAuto = it }
-        RowDivider()
-        SettingRow(null, "默认模板", null, value = templates.firstOrNull { it.id == s.summaryTemplateId }?.name ?: "未选择") { pick = "template" }
-        RowDivider()
-        SettingRow(null, "默认模型", null, value = models.firstOrNull { it.id == s.summaryModelId }?.name ?: "未选择", enabled = models.isNotEmpty()) { pick = "model" }
-    }
-    SectionTitle("模板", Modifier.padding(horizontal = 4.dp))
-    SettingsGroup {
-        templates.forEachIndexed { i, t ->
-            if (i > 0) RowDivider()
-            SettingRow(null, t.name, t.prompt.lineSequence().firstOrNull { it.isNotBlank() }, value = if (t.builtIn) "内置" else null) { editingTemplate = t }
-        }
-    }
-    OutlinedButton({ editingTemplate = SummaryTemplate("", "", "") }, Modifier.fillMaxWidth().height(48.dp)) { Text("新建模板") }
-
-    editingTemplate?.let { t -> TemplateDialog(t, onDismiss = { editingTemplate = null }, onCopy = { editingTemplate = SummaryTemplate("", t.name + " 副本", t.prompt) }, onSave = { saved ->
-        val custom = s.customTemplates
-        val next = if (saved.id.isEmpty()) saved.copy(id = UUID.randomUUID().toString()) else saved
-        s.customTemplates = if (custom.any { it.id == next.id }) custom.map { if (it.id == next.id) next else it } else custom + next
-        editingTemplate = null; st.changed()
-    }, onDelete = {
-        s.customTemplates = s.customTemplates.filter { it.id != t.id }
-        if (s.summaryTemplateId == t.id) s.summaryTemplateId = s.templates.first().id
-        editingTemplate = null; st.changed()
-    }) }
-    when (pick) {
-        "template" -> PickDialog("默认模板", templates.map { it.id to it.name }, s.summaryTemplateId, { pick = null }) { s.summaryTemplateId = it; pick = null; st.changed() }
-        "model" -> PickDialog("默认模型", models.map { it.id to it.name }, s.summaryModelId, { pick = null }) { s.summaryModelId = it; pick = null; st.changed() }
-    }
-}
-
-/** 设置 → 自动认名字：开关和使用的模型。 */
-@Composable
-fun NamingPage(s: Settings, onOpenModels: () -> Unit) {
-    val st = rememberLlm(s)
-    val models = remember(st.version) { s.models }
-    var on by remember { mutableStateOf(s.llmEnabled) }
-    var pick by remember { mutableStateOf(false) }
-    if (models.isEmpty()) SettingsGroup { SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", null, valueTone = Tone.WARN, onClick = onOpenModels) }
-    SettingsGroup {
-        SwitchRow("自动认名字", "开会时从对话里认出说话人的名字、修正错字", on, enabled = models.isNotEmpty() || on) { on = it; s.llmEnabled = it }
-        if (on) { RowDivider(); SettingRow(null, "使用的模型", null, value = s.namingModel?.name ?: "未选择", enabled = models.isNotEmpty()) { pick = true } }
-    }
-    Hint("这个模型由转写服务调用，接口地址要能从公网访问。转写文字会发给它；调用失败时只是不认名字，录音和转写不受影响。", Modifier.padding(horizontal = 4.dp))
-    if (pick) PickDialog("自动认名字用的模型", models.map { it.id to it.name }, s.namingModel?.id ?: "", { pick = false }) { s.namingModelId = it; pick = false; st.changed() }
-}
-
 @Composable
 private fun ChoiceRow(label: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -156,7 +97,7 @@ private fun ChoiceRow(label: String, value: String, enabled: Boolean = true, onC
 }
 
 @Composable
-private fun PickDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun PickDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
     }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
@@ -271,33 +212,4 @@ private fun ModelPicker(ids: List<String>, selected: String, onDismiss: () -> Un
             }
         }
     }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
-}
-
-/** 模板：内置的只能看和复制；自建的可以改名、改要求、删除。 */
-@Composable
-private fun TemplateDialog(t: SummaryTemplate, onDismiss: () -> Unit, onCopy: () -> Unit, onSave: (SummaryTemplate) -> Unit, onDelete: () -> Unit) {
-    var name by remember(t) { mutableStateOf(t.name) }
-    var prompt by remember(t) { mutableStateOf(t.prompt) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (t.builtIn) t.name else if (t.id.isEmpty()) "新建模板" else "编辑模板") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (t.builtIn) {
-                Text(t.prompt, style = MaterialTheme.typography.bodyMedium)
-                Text("内置模板不能修改，可以复制一份再改。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("模板名称") }, singleLine = true)
-                OutlinedTextField(prompt, { prompt = it.take(2000) }, Modifier.fillMaxWidth().height(240.dp), label = { Text("总结要求") },
-                    placeholder = { Text("例如：\n## 结论\n## 待办（负责人 / 时间）\n只写和项目进度有关的内容") })
-                Text("写清要哪几部分、侧重什么、多长。会议标题、时间、发言人和完整转写会自动附在后面。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (t.id.isNotEmpty()) TextButton({ confirmDelete = true }) { Text("删除这个模板", color = MaterialTheme.colorScheme.error) }
-            }
-        }
-    }, confirmButton = {
-        if (t.builtIn) TextButton(onCopy) { Text("复制并修改") }
-        else TextButton({ onSave(t.copy(name = name.trim(), prompt = prompt.trim())) }, enabled = name.isNotBlank() && prompt.isNotBlank()) { Text("保存") }
-    }, dismissButton = { TextButton(onDismiss) { Text(if (t.builtIn) "关闭" else "取消") } })
-
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("删除模板「${t.name}」？") }, text = { Text("已经用它生成的总结不受影响。") },
-        confirmButton = { TextButton({ confirmDelete = false; onDelete() }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("取消") } })
 }

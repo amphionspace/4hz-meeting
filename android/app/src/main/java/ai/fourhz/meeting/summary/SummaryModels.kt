@@ -48,8 +48,20 @@ object Providers {
     fun find(id: String) = all.firstOrNull { it.id == id }
 }
 
-/** 总结模板：[prompt] 写清要什么结构、侧重什么。内置模板不能改，可以复制后改。 */
-data class SummaryTemplate(val id: String, val name: String, val prompt: String, val builtIn: Boolean = false)
+/**
+ * 总结模板：[prompt] 写清要什么结构、侧重什么；[description] 一句话说明适合什么场合（选填）。
+ * 内置模板不能改，可以复制后改。
+ */
+data class SummaryTemplate(val id: String, val name: String, val prompt: String, val builtIn: Boolean = false, val description: String = "") {
+    /** 总结会包含的小节：要求里「## 标题」的行。 */
+    val sections: List<String> get() = prompt.lines().map { it.trim() }.filter { it.startsWith("## ") }.map { it.removePrefix("## ").trim() }.filter { it.isNotEmpty() }
+
+    /** 列表里第二行：用途说明；没写时列出小节；都没有时取要求的第一句。 */
+    val summaryLine: String get() = description.trim().ifEmpty {
+        sections.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            ?: prompt.lineSequence().map { it.trim().trimEnd('：', ':') }.firstOrNull { it.isNotEmpty() } ?: ""
+    }
+}
 
 /** 一份会议总结。同一场会可以用不同模板、不同模型各生成几份。 */
 data class MeetingSummary(val id: String, val templateName: String, val modelName: String, val text: String, val createdAt: Long, val auto: Boolean) {
@@ -63,7 +75,7 @@ data class MeetingSummary(val id: String, val templateName: String, val modelNam
 
 object Templates {
     val builtIn = listOf(
-        SummaryTemplate("minutes", "会议纪要", """
+        SummaryTemplate("minutes", "会议纪要", description = "完整记录：概要、讨论要点、决定和待办，适合内部例会", prompt = """
             按下面的结构写会议纪要：
             ## 会议概要
             两三句话说明这场会讨论了什么、结论是什么。
@@ -74,17 +86,17 @@ object Templates {
             ## 待办事项
             每条写成「- [ ] 事项 — 负责人 — 截止时间」，会上没提到负责人或时间的写「未提及」。
         """.trimIndent(), builtIn = true),
-        SummaryTemplate("todo", "待办清单", """
+        SummaryTemplate("todo", "待办清单", description = "只列待办事项，带负责人和截止时间", prompt = """
             只列出会上提到的待办事项，每条一行：
             - [ ] 事项 — 负责人 — 截止时间
             负责人或时间没提到的写「未提及」。没有待办就只写「本场会议没有明确的待办」。
         """.trimIndent(), builtIn = true),
-        SummaryTemplate("brief", "简报", """
+        SummaryTemplate("brief", "简报", description = "5 条以内的结论和风险，发给没参会的人", prompt = """
             写给没参会的人看的简报，不超过 5 条要点：
             - 先说结论和决定，再说关键分歧和风险
             - 每条不超过两句话
         """.trimIndent(), builtIn = true),
-        SummaryTemplate("customer", "客户沟通", """
+        SummaryTemplate("customer", "客户沟通", description = "客户背景、需求、顾虑、我方承诺和下一步", prompt = """
             这是一场和客户（或访谈对象）的沟通，按下面结构整理：
             ## 客户背景
             ## 需求与痛点
@@ -96,8 +108,8 @@ object Templates {
         """.trimIndent(), builtIn = true),
     )
 
-    fun toJson(list: List<SummaryTemplate>) = JSONArray(list.filter { !it.builtIn }.map { JSONObject().put("id", it.id).put("name", it.name).put("prompt", it.prompt) })
-    fun custom(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { SummaryTemplate(it.getString("id"), it.getString("name"), it.getString("prompt")) }
+    fun toJson(list: List<SummaryTemplate>) = JSONArray(list.filter { !it.builtIn }.map { JSONObject().put("id", it.id).put("name", it.name).put("prompt", it.prompt).put("description", it.description) })
+    fun custom(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { SummaryTemplate(it.getString("id"), it.getString("name"), it.getString("prompt"), description = it.optString("description")) }
 }
 
 /** 把会议整理成发给大模型的文字。纯函数，单测覆盖。 */

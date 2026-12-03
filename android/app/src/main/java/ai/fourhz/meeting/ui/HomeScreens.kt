@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -107,7 +108,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf("会议音频会发送到你配置的转写服务", "开会时会把记住的人的声音发给转写服务，用来认人", "开启「自动认名字」或生成会议总结时，转写文字会发给你选的大模型", "录音、文字、总结、记住的人只保存在这台手机上"))
+        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "开启「人物识别」后，开会时会把记住的人的声音发给转写服务用来认人，文字也会发给你选的大模型用来认名字", "录音、文字、总结、记住的人只保存在这台手机上"))
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -186,7 +187,7 @@ fun statusLabel(m: Meeting): String? = when (m.status) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: String?, onDismissError: () -> Unit,
-                      onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit) {
+                      onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit, onSettings: () -> Unit) {
     var version by remember { mutableStateOf(0) }
     val jobs by ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle()
     // 总结跑完后刷新预览
@@ -208,6 +209,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
             else Text("会议")
         }, actions = {
             IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, if (searching) "关闭搜索" else "搜索") }
+            if (!searching) IconButton(onSettings) { Icon(Icons.Outlined.Settings, "设置") }
         }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         error?.let { Banner(it, "知道了", onDismissError) }
         if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })

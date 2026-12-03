@@ -16,17 +16,9 @@ import android.provider.Settings as AndroidSettings
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,18 +28,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** 页面：欢迎 → 连接服务 → 首页（会议 / 设置）；会议中、会议详情盖在首页之上。 */
+/** 页面：欢迎 → 连接服务 → 会议列表；设置、会议详情从列表进入，会议中盖在最上面。 */
 sealed interface Route {
     data object Welcome : Route
     data class Connect(val fromSettings: Boolean) : Route
     data object Home : Route
+    data object Settings : Route
     data class Detail(val id: String, val remembered: Int = 0, val summaryTab: Boolean = false) : Route
 }
 
@@ -56,7 +48,6 @@ fun AppRoot(app: MeetingApp) {
     val context = LocalContext.current
     val live by MeetingController.state.collectAsStateWithLifecycle()
     var route by remember { mutableStateOf(if (!app.settings.privacyAccepted) Route.Welcome else Route.Home as Route) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf<Ask?>(null) }
 
@@ -100,19 +91,12 @@ fun AppRoot(app: MeetingApp) {
         is Route.Connect -> ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = Route.Home }, onDone = { route = Route.Home })
         is Route.Detail -> DetailScreen(app, r.id, r.remembered, r.summaryTab, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
             ask = Ask.ConfirmImport(uri, title, retranscribe = true)
-        }, onOpenSettings = { tab = 2; route = Route.Home; refresh++ })
-        Route.Home -> Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0), bottomBar = {
-            NavigationBar {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Outlined.Forum, null) }, label = { Text("会议") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Outlined.People, null) }, label = { Text("人物") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Outlined.Settings, null) }, label = { Text("设置") })
-            }
-        }) { padding ->
-            if (tab == 0) MeetingListScreen(app, refresh, Modifier.padding(padding), error = live.error, onDismissError = MeetingController::clearError,
-                onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) })
-            else if (tab == 1) PeopleScreen(app, Modifier.padding(padding))
-            else SettingsScreen(app, Modifier.padding(padding), onConnect = { route = Route.Connect(fromSettings = true) }, onCleared = { refresh++ })
-        }
+        }, onOpenSettings = { route = Route.Settings })
+        // 主界面只有会议：会议列表占满屏幕，设置从右上角进入（低频，不占底部导航）
+        Route.Home -> MeetingListScreen(app, refresh, Modifier.navigationBarsPadding(), error = live.error, onDismissError = MeetingController::clearError,
+            onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) }, onSettings = { route = Route.Settings })
+        Route.Settings -> SettingsScreen(app, Modifier.navigationBarsPadding(), onBack = { route = Route.Home; refresh++ },
+            onConnect = { route = Route.Connect(fromSettings = true) }, onCleared = { refresh++ })
     }
 
     when (val a = ask) {
@@ -125,7 +109,7 @@ fun AppRoot(app: MeetingApp) {
             title = { Text("现在连不上转写服务") }, text = { Text("可以先只录音，之后可以在会议详情里用「重新转写」补上文字（需要和录音一样长的时间）。") },
             confirmButton = { TextButton({ ask = null; MeetingService.startMeeting(context) }) { Text("只录音") } },
             dismissButton = { TextButton({ ask = null }) { Text("取消") } })
-        is Ask.ConfirmImport -> ImportSheet(app, a.uri, a.title, a.retranscribe, onDismiss = { ask = null }, onOpenSettings = { tab = 2; route = Route.Home })
+        is Ask.ConfirmImport -> ImportSheet(app, a.uri, a.title, a.retranscribe, onDismiss = { ask = null }, onOpenSettings = { ask = null; route = Route.Settings })
     }
 }
 

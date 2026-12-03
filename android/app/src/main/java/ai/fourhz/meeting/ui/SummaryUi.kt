@@ -173,7 +173,7 @@ fun GenerateDialog(templates: List<SummaryTemplate>, models: List<LlmModel>, tem
     AlertDialog(onDismissRequest = onDismiss, title = { Text("生成总结") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("模板", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            templates.forEach { x -> Choice(x.name, x.prompt.lineSequence().firstOrNull { it.isNotBlank() }, t.id == x.id, true) { t = x } }
+            templates.forEach { x -> Choice(x.name, x.summaryLine.ifEmpty { null }, t.id == x.id, true) { t = x } }
             Spacer(Modifier.height(12.dp))
             Text("大模型", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             models.forEach { x -> Choice(x.name, if (x.valid) x.detail else "没填完整，到设置里补全", model?.id == x.id, x.valid) { model = x } }

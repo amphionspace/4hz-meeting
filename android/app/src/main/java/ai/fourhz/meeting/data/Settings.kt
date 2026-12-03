@@ -64,7 +64,11 @@ class Settings(context: Context) {
         return list
     }
 
-    /** 自动认名字（可选，默认关）：开会时把选中的大模型交给转写服务，失败不影响录音和转写。 */
+    /**
+     * 人物识别（可选，默认关）：开会时带上记住的人的声音让服务端认出来、把选中的大模型交给转写服务从对话里认名字，
+     * 会后记住有名字的说话人。开启前要用所选大模型实际测试通过；关闭时这三件事都不做，已记住的人留在手机上。
+     * 存储键沿用老版本「自动认名字」的 llm_enabled。
+     */
     var llmEnabled: Boolean
         get() = prefs.getBoolean("llm_enabled", false)
         set(value) = prefs.edit().putBoolean("llm_enabled", value).apply()
@@ -73,6 +77,8 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString("naming_model", value).apply()
     val namingModel: LlmModel? get() = models.let { list -> list.firstOrNull { it.id == namingModelId } ?: list.firstOrNull() }
     val llmReady get() = llmEnabled && namingModel?.valid == true
+    /** 人物识别是否生效：开关开着且所选大模型填写完整。 */
+    val peopleReady get() = llmReady
 
     /** 会议总结：模板（内置 + 自建）、默认模板和模型、会后是否自动总结。 */
     var customTemplates: List<SummaryTemplate>
