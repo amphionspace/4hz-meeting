@@ -48,6 +48,12 @@ class SummaryFormatTest {
         ), blocks)
     }
 
+    @Test fun listPreviewPrefersOverviewAndRewritesTodos() {
+        assertEquals("会议确定了上线时间。", ai.fourhz.meeting.ui.plainPreview("## 待办事项\n- [ ] 加快进度 — 未提及 — 未提及\n## 会议概要\n会议确定了上线时间。"))
+        assertEquals("待办：加快进度；准备设备（说话人2）", ai.fourhz.meeting.ui.plainPreview("- [ ] 加快进度 — 未提及 — 未提及\n- [ ] 准备设备 — 说话人2 — 今晚"))
+        assertEquals("分工：说话人2 负责演示", ai.fourhz.meeting.ui.plainPreview("## 讨论要点\n- **分工**：说话人2 负责演示"))
+    }
+
     @Test fun todoSeparatorsAreTolerant() {
         assertEquals(Block.Todo("拿设备", "王凯", "周五", false), SummaryFormat.todo("拿设备 | 王凯 | 周五", false))
         assertEquals(Block.Todo("拿设备", "王凯", null, false), SummaryFormat.todo("拿设备—王凯", false))

@@ -63,8 +63,6 @@ data class MeetingSnapshot(
 /** 已识别文字的数量（字母、数字、汉字），用来过滤「。」「嗯」这类碎片。 */
 fun meaningful(s: String) = s.count { it.isLetterOrDigit() }
 
-/** MOSS 实时结果里把短促声音、噪声写成的英文碎片：没有汉字、不超过 3 个字母或数字（「I」「Yes.」「OK」）。 */
-fun isMossNoise(s: String) = s.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } && meaningful(s) <= 3
 
 /**
  * 逐字比对：[text] 里没有被 [covered] 覆盖的部分。用最长公共子序列对齐（忽略标点和空格），
@@ -109,7 +107,11 @@ object Coverage {
             if (matched[k]) { k++; continue }
             var e = k
             while (e + 1 < a.size && !matched[e + 1]) e++
-            if (e - k + 1 >= 3 && !substituted(k, e, claimOf, claimAt, claimUsed)) {
+            // 句末标点：剩下的片段和相邻被认领的字之间隔着句号等，说明它自成一句（多是别人插的话），不当成换字
+            fun sentenceBreak(from: Int, to: Int) = text.substring(idx[from] + 1, idx[to]).any { it in "。！？!?；;\n" }
+            val leftJoined = k > 0 && !sentenceBreak(k - 1, k)
+            val rightJoined = e + 1 < a.size && !sentenceBreak(e, e + 1)
+            if (e - k + 1 >= 3 && !substituted(k, e, claimOf, claimAt, claimUsed, leftJoined, rightJoined)) {
                 // 从原文截出这一段：带上中间的标点和紧跟在后面的句末标点
                 var to = idx[e] + 1
                 while (to < text.length && !keep(text[to]) && !text[to].isWhitespace() && (e + 1 >= a.size || to < idx[e + 1])) to++
@@ -124,17 +126,17 @@ object Coverage {
      * 原文 [k..e] 没对上，但紧挨着它的字被某一句认领，而那一句在对应位置也有差不多长（相差不超过 1 个字、最多 8 个字）
      * 没对上的字：同一处声音两次识别换了字（如「前台签到」和「钱财先造」），不是别人说的话。
      */
-    private fun substituted(k: Int, e: Int, claimOf: IntArray, claimAt: IntArray, used: List<BooleanArray>): Boolean {
+    private fun substituted(k: Int, e: Int, claimOf: IntArray, claimAt: IntArray, used: List<BooleanArray>, leftJoined: Boolean, rightJoined: Boolean): Boolean {
         val r = e - k + 1
         if (r > 8) return false
         fun close(g: Int) = g > 0 && kotlin.math.abs(g - r) <= 1
-        if (k > 0 && claimOf[k - 1] >= 0) {
+        if (leftJoined && claimOf[k - 1] >= 0) {
             val u = used[claimOf[k - 1]]
             var j = claimAt[k - 1] + 1; var g = 0
             while (j < u.size && !u[j]) { g++; j++ }
             if (close(g)) return true
         }
-        if (e + 1 < claimOf.size && claimOf[e + 1] >= 0) {
+        if (rightJoined && claimOf[e + 1] >= 0) {
             val u = used[claimOf[e + 1]]
             var j = claimAt[e + 1] - 1; var g = 0
             while (j >= 0 && !u[j]) { g++; j-- }
@@ -195,8 +197,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
             val plain = group.firstOrNull { it.key.startsWith("plain:") }
             val live = group.firstOrNull { it.key.startsWith("live:") }
             val source = plain ?: live ?: continue
-            // 没等到普通识别、只剩 MOSS 实时文字的段：结束时去掉 MOSS 把短促声音写成的英文碎片（如「I」「Yes.」）
-            if (plain == null && settled && isMossNoise(source.text)) continue
+            // 识别出的文字一律保留（包括「I」「OK」这类短英文，可能是真说的），没认出是谁的记在「未确认说话人」
             val covered = owned.filter { !it.failed && it.text.isNotBlank() }.map { it.text }
             val rest = if (covered.isEmpty()) source.text else remainder(source.text, covered)
             if (meaningful(rest) < 1) continue

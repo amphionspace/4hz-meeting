@@ -46,9 +46,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 设置 → 人物识别（可选，默认关）。打开前用所选大模型实际调用一次，通过了才开；没有可用的大模型时开关不可用，并给出添加入口。
- * 开着时：开会带上记住的人的声音认人、用大模型从对话里认名字、会后记住有名字的说话人。
- * 记住的人的列表也在这里（原来的「人物」标签页），关着时保留在手机上但不使用。
+ * 设置 → 人物识别，分两部分：
+ * - 认人（默认开）：靠转写服务比对声音，开会时带上记住的人的声音，会后记住起了名字的说话人。不需要大模型。
+ * - 认名字（默认关，可选）：用所选大模型从对话里认出名字、修正错字。打开前用这个大模型实际调用一次，通过了才开。
+ * 记住的人的列表也在这里。
  */
 @Composable
 fun PeoplePage(app: MeetingApp, onOpenModels: () -> Unit) {
@@ -57,7 +58,8 @@ fun PeoplePage(app: MeetingApp, onOpenModels: () -> Unit) {
     val scope = rememberCoroutineScope()
     val models = remember(st.version) { s.models }
     val usable = models.filter { it.valid }
-    var on by remember { mutableStateOf(s.peopleReady) }
+    var voiceOn by remember { mutableStateOf(s.rememberPeople) }
+    var on by remember { mutableStateOf(s.llmReady) }
     var testing by remember { mutableStateOf<LlmModel?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var pick by remember { mutableStateOf(false) }
@@ -80,11 +82,19 @@ fun PeoplePage(app: MeetingApp, onOpenModels: () -> Unit) {
         }
     }
 
+    SettingsGroup {
+        SwitchRow("认出以前开过会的人", "开会时比对声音认出记住的人；会后记住起了名字的说话人。不需要大模型", voiceOn) {
+            voiceOn = it; s.rememberPeople = it; st.changed()
+        }
+    }
+    Hint("开启时，记住的人的声音会在开会时发给转写服务用来比对；声音只存在这台手机上。", Modifier.padding(horizontal = 4.dp))
+
+    SectionTitle("从对话里认出名字（可选）", Modifier.padding(horizontal = 4.dp))
     if (usable.isEmpty()) SettingsGroup {
-        SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", "人物识别要用你自己的大模型从对话里认名字", value = "去添加", valueTone = Tone.WARN, onClick = onOpenModels)
+        SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", "认名字要用你自己的大模型", value = "去添加", valueTone = Tone.WARN, onClick = onOpenModels)
     }
     SettingsGroup {
-        SwitchRow("人物识别", "认出以前开过会的人，并从对话里认出名字", on, enabled = (usable.isNotEmpty() || on) && testing == null) { want ->
+        SwitchRow("自动认名字", "听到「王经理」「小李你说」这类称呼时，自动给说话人起名字、修正错字", on, enabled = (usable.isNotEmpty() || on) && testing == null) { want ->
             if (!want) { s.llmEnabled = false; on = false; error = null; st.changed() }
             else chosen?.let(::enableWith)
         }
@@ -102,12 +112,11 @@ fun PeoplePage(app: MeetingApp, onOpenModels: () -> Unit) {
         }
     }
     error?.let { Text(it + "。可以换一个模型，或到「大模型」里检查后再试。", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-    Hint("开启后：开会时会把记住的人的声音发给转写服务用来认人，会议文字会发给所选大模型用来认名字、修正错字；会后记住有名字的说话人。" +
-        "这个大模型由转写服务调用，接口地址要能从公网访问；调用失败时只是认不出名字，录音、转写和总结不受影响。", Modifier.padding(horizontal = 4.dp))
+    Hint("开启后，会议文字会发给所选大模型。这个大模型由转写服务调用，接口地址要能从公网访问；调用失败时只是认不出名字，录音、转写和总结不受影响。", Modifier.padding(horizontal = 4.dp))
 
-    PeopleList(app, on)
+    PeopleList(app, voiceOn)
 
-    if (pick) PickDialog("人物识别用的大模型", usable.map { it.id to it.name }, chosen?.id ?: "", { pick = false }) { id ->
+    if (pick) PickDialog("认名字用的大模型", usable.map { it.id to it.name }, chosen?.id ?: "", { pick = false }) { id ->
         pick = false
         val m = usable.first { it.id == id }
         // 开着时换模型要重新测试，通过才换；关着时只记下选择
@@ -134,7 +143,7 @@ private fun PeopleList(app: MeetingApp, on: Boolean) {
     if (people.isEmpty() && !on) return
     SectionTitle(if (people.isEmpty()) "记住的人" else "记住的人 · ${people.size}", Modifier.padding(horizontal = 4.dp))
     if (people.isEmpty()) { Hint("还没有记住的人。开会时或会后给说话人起个名字，就会记住他；下次开会说几句话就能认出来。", Modifier.padding(horizontal = 4.dp)); return }
-    Hint(if (on) "开会时自动带上最近的 20 位。声音只存在这台手机上。" else "人物识别关着，这些人保留在手机上，但开会时不会用到。", Modifier.padding(horizontal = 4.dp))
+    Hint(if (on) "开会时自动带上最近的 20 位。声音只存在这台手机上。" else "「认出以前开过会的人」关着，这些人保留在手机上，但开会时不会用到。", Modifier.padding(horizontal = 4.dp))
     SettingsGroup {
         people.forEachIndexed { i, p ->
             if (i > 0) RowDivider()

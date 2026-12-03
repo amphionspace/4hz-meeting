@@ -116,9 +116,26 @@ fun durationLabel(seconds: Double): String {
     }
 }
 
-/** 去掉 Markdown 标记，取第一段有内容的文字，用作列表预览。 */
-fun plainPreview(markdown: String): String = markdown.lines().map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").replace(Regex("^\\[[ xX]]\\s*"), "") }
-    .filter { it.isNotBlank() && it.length > 4 }.take(2).joinToString(" ")
+/**
+ * 列表卡片上的总结预览：优先取「概要 / 结论 / 摘要」小节的第一段，其次第一段正文或第一条要点；
+ * 只有待办时写成「待办：事项（负责人）」，不直接露出「事项 — 未提及 — 未提及」这种格式。
+ */
+fun plainPreview(markdown: String): String {
+    val blocks = SummaryFormat.parse(markdown)
+    fun clean(s: String) = s.replace("**", "").trim()
+    var inSummary = false
+    var firstText: String? = null
+    for (b in blocks) when (b) {
+        is Block.Heading -> inSummary = listOf("概要", "结论", "摘要", "总结", "要点").any { it in b.text }
+        is Block.Paragraph -> { if (inSummary) return clean(b.text); if (firstText == null) firstText = clean(b.text) }
+        is Block.Bullet -> { if (inSummary) return clean(b.text); if (firstText == null) firstText = clean(b.text) }
+        else -> Unit
+    }
+    firstText?.let { return it }
+    val todos = blocks.filterIsInstance<Block.Todo>()
+    if (todos.isNotEmpty()) return "待办：" + todos.take(3).joinToString("；") { t -> clean(t.task) + (t.owner?.let { "（$it）" } ?: "") } + if (todos.size > 3) " 等 ${todos.size} 项" else ""
+    return ""
+}
 
 @Composable
 fun Gap(h: Int) = Spacer(Modifier.height(h.dp))

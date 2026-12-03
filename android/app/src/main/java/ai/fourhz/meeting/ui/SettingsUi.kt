@@ -156,7 +156,7 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         SettingRow(Icons.Outlined.Summarize, "会议总结", "模板、默认模型、会后自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
         // 人物识别是可选能力，放在智能分组最后，只写状态，不做醒目提示
-        SettingRow(Icons.Outlined.Badge, "人物识别", "认出以前开过会的人，需要大模型", value = remember(version) { if (s.peopleReady) "已开启" else "未开启" }) { open(SettingsPage.PEOPLE) }
+        SettingRow(Icons.Outlined.Badge, "人物识别", "认出以前开过会的人；可选用大模型认名字", value = remember(version) { when { !s.peopleReady -> "未开启"; s.llmReady -> "认人 · 认名字"; else -> "认人" } }) { open(SettingsPage.PEOPLE) }
     }
     SettingsGroup("其他") {
         SettingRow(Icons.Outlined.PrivacyTip, "数据与隐私", "数据去向、清除本机数据") { open(SettingsPage.PRIVACY) }
