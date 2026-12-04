@@ -81,6 +81,14 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString("naming_model", value).apply()
     val namingModel: LlmModel? get() = models.let { list -> list.firstOrNull { it.id == namingModelId } ?: list.firstOrNull() }
     val llmReady get() = llmEnabled && namingModel?.valid == true
+    /** 检查更新：上次自动检查的时间；首页提示过、用户点开看过的版本不再提示。 */
+    var updateCheckedAt: Long
+        get() = prefs.getLong("update_checked_at", 0)
+        set(value) = prefs.edit().putLong("update_checked_at", value).apply()
+    var updateSeen: String
+        get() = prefs.getString("update_seen", "") ?: ""
+        set(value) = prefs.edit().putString("update_seen", value).apply()
+
     /** 认人是否生效（只看声音，和大模型无关）。 */
     val peopleReady get() = rememberPeople
 

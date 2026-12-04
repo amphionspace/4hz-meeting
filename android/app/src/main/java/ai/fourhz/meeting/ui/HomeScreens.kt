@@ -50,6 +50,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -201,6 +204,15 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
     var deleting by remember { mutableStateOf<Meeting?>(null) }
     var recovered by remember { mutableStateOf(app.recovered) }
     val context = LocalContext.current
+    // 有新版本：首页顶部提示一次（每 6 小时最多查一次，点开看过的版本不再提示）
+    var update by remember { mutableStateOf<ai.fourhz.meeting.data.Release?>(null) }
+    LaunchedEffect(Unit) {
+        val s = app.settings
+        if (System.currentTimeMillis() - s.updateCheckedAt < 6 * 3600_000L) return@LaunchedEffect
+        val r = runCatching { ai.fourhz.meeting.data.Updates.latest() }.getOrNull() ?: return@LaunchedEffect
+        s.updateCheckedAt = System.currentTimeMillis()
+        if (ai.fourhz.meeting.data.Updates.isNewer(r.version) && s.updateSeen != r.version) update = r
+    }
     val shown = if (query.isBlank()) meetings else meetings.filter { m -> m.title.contains(query, true) || m.speakers.any { it.name.contains(query, true) } || m.lines.any { it.text.contains(query, true) } }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -212,6 +224,10 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
             if (!searching) IconButton(onSettings) { Icon(Icons.Outlined.Settings, "设置") }
         }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         error?.let { Banner(it, "知道了", onDismissError) }
+        update?.let { r -> Banner("有新版本 ${r.version}，覆盖安装后会议记录都保留", "查看", {
+            app.settings.updateSeen = r.version; update = null
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.pageUrl)))
+        }, icon = Icons.Outlined.NewReleases) }
         if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })
         Box(Modifier.weight(1f)) {
             if (meetings.isEmpty()) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -288,9 +304,10 @@ private fun MeetingCard(m: Meeting, preview: String?, summaries: Int, job: ai.fo
 }
 
 @Composable
-fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}, ok: Boolean = false) {
+fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}, ok: Boolean = false, icon: ImageVector? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (ok) Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = Palette.ok)
+        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        else if (ok) Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = Palette.ok)
         else Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = Palette.recording)
         Spacer(Modifier.size(8.dp))
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

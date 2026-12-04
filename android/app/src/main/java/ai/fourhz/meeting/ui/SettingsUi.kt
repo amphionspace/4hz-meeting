@@ -1,5 +1,6 @@
 package ai.fourhz.meeting.ui
 
+import kotlinx.coroutines.launch
 import ai.fourhz.meeting.BuildConfig
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.data.Settings
@@ -226,6 +227,19 @@ private fun AboutPage(onChangelog: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 检查更新：null 未查；checking 查询中；否则是结果或错误说明
+    var checking by remember { mutableStateOf(false) }
+    var latest by remember { mutableStateOf<ai.fourhz.meeting.data.Release?>(null) }
+    var checkError by remember { mutableStateOf<String?>(null) }
+    fun check() {
+        if (checking) return
+        checking = true; checkError = null
+        scope.launch {
+            try { latest = ai.fourhz.meeting.data.Updates.latest() } catch (e: Exception) { checkError = e.message ?: "检查失败，稍后再试" }
+            checking = false
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Text("4Hz", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -245,6 +259,12 @@ private fun AboutPage(onChangelog: () -> Unit) {
         TextButton({ clipboard.setText(AnnotatedString(versionInfo())); copied = true }) { Text(if (copied) "已复制，反馈问题时粘贴即可" else "复制版本信息") }
     }
     SettingsGroup {
+        val newer = latest?.takeIf { ai.fourhz.meeting.data.Updates.isNewer(it.version) }
+        SettingRow(null, "检查更新",
+            when { checking -> "正在检查…"; checkError != null -> "$checkError，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "从 GitHub 查询最新正式版本" },
+            value = newer?.let { "新版本 ${it.version}" }, valueTone = newer?.let { Tone.BRAND }, enabled = !checking) {
+            if (newer != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.pageUrl))) else check()
+        }; RowDivider()
         SettingRow(null, "更新记录", "每个版本改了什么", onClick = onChangelog); RowDivider()
         SettingRow(null, "源码", SOURCE_URL.removePrefix("https://")) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL))) }; RowDivider()
         InfoRow("开源许可", "Apache-2.0")
