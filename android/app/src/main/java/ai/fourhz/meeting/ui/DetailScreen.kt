@@ -5,6 +5,7 @@ import ai.fourhz.meeting.data.IncompleteReason
 import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.data.MeetingStatus
 import ai.fourhz.meeting.data.SavedLine
+import androidx.compose.ui.graphics.Color
 import ai.fourhz.meeting.stream.MeetingReducer
 import android.media.MediaPlayer
 import android.net.Uri
@@ -94,7 +95,8 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
     val m = meeting ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var filter by remember { mutableStateOf<String?>(null) }
+    // 查看方式：对话（按时间）/ 分人（竖屏一人一页，宽屏一人一栏），和会中共用一个设置
+    var byPerson by remember { mutableStateOf(app.settings.transcriptByPerson) }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -116,10 +118,17 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
     LaunchedEffect(player, playing) { while (playing && player != null) { position = player.currentPosition / 1000f; if (!player.isPlaying) playing = false; delay(200) } }
     fun seek(seconds: Double) { player ?: return; player.seekTo((seconds * 1000).toInt()); position = seconds.toFloat(); if (!playing) { player.start(); playing = true } }
 
-    val lines = m.lines.filter { filter == null || it.speakerId == filter }
+    val lines = m.lines
     val current = lines.indexOfLast { it.start <= position }
     val list = rememberLazyListState()
-    LaunchedEffect(current, playing) { if (playing && current >= 0) list.animateScrollToItem(current) }
+    LaunchedEffect(current, playing, byPerson) { if (playing && current >= 0 && !byPerson) list.animateScrollToItem(current) }
+    // 分人：按句子在 m.lines 里的位置分组，位置也当列表的 key
+    val unclaimedColor = MaterialTheme.colorScheme.outlineVariant
+    val groups = remember(m) { groupByPerson(m.lines.indices.toList(), { m.lines[it].speakerId }, m.speakers.map { Triple(it.id, it.name, Palette.speaker(it.label)) }, unclaimedColor) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState { groups.size }
+    val showSwitch = groups.size >= 2
+    // 横屏手机高度不够：提示收起，切换按钮和「文字 / 总结」放一行，日期行也收起
+    val compact = isShortLayout()
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TopAppBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -133,7 +142,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
                     DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = true })
                 }
             } })
-        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!compact) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(dayLabel(m.createdAt) + " " + SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt)) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (m.imported) StatusTag("导入")
@@ -142,7 +151,8 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
         namedNote?.let { Banner(it, "知道了", { namedNote = null }, ok = true) }
         if (rememberedShown) Banner("已记住 $remembered 位有名字的人，下次开会自动认出", "知道了", { rememberedShown = false }, ok = true)
         reasonText(m)?.let { Banner(it + if (audio.exists()) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
-        androidx.compose.material3.TabRow(page, containerColor = MaterialTheme.colorScheme.surface) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.TabRow(page, Modifier.weight(1f), containerColor = MaterialTheme.colorScheme.surface) {
             androidx.compose.material3.Tab(page == 0, { page = 0 }, text = { Text("文字 · ${m.lines.count { it.text.isNotBlank() }} 句") })
             androidx.compose.material3.Tab(page == 1, { page = 1 }, text = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,40 +161,29 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
                 }
             })
         }
-        if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
-        if (m.speakers.isNotEmpty()) Text(if (app.settings.peopleReady) "长按说话人可以起名字，起了名字的人下次开会会自动认出" else "长按说话人可以改名字", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (m.speakers.size > 1) LazyRow(Modifier.padding(vertical = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(filter == null, { filter = null }, { Text("全部") }) }
-            items(m.speakers, key = { it.id }) { s ->
-                // 点：只看他；长按：起名字（人物识别开着时并记住他，下次开会自动认出）
-                val selected = filter == s.id
-                Row(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                    .combinedClickable(onClick = { filter = if (selected) null else s.id }, onLongClick = { naming = s }, onLongClickLabel = "起名字")
-                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.speaker(s.label)))
-                    Spacer(Modifier.width(8.dp))
-                    Text(s.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+        if (compact && page == 0 && showSwitch) Box(Modifier.padding(horizontal = 12.dp)) { ViewSwitch(byPerson) { byPerson = it; app.settings.transcriptByPerson = it } }
         }
+        if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
+        val peopleNote = if (app.settings.peopleReady) "起了名字的人下次开会会自动认出" else ""
+        if (m.speakers.isNotEmpty() && !compact) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text((if (byPerson && showSwitch) "长按名字可以起名字" else "长按一句话可以复制、改说话人、起名字") + if (peopleNote.isNotEmpty()) "，$peopleNote" else "",
+                Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+            if (showSwitch) ViewSwitch(byPerson) { byPerson = it; app.settings.transcriptByPerson = it }
+        }
+        val nameOf: (PersonGroup<Int>) -> Unit = { g -> m.speakers.firstOrNull { it.id == g.id }?.let { naming = it } }
+        if (byPerson && showSwitch && !isWideLayout()) PersonTabs(groups, pager, onLongClick = nameOf)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (lines.isEmpty()) Text(if (m.lines.isEmpty()) (if (m.status == MeetingStatus.COMPLETE) "没有识别到说话" else "这场没有文字") else "这个人没有发言", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (byPerson && showSwitch) ByPersonContent(groups, pager, live = false, Modifier.weight(1f), itemKey = { it },
+            focus = { g -> if (playing) g.items.indexOfLast { lines[it].start <= position }.takeIf { it >= 0 } else null },
+            onHeaderLong = nameOf) { i ->
+            val l = lines[i]
+            SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, playing && i == current, showName = false, onClick = { seek(l.start) }, onLongClick = { lineAction = l })
+        }
+        else Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (lines.isEmpty()) Text(if (m.status == MeetingStatus.COMPLETE) "没有识别到说话" else "这场没有文字", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(lines) { i, l ->
-                    val s = m.speakers.firstOrNull { it.id == l.speakerId }
-                    val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant
-                    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(6.dp)).background(if (i == current && playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
-                        .combinedClickable(onClick = { seek(l.start) }, onLongClick = { lineAction = l })) {
-                        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = color)
-                            Text(l.text, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
+                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, i == current && playing, showName = true, onClick = { seek(l.start) }, onLongClick = { lineAction = l })
                 }
             }
         }
@@ -222,6 +221,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
         Column {
             TextButton({ clipboard.setText(AnnotatedString(l.text)); lineAction = null }) { Text("复制") }
             if (m.speakers.size > 1) TextButton({ moving = l; lineAction = null }) { Text("改成其他人说的") }
+            m.speakers.firstOrNull { it.id == l.speakerId }?.let { sp -> TextButton({ naming = sp; lineAction = null }) { Text("给「${sp.name}」起名字") } }
         }
     }, confirmButton = { TextButton({ lineAction = null }) { Text("取消") } }) }
     moving?.let { l -> AlertDialog(onDismissRequest = { moving = null }, title = { Text("这句话是谁说的？") }, text = {
@@ -230,4 +230,22 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             app.store.save(next); meeting = next; moving = null
         }) { Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.speaker(s.label))); Spacer(Modifier.width(8.dp)); Text(s.name) } }
     }, confirmButton = { TextButton({ moving = null }) { Text("取消") } }) }
+}
+
+/** 会后的一句话：左侧说话人色条，点了从这句开始播放，长按复制 / 改说话人 / 起名字。分人视图里不重复写名字。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, highlighted: Boolean, showName: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(6.dp))
+        .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(if (showName) "${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}" else MeetingReducer.clock(l.start),
+                style = MaterialTheme.typography.labelMedium, color = if (showName) color else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(l.text, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
 }

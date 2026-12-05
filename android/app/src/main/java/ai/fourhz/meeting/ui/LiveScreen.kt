@@ -54,6 +54,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +85,20 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
     val names = live.names
     val speakers = snap?.speakers.orEmpty()
     fun name(s: Speaker) = names[s.id]?.takeIf { it.isNotBlank() } ?: s.displayName()
+    // 查看方式：对话（按时间）/ 分人（竖屏一人一页，宽屏一人一栏）
+    var byPerson by remember { mutableStateOf(settings.transcriptByPerson) }
+    val wide = isWideLayout()
+    val lines = snap?.lines.orEmpty()
+    val unclaimedColor = MaterialTheme.colorScheme.outline
+    val groups = groupByPerson(lines, { it.speakerId }, speakers.map { Triple(it.id, name(it), Palette.speaker(it.label)) }, unclaimedColor)
+    val pager = androidx.compose.foundation.pager.rememberPagerState { groups.size }
+    val pagerScope = rememberCoroutineScope()
+    // 有新的人加入时，保持停在原来那个人的页上
+    var pageId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pager.currentPage) { pageId = groups.getOrNull(pager.currentPage)?.id }
+    LaunchedEffect(groups.map { it.id }) { val i = groups.indexOfFirst { it.id == pageId }; if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i) }
+    val tabs = byPerson && !wide
+    val compact = isShortLayout()
 
     BackHandler(enabled = live.phase == Phase.LIVE) { leaving = true }
 
@@ -94,18 +111,38 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
         snap?.notices?.let { n ->
             if (Notice.LLM_UNAVAILABLE in n) Text("自动认名字暂时不可用，转写不受影响", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (speakers.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(speakers, key = { it.id }) { s -> SpeakerChip(s, name(s), readySeconds) { sheet = s.id } }
+        if (speakers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).padding(vertical = 6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(speakers, key = { it.id }) { s ->
+                // 分人竖屏时名字就是页签：点别人切页，点当前这个人打开改名 / 合并
+                val selected = tabs && groups.getOrNull(pager.currentPage)?.id == s.id
+                SpeakerChip(s, name(s), readySeconds, selected) {
+                    val i = groups.indexOfFirst { it.id == s.id }
+                    if (tabs && !selected && i >= 0) pagerScope.launch { pager.animateScrollToPage(i) } else sheet = s.id
+                }
+            }
+            if (tabs) groups.lastOrNull()?.takeIf { it.id == UNCLAIMED_GROUP }?.let { g ->
+                item(key = "unclaimed") { PersonPill(g.name, g.color, g.items.size, pager.currentPage == groups.lastIndex, { pagerScope.launch { pager.animateScrollToPage(groups.lastIndex) } }) }
+            }
+        }
+            // 横屏手机：切换按钮放在名字行末尾，不单占一行
+            if (compact && groups.size >= 2) Box(Modifier.padding(end = 12.dp)) { ViewSwitch(byPerson) { byPerson = it; settings.transcriptByPerson = it } }
         }
         val transcribing = live.transcribing == Transcribing.ON || live.transcribing == Transcribing.CONNECTING
         if (!hintClosed && transcribing && speakers.none { it.enrolled }) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("每个人说满约 ${readySeconds.toInt()} 秒清晰的话后，才会开始按人出文字。", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ hintClosed = true }) { Text("知道了") }
         }
+        if (groups.size >= 2 && !compact) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(when { !byPerson -> "按时间显示所有人的话"; wide -> "每人一栏，点名字可以改名或合并"; else -> "左右滑动切换人，再点一次名字可以改名或合并" },
+                Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            ViewSwitch(byPerson) { byPerson = it; settings.transcriptByPerson = it }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val empty = if (transcribing) "说话后文字会出现在这里" else "这场只录音，会后可以在详情里重新转写"
         // 所有识别出的文字都在列表里：没分到人的按段一行（「未确认说话人 · 识别中」），文字原地更新，分到人后让位
-        Transcript(snap?.lines.orEmpty(), speakers.associateBy { it.id }, ::name, Modifier.weight(1f),
-            empty = if (transcribing) "说话后文字会出现在这里" else "这场只录音，会后可以在详情里重新转写")
+        if (byPerson && groups.size >= 2) ByPersonContent(groups, pager, live = true, Modifier.weight(1f), itemKey = { it.key }, tail = { it.text },
+            onHeader = { g -> if (g.id != UNCLAIMED_GROUP) sheet = g.id }) { line -> LineRow(line, line.speakerId?.let { id -> speakers.firstOrNull { it.id == id } }, ::name, showName = false) }
+        else Transcript(lines, speakers.associateBy { it.id }, ::name, Modifier.weight(1f), empty)
     }
 
     if (pickingInput) InputDeviceDialog(settings, onDismiss = { pickingInput = false }) { MeetingController.selectInput(it) }
@@ -166,10 +203,10 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
 }
 
 @Composable
-private fun SpeakerChip(s: Speaker, name: String, readySeconds: Double, onClick: () -> Unit) {
+private fun SpeakerChip(s: Speaker, name: String, readySeconds: Double, selected: Boolean = false, onClick: () -> Unit) {
     val color = Palette.speaker(s.label)
     val suspect = s.suspectId != null && s.knownId == null
-    Row(Modifier.clip(RoundedCornerShape(50)).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
         .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
@@ -191,35 +228,24 @@ private val IntrinsicWidthLimit = 96.dp
 /** 转写区：按时间排序，自动跟随最新；用户上滑后停止跟随，出现「回到最新」。 */
 @Composable
 private fun Transcript(lines: List<Line>, speakers: Map<String, Speaker>, name: (Speaker) -> String, modifier: Modifier, empty: String) {
-    val list = rememberLazyListState()
-    var follow by remember { mutableStateOf(true) }
-    val atEnd by remember { derivedStateOf { val info = list.layoutInfo; info.visibleItemsInfo.lastOrNull()?.index?.let { it >= info.totalItemsCount - 1 } ?: true } }
-    LaunchedEffect(list.isScrollInProgress, atEnd) { if (list.isScrollInProgress) follow = atEnd else if (atEnd) follow = true }
-    LaunchedEffect(lines.size) { if (follow && lines.isNotEmpty()) list.animateScrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1) }
-    LaunchedEffect(lines.lastOrNull()?.text) { if (follow && lines.isNotEmpty() && !list.isScrollInProgress) list.scrollToItem(list.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1) }
-    Box(modifier.fillMaxWidth()) {
-        if (lines.isEmpty()) Text(empty, Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (line in lines) {
-                item(key = line.key) { Box(Modifier.animateItem()) { LineRow(line, line.speakerId?.let(speakers::get), name) } }
-            }
-        }
-        if (!follow && lines.isNotEmpty()) SmallFloatingActionButton(onClick = { follow = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("↓ 回到最新", Modifier.padding(horizontal = 12.dp)) }
+    FollowingList(lines.size, lines.lastOrNull()?.text, live = true, focus = null, modifier.fillMaxWidth(), empty) {
+        for (line in lines) item(key = line.key) { Box(Modifier.animateItem()) { LineRow(line, line.speakerId?.let(speakers::get), name) } }
     }
 }
 
 @Composable
-fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String) {
+fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String, showName: Boolean = true) {
     val color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outline
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
         Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (line.preliminary) color.copy(alpha = 0.4f) else color))
         Spacer(Modifier.width(10.dp))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (speaker == null) "未确认说话人" else name(speaker), style = MaterialTheme.typography.labelLarge, color = if (speaker == null) MaterialTheme.colorScheme.onSurfaceVariant else color)
+                // 分人视图里每页 / 每栏只有一个人，不重复写名字，只留时间和状态
+                if (showName) Text(if (speaker == null) "未确认说话人" else name(speaker), style = MaterialTheme.typography.labelLarge, color = if (speaker == null) MaterialTheme.colorScheme.onSurfaceVariant else color)
+                if (line.start != Double.MAX_VALUE) { if (showName) Spacer(Modifier.width(8.dp)); Text(MeetingReducer.clock(line.start), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (line.preliminary) { Spacer(Modifier.width(6.dp)); StatusTag("待确认") }
                 else if (speaker == null && line.partial) { Spacer(Modifier.width(6.dp)); StatusTag("识别中") }
-                if (line.start != Double.MAX_VALUE) { Spacer(Modifier.width(8.dp)); Text(MeetingReducer.clock(line.start), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             Spacer(Modifier.height(2.dp))
             if (line.failed) Text("这段没有识别出来", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -81,6 +81,11 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString("naming_model", value).apply()
     val namingModel: LlmModel? get() = models.let { list -> list.firstOrNull { it.id == namingModelId } ?: list.firstOrNull() }
     val llmReady get() = llmEnabled && namingModel?.valid == true
+    /** 文字的查看方式：false 对话（按时间），true 分人（每人单独一页 / 一栏）。会中和会后共用，记住上次的选择。 */
+    var transcriptByPerson: Boolean
+        get() = prefs.getBoolean("transcript_by_person", false)
+        set(value) = prefs.edit().putBoolean("transcript_by_person", value).apply()
+
     /** 检查更新：上次自动检查的时间；首页提示过、用户点开看过的版本不再提示。 */
     var updateCheckedAt: Long
         get() = prefs.getLong("update_checked_at", 0)
