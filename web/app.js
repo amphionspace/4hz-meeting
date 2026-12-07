@@ -334,15 +334,15 @@ const closeMicMenu = micDevices.mount($('micButton'), $('micMenu'), window.selec
 function notifyNativeRecording(active,elapsed='00:00'){try{window.webkit?.messageHandlers?.recordingStatus?.postMessage({active,elapsed,recordingPageVisible:!$('home').hidden});}catch(e){}}
 const pageTitles = {
   home: '录音', history: '记忆', settingsPage: '设置',
-  dailyPage: '全天总结', personPage: '人物详情', detail: '记忆详情',
+  personPage: '人物详情', detail: '记忆详情',
 };
 const pageTabs = {
   home: 'homeNav', history: 'historyNav', settingsPage: 'settingsNav',
-  dailyPage: 'historyNav', personPage: 'historyNav', detail: 'historyNav',
+  personPage: 'historyNav', detail: 'historyNav',
 };
-// 系统返回键 / 返回手势：进入子页面（录音详情、人物、全天总结）时记一条浏览历史，返回时回到记忆列表，
+// 系统返回键 / 返回手势：进入子页面（录音详情、人物）时记一条浏览历史，返回时回到记忆列表，
 // 而不是直接离开网页（手机上最常用的返回方式）。回到一级页面时把这条历史退掉，免得之后要多按一次返回。
-const SUB_PAGES = { detail: 'back', personPage: 'personBack', dailyPage: 'dailyBack' };
+const SUB_PAGES = { detail: 'back', personPage: 'personBack' };
 let subPageEntry = false, skipNextPop = false;
 window.addEventListener('popstate', () => {
   if (skipNextPop) { skipNextPop = false; return; }

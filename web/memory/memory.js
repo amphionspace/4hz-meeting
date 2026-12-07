@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   let recordings=[], busy=false, timer=null, scheduled=false;
-  const dailyCache=new Map(), failed=new Set(), derivedMemory=new Map();
+  const failed=new Set(), derivedMemory=new Map();
   let memoryDb;
   const memoryReady=new Promise((resolve,reject)=>{const req=indexedDB.open('fourhz-memory',1);req.onupgradeneeded=()=>req.result.createObjectStore('memory',{keyPath:'id'});req.onerror=()=>reject(req.error);req.onsuccess=async()=>{memoryDb=req.result;try{for(const entry of await request(memoryDb.transaction('memory').objectStore('memory').getAll()))derivedMemory.set(entry.id,entry);resolve();}catch(error){reject(error);}};});
   const content=item=>String(item.transcript || (item.segments||[]).map(x=>x.text||'').join(' ') || '').trim();
@@ -17,10 +17,7 @@
   function fragments(item){const found=valid(item);return found?.length?found.map((topic,index)=>({item,topic,index,created:item.created+(Number.isFinite(topic.at)?topic.at*1000:0)})):[{item,topic:null,index:0,created:item.created}];}
   const title=entry=>entry.topic?.title || entry.item.name || '录音';
   const preview=entry=>entry.topic?.summary || (content(entry.item)?(configured()?'正在等待整理话题与摘要。':'配置大模型后会自动整理话题与摘要。'):entry.item.transcriptStatus || '暂无转写，原声仍可回听。');
-  const signature=group=>JSON.stringify(group.map(x=>[x.id,content(x),valid(x)]));
-  function daily(group){const value=dailyCache.get(dayKey(group[0].created));return value?.source===signature(group)?value.data:null;}
   function openItem(entry){request(database.transaction('recordings').objectStore('recordings').get(entry.item.id)).then(latest=>{if(latest){openDetail(withMemory(latest),entry.topic?entry.index:null);}else render();}).catch(()=>showMessage('无法打开记忆，请重试。'));}
-  function entries(group){return group.flatMap(fragments).sort((a,b)=>b.created-a.created || a.index-b.index);}
   // 以「一场会议 = 一条录音」为单位：会议卡片列出参会人和按话题整理的记忆，按天倒序，搜索覆盖全部日期。
   const expanded=new Set(),TOPIC_LIMIT=4;
   function participants(item){const names=new Map();for(const s of item.segments||[])if(s?.speaker&&!names.has(s.speaker))names.set(s.speaker,window.peopleMemory.nameIn(item,s,{fallback:''}));const named=[...new Set([...names.values()].filter(Boolean))],unnamed=[...names.values()].filter(x=>!x).length;return named.join('、')+(unnamed?`${named.length?' 等 ':''}${named.length+unnamed} 人`:'');}
@@ -31,8 +28,7 @@
     const shown=[];for(const item of [...list].sort((a,b)=>b.created-a.created)){const all=fragments(item),people=participants(item);let rows=all;if(q){rows=all.filter(e=>[title(e),preview(e),e.topic?.sourceText].some(has));if(!rows.length&&![item.name,meetingTitle(item),people,content(item)].some(has))continue;if(!rows.length)rows=all;}shown.push({item,people,all,rows});}
     if(!shown.length){const empty=node('div','memory-empty');empty.append(node('strong','',q?'没有匹配的会议':'还没有会议记忆'),node('p','',q?'试试人名、话题或会上说过的话。':'用「多人会议」录一场会，结束后会自动整理到这里。'));host.append(empty);if(!busy)schedule();return;}
     const days=new Map();for(const m of shown){const key=dayKey(m.item.created);if(!days.has(key))days.set(key,[]);days.get(key).push(m);}
-    for(const [key,group] of days){const section=node('section','memory-day'),head=node('div','memory-day-heading'),dayItems=list.filter(x=>dayKey(x.created)===key),summary=daily(dayItems);head.append(node('h3','',dayLabel(group[0].item.created)),node('span','',`${dayItems.length} 场会议`));section.append(head);
-      if(summary){const dayButton=node('button','memory-day-summary');dayButton.type='button';dayButton.append(node('small','','全天总结'),node('span','',`${summary.title}：${summary.summary}`));dayButton.onclick=()=>openDay(key);section.append(dayButton);}
+    for(const [key,group] of days){const section=node('section','memory-day'),head=node('div','memory-day-heading'),dayItems=list.filter(x=>dayKey(x.created)===key);head.append(node('h3','',dayLabel(group[0].item.created)),node('span','',`${dayItems.length} 场会议`));section.append(head);
       for(const {item,people,all,rows} of group){const card=node('article','memory-meeting'),top=node('button','memory-meeting-head'),body=node('span','memory-row-body');top.type='button';body.append(node('strong','',meetingTitle(item)),node('span','',[duration(item.duration),people,all[0].topic?`${all.length} 个话题`:''].filter(Boolean).join(' · ')));top.append(node('time','memory-time',time(item.created)),body,node('span','memory-row-action','查看'));top.onclick=()=>openItem(all[0]);card.append(top);
         const limit=q||expanded.has(item.id)?rows.length:TOPIC_LIMIT;
         for(const entry of rows.slice(0,limit)){const row=node('button','memory-row');row.type='button';const text=node('span','memory-row-body');text.append(node('strong','',entry.topic?title(entry):(configured()?'待整理':(entry.item.name||'录音'))),node('span','',preview(entry)));row.append(node('time','memory-time',time(entry.created)),text,node('span','memory-row-action','查看'));row.onclick=()=>openItem(entry);card.append(row);}
@@ -41,10 +37,8 @@
       host.append(section);
     }if(!busy)schedule();
   };
-  function card(heading){const e=node('section','memory-detail-section');e.append(node('h3','',heading));return e;}
   function bullets(values){const ul=node('ul','memory-bullets');for(const value of values)ul.append(node('li','',value));return ul;}
-  function openDay(key){const group=recordings.filter(x=>dayKey(x.created)===key);if(!group.length){$('historyNav').click();return;}const result=daily(group),all=entries(group),host=$('dailyContent');host.replaceChildren();const hero=node('div','memory-hero');hero.append(node('span','',`${dayLabel(group[0].created)} · 全天总结`),node('h2','',result?.title || '回顾这一天'),node('p','',result?.summary || '当天摘要尚未生成，请检查模型设置。'));host.append(hero);const themes=card('当天主题');themes.append(result?.points?.length?bullets(result.points):node('p','memory-muted','暂无已整理的主题。'));host.append(themes);const fragmentsCard=card(`当天记忆碎片 · ${all.length} 条`);for(const entry of all.reverse()){const row=node('button','daily-fragment');row.type='button';row.append(node('time','',time(entry.created)),node('span','',title(entry)),node('span','memory-row-action','查看'));row.onclick=()=>openItem(entry);fragmentsCard.append(row);}host.append(fragmentsCard);showPage('dailyPage');}
-  $('dailyBack').onclick=()=>$('historyNav').click();$('memorySearch').addEventListener('input',()=>window.renderMemories(recordings));
+  $('memorySearch').addEventListener('input',()=>window.renderMemories(recordings));
   let mapObserver=null;
   function drawMemoryMap(host,data,groups){
     if(mapObserver)mapObserver.disconnect();host.replaceChildren();
@@ -139,18 +133,18 @@
       await saveDerived(item,source,{memoryWork:{version:2,source,next:start+batch.length,topics:result}});
     }return result;
   }
-  async function summarize(text){let parts=[];for(let i=0;i<text.length;i+=2000)parts.push(text.slice(i,i+2000));while(parts.length>1){const next=[];for(let i=0;i<parts.length;i+=10){const result=normalize(await callModel(parts.slice(i,i+10).map((text,j)=>({source:`资料 ${j+1}`,text})),'提炼全部资料，返回 JSON 对象：{"title":"标题","summary":"摘要","points":["要点"]}。不编造事实。'));next.push(JSON.stringify(result));}parts=next;}return normalize(await callModel([{source:'当天记忆',text:parts[0]}],'根据当天全部记忆生成全天总结，只返回 JSON 对象：{"title":"标题","summary":"摘要","points":["当天主题"]}。不编造事实。'));}
+  async function summarize(text){let parts=[];for(let i=0;i<text.length;i+=2000)parts.push(text.slice(i,i+2000));while(parts.length>1){const next=[];for(let i=0;i<parts.length;i+=10){const result=normalize(await callModel(parts.slice(i,i+10).map((text,j)=>({source:`资料 ${j+1}`,text})),'提炼全部资料，返回 JSON 对象：{"title":"标题","summary":"摘要","points":["要点"]}。不编造事实。'));next.push(JSON.stringify(result));}parts=next;}return normalize(await callModel([{source:'会议内容',text:parts[0]}],'根据这段会议内容生成总结，只返回 JSON 对象：{"title":"标题","summary":"摘要","points":["要点"]}。不编造事实。'));}
   const configured=()=>$('conversationEndpoint').value.trim()&&$('conversationModel').value.trim()&&!$('conversationKey').value;
   function schedule(force=false){if(force)failed.clear();scheduled=true;if(timer)clearTimeout(timer);timer=setTimeout(()=>{timer=null;run();},300);}
-  async function summarizeReadyDays(){let failures=0;const groups=new Map();for(const item of recordings){const key=dayKey(item.created);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}for(const [key,group] of groups){if(!group.some(content)||group.some(x=>content(x)&&!valid(x))||daily(group)||failed.has('day:'+key+signature(group)))continue;$('memoryStatus').textContent=`正在自动整理 ${dayLabel(group[0].created)} 的全天总结…`;const source=signature(group);try{const text=entries(group).reverse().filter(e=>e.topic).map(e=>`${time(e.created)} ${e.topic.title}：${e.topic.summary} ${e.topic.points.join('；')}`).join('\n'),data=await summarize(text);dailyCache.set(key,{source,data});try{localStorage.setItem('fourhz-memory-day-'+key,JSON.stringify({source,data}));}catch(_){}window.renderMemories(recordings);}catch(_){failed.add('day:'+key+source);failures++;}}return failures;}
   async function run(){if(busy)return;scheduled=false;if(!configured()){$('memoryStatus').textContent='请在「设置 → 服务与密钥 → 大模型」中配置模型，之后将自动整理。远程模型会接收转写文字。';return;}busy=true;$('memoryGenerate').disabled=true;let errors=0,lastError='';
-    try{recordings=await memoryRecords();errors+=await summarizeReadyDays();const targets=recordings.filter(x=>content(x)&&!pending(x)&&!valid(x)&&!failed.has(x.id+'\0'+content(x))).sort((a,b)=>content(a).length-content(b).length);let n=0;for(const item of targets){$('memoryStatus').textContent=`正在自动整理记忆 ${++n}/${targets.length}…`;const source=content(item);try{const topics=await splitTopics(item);await saveDerived(item,source,{memoryTopics:{version:1,source,topics}});recordings=await memoryRecords();window.renderMemories(recordings);scheduleMaps();errors+=await summarizeReadyDays();}catch(error){failed.add(item.id+'\0'+source);errors++;lastError=String(error?.message||'未知错误').slice(0,140);}}
-      recordings=await memoryRecords();errors+=await summarizeReadyDays();
+    try{recordings=await memoryRecords();const targets=recordings.filter(x=>content(x)&&!pending(x)&&!valid(x)&&!failed.has(x.id+'\0'+content(x))).sort((a,b)=>content(a).length-content(b).length);let n=0;for(const item of targets){$('memoryStatus').textContent=`正在自动整理记忆 ${++n}/${targets.length}…`;const source=content(item);try{const topics=await splitTopics(item);await saveDerived(item,source,{memoryTopics:{version:1,source,topics}});recordings=await memoryRecords();window.renderMemories(recordings);scheduleMaps();}catch(error){failed.add(item.id+'\0'+source);errors++;lastError=String(error?.message||'未知错误').slice(0,140);}}
+      recordings=await memoryRecords();
       window.renderMemories(recordings);scheduleMaps();$('memoryGenerate').hidden=!(errors||failed.size);$('memoryStatus').textContent=(errors||failed.size)?`部分记忆暂未整理成功${lastError?'：'+lastError:''}，系统会自动重试。`:'记忆会在转写完成后自动整理。摘要可结合原声核对。';
     }catch(_){$('memoryStatus').textContent='无法读取记忆，请重试。';}finally{busy=false;$('memoryGenerate').disabled=false;if(scheduled)schedule();}
   }
   $('memoryGenerate').onclick=()=>schedule(true);window.scheduleMemoryRefresh=schedule;
-  try{for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith('fourhz-memory-day-')){try{dailyCache.set(key.slice(18),JSON.parse(localStorage.getItem(key)));}catch(_){}}}}catch(_){}
+  // 旧版本按天存过的汇总缓存已不再使用，清掉
+  try{for(const key of Object.keys(localStorage))if(key.startsWith('fourhz-memory-day-'))localStorage.removeItem(key);}catch(_){}
   memoryReady.then(()=>render()).catch(()=>{$('memoryStatus').textContent='无法打开记忆存储，请检查本机存储权限。';});
   schedule();scheduleMaps(1000);
   setInterval(()=>{if(failed.size)schedule(true);else if(!configured())schedule();},60000);
