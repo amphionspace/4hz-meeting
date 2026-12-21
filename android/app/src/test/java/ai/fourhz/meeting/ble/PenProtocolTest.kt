@@ -28,7 +28,11 @@ class PenProtocolTest {
         assertEquals(PenStatus(0, 0, 0), PenProtocol.status(ByteArray(5)))
         val paused = hex("02 01 01 02") + ByteArray(28)
         assertEquals(PenStatus(2, 258, 1), PenProtocol.status(paused))
-        assertNull(PenProtocol.status(paused.copyOf(5)))
+        // 真机文件名长于文档预留，录音中帧可能超过 32 字节；只要模式和时长完整就接受。
+        assertEquals(PenStatus(2, 258, 1), PenProtocol.status(paused.copyOf(5)))
+        assertEquals(PenStatus(1, 9, 0), PenProtocol.status(hex("01 00 00 09") + ByteArray(40)))
+        assertNull(PenProtocol.status(hex("02 01 01")))
+        assertNull(PenProtocol.status(hex("03 00 00 00 00")))
         assertEquals(100, PenProtocol.battery(byteArrayOf(10)))
         assertEquals(11, PenProtocol.battery(byteArrayOf(11)))
         assertNull(PenProtocol.battery(byteArrayOf(-1)))

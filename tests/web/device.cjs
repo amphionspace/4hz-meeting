@@ -12,6 +12,11 @@ function fakePen() {
     rx.value = new DataView(bytes.buffer);
     rx.dispatchEvent(new Event('characteristicvaluechanged'));
   }
+  // 模拟在背贴上按键：设备主动上报 0x07。
+  globalThis.penPress = next => {
+    mode = next;
+    notify(penFrame(7, [mode, 1, 0, 3, ...new Array(mode ? 36 : 1).fill(0)]));
+  };
   const tx = {
     async writeValueWithoutResponse(frame) {
       const code = frame[2];
@@ -33,7 +38,8 @@ function fakePen() {
       if (code === 0xa5) usb = frame[3];
       if (code === 0x91) globalThis.penClock = Array.from(frame.slice(3, 10));
       const replies = {
-        7: [mode, 1, 0, 8, ...new Array(mode ? 28 : 1).fill(0)],
+        // 录音中帧按真机长文件名给 40 字节，比文档的 32 字节长。
+        7: [mode, 1, 0, 8, ...new Array(mode ? 36 : 1).fill(0)],
         1: [95], 9: [49, 50, 53], 0x14: new Array(17).fill(0), 0x71: [1, 32, 0, 0, 29, 0, 0],
         0x80: [frame[3], 1, ...new Array(13).fill(0)], 0x87: [0, 1],
         0x73: [usb, 1, 1, 0, 2, 15], 0xa5: [0], 0x91: [1]
@@ -99,7 +105,17 @@ function fakePen() {
     await panel.getByText('已暂停', {exact: true}).waitFor();
     await click('继续');
     await panel.getByText('录音中', {exact: true}).waitFor();
+    // 录音中计时在本地走秒。
+    const clockText = () => panel.locator('.device-clock').textContent();
+    const first = await clockText();
+    await page.waitForTimeout(2200);
+    assert.notEqual(await clockText(), first);
     await click('停止录音');
+    await panel.getByText('待机', {exact: true}).waitFor();
+    // 在背贴上按键开始和停止，页面跟随主动上报。
+    await page.evaluate(() => globalThis.penPress(1));
+    await panel.getByText('录音中', {exact: true}).waitFor();
+    await page.evaluate(() => globalThis.penPress(0));
     await panel.getByText('待机', {exact: true}).waitFor();
     await click('下载');
     await panel.getByText('录音已下载', {exact: true}).waitFor();

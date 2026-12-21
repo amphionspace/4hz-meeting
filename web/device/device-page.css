@@ -129,6 +129,9 @@ body.device-shell .device-page { margin: 0 auto; }
 .device-page .device-pill { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--page); color: var(--muted); }
 .device-page .device-pill .device-spinner { width: 12px; height: 12px; }
 .device-page .device-pill.is-on { background: var(--ok-soft); color: var(--ok); }
+.device-page .device-pill.is-warn { background: #FFF4E0; color: #9A5B00; }
+.device-page .device-switching { display: inline-flex; align-items: center; gap: 6px; }
+.device-page .device-switching .device-spinner { width: 12px; height: 12px; }
 .device-page .device-pill.is-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .device-page .device-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .device-page .device-fact { display: inline-flex; align-items: center; gap: 6px; }

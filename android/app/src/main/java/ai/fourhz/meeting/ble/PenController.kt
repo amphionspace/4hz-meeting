@@ -46,6 +46,7 @@ internal class PenController(private val context: Context, private val scope: Co
     var connected by mutableStateOf(false)
         private set
     val connectionText get() = when {
+        connected && !responsive -> "无响应"
         connected -> "已连接"
         device != null -> "连接中"
         else -> "未连接"
@@ -62,6 +63,18 @@ internal class PenController(private val context: Context, private val scope: Co
     var error by mutableStateOf("")
     var info by mutableStateOf("")
     var status by mutableStateOf<PenStatus?>(null)
+        private set
+    /** 收到 status 的本机时刻（毫秒），页面据此本地走秒。 */
+    var statusAt by mutableStateOf(0L)
+        private set
+    /** 链路是否还有应答：心跳连续两次无回应即为 false，系统断开回调可能要 20 秒以上才到。 */
+    var responsive by mutableStateOf(true)
+        private set
+    /** 已发出录音控制、正在等背贴进入的目标模式。 */
+    var switching by mutableStateOf<Int?>(null)
+        private set
+    private var heartbeat: Job? = null
+    private val trace = PenTrace(context.getExternalFilesDir("pen"))
     var usb by mutableStateOf<Boolean?>(null)
     var files by mutableStateOf<List<PenFile>?>(null)
     var progress by mutableStateOf<Float?>(null)
@@ -129,6 +142,10 @@ internal class PenController(private val context: Context, private val scope: Co
     fun disconnect(message: String = "") {
         stopScan()
         job?.cancel()
+        heartbeat?.cancel()
+        heartbeat = null
+        // 断开不影响背贴本身，正在进行的录音会在背贴上继续。
+        val recording = status?.mode in 1..2
         link?.close(transfer)
         link = null
         transfer = null
@@ -137,11 +154,14 @@ internal class PenController(private val context: Context, private val scope: Co
         candidates = emptyList()
         device = null
         status = null
+        statusAt = 0L
+        responsive = true
+        switching = null
         usb = null
         files = null
         info = ""
         busy = ""
-        error = message
+        error = if (recording && message.isNotEmpty()) "$message。背贴上的录音会继续" else message
     }
 
     fun forget(address: String) {
@@ -183,19 +203,56 @@ internal class PenController(private val context: Context, private val scope: Co
         if (link != null || saving) return
         stopScan()
         device = candidate.label
-        link = PenLink({ disconnect("连接已断开，请重新搜索背贴") }, { status = it })
+        val pen = PenLink({ disconnect("连接已断开，请唤醒背贴后重连") }, ::applyStatus, trace)
+        link = pen
+        trace.event("connect ${candidate.label}")
         runAction("正在连接背贴") {
             open(context, candidate.device)
-            readInfo()
-            if (status == null) {
-                disconnect("未读到背贴状态，请唤醒后重试")
-                return@runAction
-            }
+            // 已建立 GATT 即视为连接成功；录音状态读不到（如录音中固件帧与文档不符）也保留连接，由心跳继续补查。
             connected = true
+            readInfo()
             syncClock()
             saved.edit().putString(candidate.device.address, candidate.label).apply()
             known = savedDevices()
             if (status?.mode == 0) requestFiles()
+            startHeartbeat(pen)
+        }
+    }
+
+    /** 主动上报、查询应答和心跳都走这里，保证只用最新的一份状态。 */
+    private fun applyStatus(next: PenStatus) {
+        val before = status
+        status = next
+        statusAt = System.currentTimeMillis()
+        responsive = true
+        if (switching == next.mode) switching = null
+        // 在背贴上按键停止录音后，自动刷新列表把新录音带出来。
+        if (before != null && before.mode != 0 && next.mode == 0 && busy.isEmpty() && !saving) {
+            scope.launch { delay(600); if (status?.mode == 0) listFiles() }
+        }
+    }
+
+    private fun startHeartbeat(pen: PenLink) {
+        heartbeat?.cancel()
+        heartbeat = scope.launch {
+            var misses = 0
+            while (link === pen) {
+                delay(if (status?.mode == 1) 3000L else 5000L)
+                // 下载、控制等操作进行中时不插队；这些操作本身会确认链路。
+                if (link !== pen || busy.isNotEmpty() || saving || !pen.idle) continue
+                val reply = runCatching { pen.command(7) }.getOrNull()
+                if (link !== pen) break
+                if (reply == null) {
+                    misses++
+                    trace.event("heartbeat miss $misses")
+                    if (misses >= 2) responsive = false
+                    if (misses >= 6) disconnect("背贴长时间无响应，已断开")
+                } else {
+                    misses = 0
+                    responsive = true
+                    PenProtocol.status(reply)?.let(::applyStatus)
+                }
+            }
         }
     }
 
@@ -228,7 +285,7 @@ internal class PenController(private val context: Context, private val scope: Co
     }
 
     private suspend fun PenLink.readInfo() {
-        status = command(7)?.let(PenProtocol::status)
+        command(7)?.let(PenProtocol::status)?.let(::applyStatus)
         var battery = command(1)?.let(PenProtocol::battery)
         val version = command(9)?.takeIf { it.size == 3 }?.toString(Charsets.US_ASCII)
         val id = command(0x14)
@@ -242,22 +299,33 @@ internal class PenController(private val context: Context, private val scope: Co
             battery?.let { "电量 $it%" }, version?.let { "固件 ${it.toList().joinToString(".")}" },
             id?.getOrNull(16)?.let { formatName(it.unsigned()) }, capacity
         ).joinToString(" · ")
-        if (status == null) error = "未读到录音状态，请刷新后重试"
+        if (status == null) error = "已连接，但暂时读不到录音状态，稍后会自动重试"
+        else if (error.startsWith("已连接，但暂时")) error = ""
     }
 
-    fun control(action: Int) = runAction("正在等待背贴确认") {
-        val data = command(0x80, byteArrayOf(action.toByte()))
-        val result = data?.takeIf { it.size == 15 && it[0].unsigned() == action }?.get(1)?.unsigned()
-        error = when (result) {
-            1 -> ""
-            254 -> "背贴电量不足，请充电后再录音"
-            255 -> "背贴存储已满"
-            null -> "未收到操作确认，请核对录音状态"
-            else -> "背贴未执行操作，请重试"
+    /** 发出 0x80 后以背贴实际进入的模式为准：等主动上报或补查 0x07，最多约 6 秒。 */
+    fun control(action: Int) = runAction(listOf("正在停止录音", "正在开始录音", "正在暂停", "正在继续录音")[action]) {
+        val target = listOf(0, 1, 2, 1)[action]
+        switching = target
+        try {
+            val data = command(0x80, byteArrayOf(action.toByte()), wait = 4000L)
+            val result = data?.takeIf { it.size >= 2 && it[0].unsigned() == action }?.get(1)?.unsigned()
+            when (result) {
+                254 -> { error = "背贴电量不足，请充电后再录音"; return@runAction }
+                255 -> { error = "背贴存储已满，请先下载并清理录音"; return@runAction }
+                0 -> { error = "背贴未执行操作，请重试"; return@runAction }
+            }
+            var tries = 0
+            while (status?.mode != target && tries < 8) {
+                delay(if (tries == 0) 300L else 700L)
+                command(7)?.let(PenProtocol::status)?.let(::applyStatus)
+                tries++
+            }
+            error = if (status?.mode == target) "" else "背贴还没切换到新状态，请看背贴指示灯或刷新状态"
+            if (action == 0 && status?.mode == 0) requestFiles()
+        } finally {
+            switching = null
         }
-        status = command(7)?.let(PenProtocol::status)
-        if (status == null && error.isEmpty()) error = "请刷新以确认当前录音状态"
-        if (result == 1 && action == 0 && status?.mode == 0) requestFiles()
     }
 
     fun listFiles() = runAction("正在读取录音列表") { requestFiles() }

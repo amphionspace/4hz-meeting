@@ -16,6 +16,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.util.UUID
 
 internal fun penUuid(id: Int): UUID = UUID.fromString("0000${id.toString(16)}-0000-1000-8000-00805f9b34fb")
@@ -25,8 +28,12 @@ internal fun penUuid(id: Int): UUID = UUID.fromString("0000${id.toString(16)}-00
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 internal class PenLink(
     private val disconnected: () -> Unit,
-    private val onStatus: (PenStatus) -> Unit
+    private val onStatus: (PenStatus) -> Unit,
+    private val trace: PenTrace? = null
 ) : BluetoothGattCallback() {
+    // 业务应答只有一个等待槽，命令必须串行；传输期间整段持有锁，心跳查询让路。
+    private val lock = Mutex()
+    val idle get() = !lock.isLocked
     private var gatt: BluetoothGatt? = null
     private val connected = CompletableDeferred<Unit>()
     private val discovered = CompletableDeferred<Int>()
@@ -52,6 +59,7 @@ internal class PenLink(
         primary = checkNotNull(subscribe(client, 0xfff0))
         secondary = subscribe(client, 0xffe0)
         Log.i(TAG, "ready mtu=$mtu secondary=$dual")
+        trace?.event("ready mtu=$mtu secondary=$dual")
     }
 
     private suspend fun subscribe(client: BluetoothGatt, id: Int): Characteristic? {
@@ -79,6 +87,7 @@ internal class PenLink(
         val tx = channelFor(code)
         val frame = PenProtocol.frame(code, data)
         require(frame.size <= mtu - 3)
+        trace?.add("tx", tx.uuid, frame)
         val type = Characteristic.WRITE_TYPE_NO_RESPONSE
         write = CompletableDeferred()
         Log.d(TAG, "tx ${code.toString(16)} on ${tx.uuid.toString().take(8)}")
@@ -90,24 +99,27 @@ internal class PenLink(
         }
     }
 
-    suspend fun command(code: Int, data: ByteArray = byteArrayOf(), reply: Boolean = true): ByteArray? {
+    suspend fun command(code: Int, data: ByteArray = byteArrayOf(), reply: Boolean = true, wait: Long = 2200L): ByteArray? =
+        lock.withLock { exchange(code, data, reply, wait) }
+
+    private suspend fun exchange(code: Int, data: ByteArray, reply: Boolean, wait: Long): ByteArray? {
         expected = code
         response = CompletableDeferred()
         try {
             check(send(code, data))
             check(withTimeout(3000L) { write.await() } == BluetoothGatt.GATT_SUCCESS)
-            return if (reply) withTimeoutOrNull(2200L) { response.await() } else null
+            return if (reply) withTimeoutOrNull(wait) { response.await() } else null
         } finally {
             expected = -1
         }
     }
 
-    suspend fun <T> receive(code: Int, data: ByteArray, read: suspend (Channel<ByteArray>) -> T): T {
+    suspend fun <T> receive(code: Int, data: ByteArray, read: suspend (Channel<ByteArray>) -> T): T = lock.withLock {
         val inbox = Channel<ByteArray>(512)
         stream = inbox
         try {
-            command(code, data, reply = false)
-            return read(inbox)
+            exchange(code, data, reply = false, wait = 0)
+            read(inbox)
         } finally {
             stream = null
             inbox.cancel()
@@ -125,6 +137,7 @@ internal class PenLink(
     override fun onConnectionStateChange(client: BluetoothGatt, status: Int, newState: Int) {
         if (client !== gatt) return
         Log.d(TAG, "connection status=$status state=$newState")
+        trace?.event("connection status=$status state=$newState")
         if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) disconnected()
         else if (newState == BluetoothProfile.STATE_CONNECTED) connected.complete(Unit)
     }
@@ -151,6 +164,7 @@ internal class PenLink(
 
     override fun onCharacteristicChanged(client: BluetoothGatt, characteristic: Characteristic, value: ByteArray) {
         if (client !== gatt) return
+        trace?.add("rx", characteristic.uuid, value)
         // 文档规定列表和音频走 FFF2；FFE2 上出现同格式数据包时同样接收，避免固件差异导致丢包。
         if ((characteristic.uuid == penUuid(0xfff2) || characteristic.uuid == penUuid(0xffe2)) &&
             (PenProtocol.isList(value) || PenProtocol.isAudio(value))) {
@@ -167,5 +181,37 @@ internal class PenLink(
 
     companion object {
         const val TAG = "MeetingPen"
+    }
+}
+
+/** vivo 等机型屏蔽第三方 App 的 logcat。收发帧写到应用外部目录，adb 可直接取：
+ *  /sdcard/Android/data/ai.fourhz.meeting/files/pen/trace.log。只记十六进制帧，不含用户音频内容。 */
+internal class PenTrace(dir: File?) {
+    private val file = dir?.let { File(it, "trace.log") }
+    private val start = System.currentTimeMillis()
+
+    @Synchronized private fun write(line: String) {
+        val target = file ?: return
+        runCatching {
+            target.parentFile?.mkdirs()
+            if (target.length() > 1_000_000) target.renameTo(File(target.parentFile, "trace.old.log"))
+            target.appendText(line + "\n")
+        }
+    }
+
+    fun event(text: String) = write("${stamp()} -- $text")
+
+    fun add(direction: String, uuid: UUID, bytes: ByteArray) {
+        val channel = uuid.toString().substring(4, 8)
+        // 音频包只记包头和长度，避免把录音内容写进诊断文件。
+        val shown = if (PenProtocol.isAudio(bytes)) bytes.copyOf(minOf(6, bytes.size)) else bytes
+        val hex = shown.joinToString(" ") { "%02x".format(it) }
+        write("${stamp()} $direction $channel len=${bytes.size} $hex")
+    }
+
+    private fun stamp(): String {
+        val now = System.currentTimeMillis()
+        val t = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(now))
+        return "$t +${now - start}"
     }
 }

@@ -36,20 +36,29 @@ function setupBluetooth(root, importFile) {
     } catch {}
   }
 
+  let heartbeat = null;
   function disconnect(message = '') {
     const old = link;
     link = null;
     old?.close();
+    clearTimeout(heartbeat);
+    // 断开不影响背贴本身，正在进行的录音会在背贴上继续。
+    if (message && state.status?.mode) message = message.replace(/。?$/, '。背贴上的录音会继续。');
     Object.assign(state, {device: null, status: null, usb: null, files: null, info: '', busy: '',
-      connected: false, progress: null, error: message});
+      connected: false, progress: null, responsive: true, switching: null, error: message});
     draw();
   }
 
   async function open(device) {
     const current = new PenConnection(device, status => {
       if (link !== current) return;
+      const before = state.status;
       state.status = status;
+      state.responsive = true;
+      if (state.switching === status.mode) state.switching = null;
       draw();
+      // 在背贴上按键停止录音后，自动刷新列表把新录音带出来。
+      if (before?.mode && status.mode === 0 && !state.busy) setTimeout(() => perform('list'), 600);
     }, () => {
       if (link === current) disconnect('连接已断开，请唤醒背贴后重连。');
     });
@@ -58,12 +67,32 @@ function setupBluetooth(root, importFile) {
     state.busy = '正在连接背贴';
     draw();
     await current.connect();
-    await refresh(current);
+    // 已建立 GATT 即视为连接成功；录音状态读不到也保留连接，由心跳继续补查。
     state.connected = true;
+    await refresh(current);
     await syncClock(current);
     known.set(device.id, device);
     persist();
-    if (!state.status.mode) await list(current);
+    if (state.status?.mode === 0) await list(current);
+    beat(current, 0);
+  }
+
+  // 心跳兼查状态：连续两次无应答标为无响应，六次后断开；操作进行中不插队。
+  function beat(current, misses) {
+    heartbeat = setTimeout(async () => {
+      if (link !== current) return;
+      if (state.busy || !current.idle) return beat(current, misses);
+      const status = await current.status().catch(() => null);
+      if (link !== current) return;
+      if (status) misses = 0;
+      else if (++misses >= 6) return disconnect('背贴长时间无响应，已断开。');
+      const responsive = misses < 2;
+      if (state.responsive !== responsive) {
+        state.responsive = responsive;
+        draw();
+      }
+      beat(current, misses);
+    }, state.status?.mode === 1 ? 3000 : 5000);
   }
 
   async function refresh(current) {
@@ -78,6 +107,7 @@ function setupBluetooth(root, importFile) {
       battery = await current.command(1);
     }
     if (current !== link) return;
+    state.error = state.status ? '' : '已连接，但暂时读不到录音状态，稍后会自动重试';
     const info = [];
     if (battery?.length === 1 && battery[0] <= 100) {
       info.push('电量 ' + (battery[0] <= 10 ? battery[0] * 10 : battery[0]) + '%');
@@ -245,12 +275,29 @@ function setupBluetooth(root, importFile) {
       }
       else if (action === 'fetch') await fetchRecording(current, state.files.find(f => f.name === id));
       else if (action === 'control') {
-        const result = await current.command(0x80, [id]);
-        await current.status();
-        if (link !== current) return;
-        if (result?.length !== 15 || result[0] !== id || result[1] !== 1) {
-          state.error = ({254: '背贴电量不足', 255: '背贴存储已满'})[result?.[1]] || '未收到操作确认，请核对录音状态';
-        } else if (id === 0 && !state.status.mode) await list(current);
+        // 以背贴实际进入的模式为准：等主动上报或补查 0x07，最多约 6 秒。
+        const target = [0, 1, 2, 1][id];
+        state.switching = target;
+        state.busy = ['正在停止录音', '正在开始录音', '正在暂停', '正在继续录音'][id];
+        draw();
+        try {
+          const result = await current.command(0x80, [id], 4000);
+          const code = result?.length >= 2 && result[0] === id ? result[1] : null;
+          if (link !== current) return;
+          if ([0, 254, 255].includes(code)) {
+            state.error = {0: '背贴未执行操作，请重试', 254: '背贴电量不足，请充电后再录音', 255: '背贴存储已满，请先下载并清理录音'}[code];
+          } else {
+            for (let tries = 0; state.status?.mode !== target && tries < 8; tries++) {
+              await new Promise(resolve => setTimeout(resolve, tries ? 700 : 300));
+              await current.status();
+              if (link !== current) return;
+            }
+            state.error = state.status?.mode === target ? '' : '背贴还没切换到新状态，请看背贴指示灯或刷新状态';
+            if (id === 0 && state.status?.mode === 0) await list(current);
+          }
+        } finally {
+          state.switching = null;
+        }
       }
     } catch (error) {
       if (current !== link) return;
@@ -314,8 +361,9 @@ class PenConnection {
       const data = bytes.slice(3, -2);
       const frame = penFrame(code, data);
       if (bytes.at(-2) !== frame.at(-2) || bytes.at(-1) !== frame.at(-1)) return;
-      if (code === 7 && data[0] <= 2 && data.length === (data[0] ? 32 : 5)) {
-        this.onStatus({mode: data[0], source: data[1], seconds: data[2] * 256 + data[3]});
+      // 真机文件名长于文档预留，录音中帧可能超过 32 字节；只校验模式和时长所需的前 4 字节。
+      if (code === 7 && data[0] <= 2 && data.length >= 4) {
+        this.onStatus({mode: data[0], source: data[1], seconds: data[2] * 256 + data[3], at: Date.now()});
       }
       this.reply?.(code, data);
     };
@@ -342,21 +390,31 @@ class PenConnection {
 
   async status() {
     const data = await this.command(7);
-    if (!data || data[0] > 2 || data.length !== (data[0] ? 32 : 5)) throw Error('未获取录音状态');
+    return data && data[0] <= 2 && data.length >= 4 ? data : null;
   }
 
-  command(code, data = []) {
-    return this.receive(code, data, null, () => null);
+  command(code, data = [], wait = 2200) {
+    return this.receive(code, data, null, () => null, wait);
   }
 
-  async receive(code, data, append, finish) {
+  get idle() { return !this.pending; }
+
+  // 业务应答只有一个等待槽，命令排队串行执行；传输期间整段占用。
+  receive(code, data, append, finish, wait = 2200) {
+    this.pending = (this.pending || 0) + 1;
+    const run = (this.queue || Promise.resolve()).then(() => this.exchange(code, data, append, finish, wait));
+    this.queue = run.catch(() => {});
+    return run.finally(() => { this.pending--; });
+  }
+
+  async exchange(code, data, append, finish, wait) {
     let timer;
     let deadline;
     const response = new Promise((resolve, reject) => {
       this.cancel = () => reject(Error('连接中断'));
       if (!append) {
         this.reply = (id, bytes) => { if (id === code) resolve(bytes); };
-        timer = setTimeout(() => resolve(null), 2200);
+        timer = setTimeout(() => resolve(null), wait);
         return;
       }
       const timeout = () => {

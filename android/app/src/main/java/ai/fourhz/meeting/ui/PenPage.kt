@@ -55,8 +55,11 @@ private fun PenController.pageState(denied: Boolean, configured: Boolean): Strin
     page.put("error", if (denied) "请在应用设置中允许访问$permission" else error)
     if (Build.VERSION.SDK_INT < 31) page.put("help", "请开启定位，唤醒背贴并靠近手机。")
     usb?.let { page.put("usb", it) }
+    page.put("responsive", responsive)
+    switching?.let { page.put("switching", it) }
     status?.let {
-        page.put("status", JSONObject().put("mode", it.mode).put("seconds", it.seconds).put("source", it.source))
+        page.put("status", JSONObject().put("mode", it.mode).put("seconds", it.seconds).put("source", it.source)
+            .put("at", statusAt))
     }
     files?.let { recordings ->
         page.put("files", JSONArray(recordings.map {

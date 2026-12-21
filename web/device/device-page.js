@@ -262,7 +262,9 @@ function mountDevicePage(root, send) {
     const info = details(next);
     const {name, serial} = splitLabel(next.device);
     const pill = next.connected
-      ? element('span', '已连接', 'device-pill is-on')
+      ? (next.responsive === false
+        ? element('span', '无响应', 'device-pill is-warn')
+        : element('span', '已连接', 'device-pill is-on'))
       : block('device-pill', spinner(), element('span', '正在连接'));
     const card = block('device-card device-hero',
       block('device-row', block('device-avatar', icon('pen')),
@@ -301,6 +303,7 @@ function mountDevicePage(root, send) {
       return block('device-section', section('录音'), card);
     }
     const {mode, seconds, source} = status;
+    const switching = state.switching;
     const label = ['待机', '录音中', '已暂停'][mode] || '待机';
     const tone = ['is-idle', 'is-live', 'is-paused'][mode] || 'is-idle';
     const sourceLabel = ['三麦', '会议', '通话'][source];
@@ -308,7 +311,16 @@ function mountDevicePage(root, send) {
       block('device-mode', element('span', null, 'device-dot'), element('span', label)),
       mode && sourceLabel ? element('span', sourceLabel + '模式', 'device-note') : null);
     head.setAttribute('role', 'status');
-    card.append(head, element('p', mode ? clock(seconds) : '00:00:00', 'device-clock' + (mode ? '' : ' is-idle')));
+    if (switching != null) head.append(block('device-note device-switching', spinner(),
+      element('span', ['正在停止…', '正在开始…', '正在暂停…'][switching] || '正在切换…')));
+    const time = element('p', mode ? clock(seconds) : '00:00:00', 'device-clock' + (mode ? '' : ' is-idle'));
+    // 录音中本地走秒，心跳或主动上报到来时以背贴给的时长校正。
+    if (mode === 1 && state.responsive !== false) {
+      time.dataset.base = seconds;
+      time.dataset.at = status.at || Date.now();
+    }
+    card.append(head, time);
+    if (state.responsive === false) card.append(note('背贴暂时没有应答，显示的是最后一次读到的状态。请靠近手机或按一下背贴按键。'));
     const actions = block('device-actions device-grow');
     if (mode === 0) actions.append(button('开始录音', 'control', 1, 'device-primary'));
     else {
@@ -445,10 +457,10 @@ function mountDevicePage(root, send) {
       }));
     }
     if (state.device) {
-      nodes.push(piece('device', [state.device, state.connected, state.info, state.battery, state.firmware,
+      nodes.push(piece('device', [state.device, state.connected, state.responsive, state.info, state.battery, state.firmware,
         state.format, state.storage, uiBusy], () => deviceCard(state)));
       if (state.connected) {
-        nodes.push(piece('control', [state.status, uiBusy], () => controlBlock(state.status)));
+        nodes.push(piece('control', [state.status, uiBusy, state.responsive, state.switching], () => controlBlock(state.status)));
         if (state.download) nodes.push(piece('download', [state.download, state.importLabel, state.configured, uiBusy], () => downloadBlock(state)));
         nodes.push(piece('files', [state.files, state.status?.mode, state.progress, state.downloading, fetching,
           state.cancel, state.busy, limit, [...(fetched.get(state.device) || [])]], () => filesBlock(state)));
@@ -477,5 +489,9 @@ function mountDevicePage(root, send) {
       [...root.querySelectorAll('button')].find(b => b.dataset.key === focused && !b.disabled)?.focus();
     }
   }
+  setInterval(() => {
+    const time = root.querySelector('.device-clock[data-base]');
+    if (time) time.textContent = clock(Number(time.dataset.base) + Math.floor((Date.now() - Number(time.dataset.at)) / 1000));
+  }, 1000);
   return next => render(next || {});
 }

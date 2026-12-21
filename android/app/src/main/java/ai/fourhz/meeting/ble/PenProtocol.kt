@@ -50,9 +50,10 @@ internal object PenProtocol {
         return PenReply(bytes[2].unsigned(), bytes.copyOfRange(3, bytes.size - 2))
     }
 
+    // 文档规定待机 5 字节、录音中 32 字节，但真机文件名比文档预留的长，只校验模式和时长所需的前 4 字节。
     fun status(data: ByteArray): PenStatus? {
         val mode = data.firstOrNull()?.unsigned() ?: return null
-        if (mode !in 0..2 || data.size != (if (mode == 0) 5 else 32)) return null
+        if (mode !in 0..2 || data.size < 4) return null
         return PenStatus(mode, (data[2].unsigned() shl 8) + data[3].unsigned(), data[1].unsigned())
     }
 
