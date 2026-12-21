@@ -1,5 +1,13 @@
 # 多人会议转写服务：客户端要点
 
+## Android 0.4.0 实时分人
+
+默认连接 `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime`。生产构建添加 `-Pmeeting.ENV=production`，主机切换为 `solution.fourhz.cn`。自建地址优先使用 `meeting.STREAM_URL`，以同一实时路径结尾时使用新协议。
+
+客户端在首个文本帧发 `start`、`api_key`、`sample_rate:16000`、低延迟与长会话选项。收到 `ready` 后发送 PCM16LE，按返回的能力决定是否发送已知说话人。结束时发送 `stop` 并等待 `done`。用 `speaker_id` 和 `segment_id` 更新逐人结果，按 `final` 区分中间结果和定稿。未归属定稿由服务端补转并更新剩余文字。空定稿会清除该行。遇到相邻片段重复的完整暂稿且没有对应定稿时，客户端在会后标为待核对。
+
+## 网页及旧服务
+
 完整协议以服务端文档为准：`curl -H "Authorization: Bearer <key>" https://playground.amphion.top/speaker-enroll/v1/docs`（Markdown，和线上同一版本）。下面是客户端实现时最容易出错的部分，网页版（`web/transcription/meeting-transcriber.js`）和安卓版（`android/.../stream/MeetingReducer.kt`）都按这些规则实现。
 
 ## 一场会议的时序

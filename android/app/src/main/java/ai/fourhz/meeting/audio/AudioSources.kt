@@ -218,9 +218,10 @@ class Resampler {
         for (f in 0 until frames) { var s = 0.0; for (c in 0 until channels) s += interleaved[f * channels + c]; samples[f + 1] = s / channels }
         val step = rate / 16000.0
         val out = java.io.ByteArrayOutputStream(((frames / step) * 2 + 4).toInt())
-        while (position + 1 < samples.size) {
+        // 整数位置可直接输出末采样。16 kHz 恰好整帧的文件不能在结尾少一个采样。
+        while (position <= frames) {
             val i = position.toInt(); val frac = position - i
-            val v = (samples[i] + (samples[i + 1] - samples[i]) * frac).toInt().coerceIn(-32768, 32767)
+            val v = (samples[i] + (samples[minOf(i + 1, frames)] - samples[i]) * frac).toInt().coerceIn(-32768, 32767)
             out.write(v and 0xff); out.write((v shr 8) and 0xff)
             position += step
         }

@@ -29,14 +29,20 @@ STATIC_TYPES = {'.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg',
 BODY_LIMITS = {'/api/speaker-stream': 30_000_000, '/api/conversation-answer': 180_000, '/api/conversation-key': 8192}
 
 
+def key_path(service):
+    if service == 'speaker-stream' and speaker_stream.REALTIME:
+        return KEY_DIR / custom_key_name(speaker_stream.ENDPOINT)
+    return KEY_DIR / service
+
+
 def configured_key(service):
     try:
-        return (KEY_DIR / service).read_text(encoding='utf-8').strip()
+        return key_path(service).read_text(encoding='utf-8').strip()
     except FileNotFoundError:
         pass
     if service == 'speaker-stream':
         env = os.environ.get('FOURHZ_STREAM_KEY', '').strip()
-        if env:
+        if env or speaker_stream.REALTIME:
             return env
         try:
             return Path(__file__).with_name('speaker-stream.key').read_text(encoding='utf-8').strip()
@@ -61,7 +67,7 @@ def store_key(service, key):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             handle.write(key)
-        os.replace(temporary, KEY_DIR / service)
+        os.replace(temporary, key_path(service))
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -179,7 +185,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             # 转写服务本身不带大模型：页面开启了「自动认名字」时，把用户自己的大模型交给它（失败不影响转写）。
             llm, llm_state, settings = None, 'none', payload.get('llm')
-            if isinstance(settings, dict) and settings.get('endpoint') and settings.get('model'):
+            if not speaker_stream.REALTIME and isinstance(settings, dict) and settings.get('endpoint') and settings.get('model'):
                 try:
                     endpoint = conversation_search.endpoint(settings['endpoint'])
                     llm = speaker_stream.llm_message(endpoint, settings['model'], conversation_key(endpoint, settings['model']))

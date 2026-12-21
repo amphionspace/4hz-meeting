@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-device'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>设备管理</title>
+  <link rel="stylesheet" href="device-page.css">
+  <script src="device-page.js"></script>
+</head>
+<body class="device-shell">
+  <main id="devices" class="device-page"></main>
+  <script nonce="device">
+    window.renderDevices = mountDevicePage(document.getElementById('devices'), (action, id) => {
+      const payload = JSON.stringify({action, id});
+      if (window.webkit?.messageHandlers?.devices) window.webkit.messageHandlers.devices.postMessage(payload);
+      else window.Devices.send(payload);
+    });
+  </script>
+</body>
+</html>

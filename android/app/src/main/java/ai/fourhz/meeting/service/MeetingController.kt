@@ -1,6 +1,7 @@
 package ai.fourhz.meeting.service
 
 import ai.fourhz.meeting.audio.AudioSource
+import ai.fourhz.meeting.audio.VoiceSample
 import ai.fourhz.meeting.audio.FRAME_BYTES
 import ai.fourhz.meeting.data.IncompleteReason
 import ai.fourhz.meeting.data.Meeting
@@ -10,6 +11,7 @@ import ai.fourhz.meeting.data.People
 import ai.fourhz.meeting.data.SavedLine
 import ai.fourhz.meeting.data.SavedSpeaker
 import ai.fourhz.meeting.data.Settings
+import ai.fourhz.meeting.data.Voiceprints
 import ai.fourhz.meeting.stream.MeetingReducer
 import ai.fourhz.meeting.stream.MeetingSnapshot
 import ai.fourhz.meeting.stream.StreamClient
@@ -43,6 +45,8 @@ data class LiveState(
     val error: String? = null,
     /** 用户在会中改的名字（只在本机，优先于服务端的名字）。 */
     val names: Map<String, String> = emptyMap(),
+    val matchedNames: Map<String, String> = emptyMap(),
+    val voiceError: Boolean = false,
     /** 开会时带上的已知的人：人物 id → 名字（疑似确认时显示）。 */
     val knownNames: Map<String, String> = emptyMap(),
     /** 刚保存的这场记住/更新了几位，详情页提示一次。 */
@@ -94,6 +98,13 @@ object MeetingController {
     fun confirmKnown(speaker: String, known: String, yes: Boolean) = client?.confirmKnown(speaker, known, yes)
     fun merge(from: String, into: String) = client?.merge(from, into)
     fun rename(speaker: String, name: String) = publish { it.copy(names = it.names + (speaker to name.trim().take(20))) }
+    @Volatile private var recordingFile: java.io.File? = null
+    fun registrationSamples(speaker: String): List<ByteArray> {
+        val file = recordingFile ?: return emptyList()
+        val lines = snapshot().lines.filter { !it.failed && !it.partial && !it.preliminary }
+            .map { SavedLine(it.speakerId.orEmpty(), it.start, it.end, it.text) }
+        return VoiceSample.meeting(file, lines, speaker, maxSeconds = 18)?.let(VoiceSample::split).orEmpty()
+    }
 
     private fun publish(update: (LiveState) -> LiveState) = synchronized(this) { _state.value = update(_state.value) }
     private fun snapshot() = synchronized(reducer) { reducer.snapshot() }
@@ -111,38 +122,61 @@ object MeetingController {
         val createdAt = System.currentTimeMillis()
         val source = openSource()
         // 人物识别关着时不带记住的人的声音，也不会认出谁
-        val peopleOn = settings.peopleReady
+        val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
+        settings.voiceSelection = emptyMap()
+        val peopleOn = settings.peopleReady && selected.isEmpty()
         val known = if (peopleOn) people.knownSpeakers(settings.readySeconds) else org.json.JSONArray()
         val knownNames = (0 until known.length()).associate { known.getJSONObject(it).getString("id") to known.getJSONObject(it).getString("name") }
+        if (settings.realtime) reducer.solutionNames = knownNames
         publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
             mic = m
             m.watch { label, notice -> publish { if (it.phase != Phase.LIVE) it else it.copy(input = label, inputNotice = notice ?: it.inputNotice) } }
         }
 
-        var connected = false
-        var failure: StreamFailure? = null
+        val failure = java.util.concurrent.atomic.AtomicReference<StreamFailure?>(null)
         val audioAllowed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val matcher = if (selected.isEmpty()) null else VoiceMatcher(Voiceprints(settings), selected) { speaker, name, failed ->
+            publish { current ->
+                if (current.meetingId != id) current
+                else if (failed) current.copy(voiceError = true)
+                else if (name != null) current.copy(matchedNames = current.matchedNames + (speaker to name))
+                else current
+            }
+        }
         val stream = if (!settings.configured) null else StreamClient(settings.streamUrl, settings.apiKey,
             onEvent = { text ->
-                val changed = synchronized(reducer) { reducer.receive(text) }
-                if (!audioAllowed.get() && text.contains("\"ready\"")) {
+                val event = JSONObject(text)
+                val changed = synchronized(reducer) { reducer.receive(event) }
+                if (matcher != null && event.optString("type") == "enrollment") {
+                    val speaker = event.optString("speaker_id")
+                    if (speaker.isNotBlank()) matcher.offer(speaker, event.optString("wav_b64"))
+                }
+                if (!audioAllowed.get() && event.optString("type") == "ready") {
                     // 大模型、已知的人、热词都要在第一帧音频之前发。
                     if (settings.llmReady) settings.namingModel?.let { m -> client?.sendLlm(m.baseUrl, m.model, m.key) }
                     settings.hotwords.takeIf { it.isNotEmpty() }?.let { client?.sendHotwords(it) }
                     snapshot().readySeconds.let { settings.readySeconds = it }
-                    connected = true
                     audioAllowed.set(true)
                     publish { it.copy(transcribing = Transcribing.ON) }
                 }
-                if (changed) publish { it.copy(snapshot = snapshot(), transcribing = if (snapshot().gatewayClosed) Transcribing.SERVICE_DOWN else it.transcribing) }
+                if (changed) {
+                    val current = snapshot()
+                    publish { it.copy(snapshot = current, transcribing = if (current.gatewayClosed) Transcribing.SERVICE_DOWN else it.transcribing) }
+                }
             },
-            onFailure = { f -> failure = f; publish { it.copy(transcribing = when (f) {
+            onFailure = { f -> failure.set(f); publish { it.copy(transcribing = when (f) {
                 StreamFailure.UNAUTHORIZED -> Transcribing.AUTH_FAILED
-                StreamFailure.UNREACHABLE -> if (connected) Transcribing.SERVICE_DOWN else Transcribing.AUDIO_ONLY
+                StreamFailure.UNREACHABLE -> if (audioAllowed.get()) Transcribing.SERVICE_DOWN else Transcribing.AUDIO_ONLY
                 StreamFailure.CLOSED -> Transcribing.SERVICE_DOWN
             }) } },
-            onClosed = { if (!stopRequested) publish { it.copy(transcribing = Transcribing.SERVICE_DOWN) } },
+            hotwords = settings.hotwords,
+            onClosed = {
+                if (!snapshot().done) {
+                    failure.set(StreamFailure.CLOSED)
+                    publish { it.copy(transcribing = Transcribing.SERVICE_DOWN) }
+                }
+            },
         )
         client = stream
         stream?.connect()
@@ -154,6 +188,7 @@ object MeetingController {
         val started = System.nanoTime()
         var sourceEnded = false
         var knownSent = 0
+        recordingFile = store.pcm(id)
         FileOutputStream(store.pcm(id)).use { pcm ->
             while (!stopRequested) {
                 val n = source.read(frame)
@@ -180,16 +215,17 @@ object MeetingController {
             }
         }
         mic = null
+        recordingFile = null
         source.close()
         publish { it.copy(phase = Phase.FINISHING, elapsed = frames * 0.1) }
         val duration = store.finishAudio(id)
 
         // 收尾：发 stop，等 profiles 和 done，最多 180 秒；15 秒后允许「不等了」。
         var waited = false
-        if (stream != null && connected && failure == null && !snapshot().gatewayClosed && !stream.stalled) {
+        if (stream != null && audioAllowed.get() && failure.get() == null && !snapshot().gatewayClosed && !stream.stalled) {
             stream.stop()
             val begin = System.currentTimeMillis()
-            while (!snapshot().done && failure == null && !skipWait && System.currentTimeMillis() - begin < 180_000) {
+            while (!snapshot().done && failure.get() == null && !skipWait && System.currentTimeMillis() - begin < 180_000) {
                 if (System.currentTimeMillis() - begin > 15_000) publish { if (it.canSkipWait) it else it.copy(canSkipWait = true) }
                 Thread.sleep(200)
             }
@@ -198,14 +234,15 @@ object MeetingController {
         stream?.cancel(); client = null
 
         val snap = synchronized(reducer) { reducer.snapshot(forSave = true) }
-        val names = _state.value.names
+        matcher?.finish(store.audio(id), snap, skipWait)
+        val names = _state.value.matchedNames + _state.value.names
         val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName()) }
         // 保存所有已出字的行（包括还没定稿的）；没认出是谁的话记在「未确认说话人」（空编号）名下，一个字都不丢。
         val lines = snap.lines.filter { it.text.isNotBlank() && !it.failed }.map { SavedLine(it.speakerId ?: "", it.start, it.end, it.text) }
         val (status, reason) = when {
-            !connected -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
+            !audioAllowed.get() -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
             stream?.stalled == true -> MeetingStatus.INCOMPLETE to IncompleteReason.NETWORK
-            snap.gatewayClosed || failure != null -> MeetingStatus.INCOMPLETE to IncompleteReason.SERVICE
+            snap.gatewayClosed || failure.get() != null -> MeetingStatus.INCOMPLETE to IncompleteReason.SERVICE
             imported && !sourceEnded -> MeetingStatus.INCOMPLETE to IncompleteReason.STOPPED_IMPORT
             !waited -> MeetingStatus.INCOMPLETE to IncompleteReason.NOT_WAITED
             else -> MeetingStatus.COMPLETE to null

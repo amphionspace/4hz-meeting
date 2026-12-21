@@ -154,7 +154,7 @@ class MeetingTranscriber extends Transcriber {
     const nearby=segment=>{const n=order(segment);if(!Number.isFinite(n))return ownText.get(segment)||'';
       return [...ownText].filter(([key])=>Math.abs(order(key)-n)<=1).map(([,text])=>text).join('');};
     const unclaimed=row=>{
-      if(!ownText.has(row.segment))return row;
+      if(this.solution || !ownText.has(row.segment))return row;
       const around=nearby(row.segment),left=(String(row.text).match(/[^。！？!?；;]+[。！？!?；;]*/g)||[]).filter(sentence=>MeetingTranscriber.coverage(sentence,around)<.5).join('').trim();
       return left?{...row,text:left}:null;
     };
@@ -309,6 +309,7 @@ class MeetingTranscriber extends Transcriber {
       if(!this.limitAnnounced){this.limitAnnounced=true;this.onStatus(`本场只记录前 ${event.limit} 位说话人，其他人的发言不显示、不保存。`);}
       this.onText(this.text(),this.segments());return;
     }else if(event.type==='ready'){this.plain=event.plain_transcript===true;
+      this.solution = event.solution === true;
       // 注册门槛以这次会话服务端给的为准（见文件开头 meetingReadySeconds）；旧版服务端不给时沿用上次的。
       if(Number(event.reference_ready_seconds)>0){this.readySeconds=Number(event.reference_ready_seconds);meetingReadySeconds.set(this.readySeconds);}return;
     }else if(event.type==='plain_transcript'||event.type==='plain_transcript_partial'){

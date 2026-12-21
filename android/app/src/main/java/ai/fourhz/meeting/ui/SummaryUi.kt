@@ -63,12 +63,15 @@ import java.util.Locale
 
 /** 会议详情的「总结」页：生成中 / 失败 / 已有的几份总结；可以换模板、换模型再生成。 */
 @Composable
-fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings: () -> Unit) {
+fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings: () -> Unit, summaryId: String?) {
     val jobs by SummaryJobs.jobs.collectAsStateWithLifecycle()
     val job = jobs[m.id]
     var version by remember { mutableIntStateOf(0) }
     LaunchedEffect(job?.running) { version++ } // 跑完（成功或失败）都重新读一次
     val summaries = remember(m.id, version) { app.store.summaries(m.id) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = summaries.indexOfFirst { it.id == summaryId }.coerceAtLeast(0)
+    )
     var generating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MeetingSummary?>(null) }
     val hasText = m.lines.any { it.text.isNotBlank() }
@@ -101,7 +104,7 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                !hasText -> Empty("这场没有文字，没法总结")
+                !hasText && summaries.isEmpty() -> Empty("这场没有文字，没法总结")
                 models.isEmpty() && summaries.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("还没有配置大模型", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
@@ -112,7 +115,7 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
                 }
                 summaries.isEmpty() && job?.running == true -> Empty("总结生成后会出现在这里。\n可以先切到「文字」看完整转写。")
                 summaries.isEmpty() -> Empty("选一个模板，用你配置的大模型生成会议总结")
-                else -> LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), state = list, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(summaries, key = { it.id }) { s -> Card(Modifier.animateItem(), padding = 18) { SummaryItem(s, m, onDelete = { deleting = s }) } }
                 }
             }
@@ -139,6 +142,7 @@ private fun SummaryItem(s: MeetingSummary, m: Meeting, onDelete: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var menu by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2000); copied = false } }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

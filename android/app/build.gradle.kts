@@ -8,7 +8,15 @@ plugins {
 }
 
 // 默认的多人会议转写服务地址；自建或换环境：./gradlew assembleRelease -Pmeeting.STREAM_URL=wss://…
-val streamUrl = (findProperty("meeting.STREAM_URL") as String?) ?: "wss://playground.amphion.top/speaker-enroll/v1/stream"
+val environment = providers.gradleProperty("meeting.ENV").orElse("preview").get()
+val host = when (environment) {
+    "preview" -> "solution.preview.fourhz.cn"
+    "test" -> "solution.test.fourhz.cn"
+    "production" -> "solution.fourhz.cn"
+    else -> error("meeting.ENV 必须为 preview、test 或 production")
+}
+val streamUrl = providers.gradleProperty("meeting.STREAM_URL")
+    .orElse("wss://$host/v1/multi-speaker-separation/realtime").get()
 
 // 版本标识：代码提交号（-Pmeeting.GIT_SHA 优先，否则读 git，取不到写 dev）和构建时间，显示在「设置 → 关于」，反馈问题时附上
 val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {
@@ -16,10 +24,17 @@ val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {
 }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
 val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm").format(Date())
 
-// 更新记录：仓库根目录的 CHANGELOG.md 打进 assets，「设置 → 关于 → 更新记录」读取
-val changelogDir = layout.buildDirectory.dir("generated/changelog")
-val copyChangelog = tasks.register<Copy>("copyChangelog") { from(rootProject.file("../CHANGELOG.md")); into(changelogDir) }
-tasks.named("preBuild") { dependsOn(copyChangelog) }
+// 与网页版共用设备页，蓝牙交互由 Android 提供。
+val appAssetsDir = layout.buildDirectory.dir("generated/appAssets")
+val copyAppAssets = tasks.register<Copy>("copyAppAssets") {
+    from(rootProject.file("../CHANGELOG.md"))
+    from(rootProject.file("../web/device")) {
+        include("device-page.js", "device-page.css", "native.html")
+        into("device")
+    }
+    into(appAssetsDir)
+}
+tasks.named("preBuild") { dependsOn(copyAppAssets) }
 
 android {
     namespace = "ai.fourhz.meeting"
@@ -29,14 +44,14 @@ android {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.3.3"
+        versionCode = 15
+        versionName = "0.4.5"
         buildConfigField("String", "DEFAULT_STREAM_URL", "\"$streamUrl\"")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
     buildFeatures { compose = true; buildConfig = true }
-    sourceSets["main"].assets.srcDir(changelogDir)
+    sourceSets["main"].assets.srcDir(appAssetsDir)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

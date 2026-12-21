@@ -1,0 +1,216 @@
+/* 设备管理页。颜色沿用应用主题（Android Palette / web --app-*）。 */
+.device-page {
+  --accent: #315aa6;
+  --accent-soft: #e6edfa;
+  --ink: #24344e;
+  --muted: #566781;
+  --faint: #8a97ab;
+  --edge: #dce3ec;
+  --paper: #fff;
+  --page: #f4f6f9;
+  --ok: #2e7d4f;
+  --ok-soft: #e7f3ec;
+  --live: #d98a00;
+  --live-soft: #fff4e0;
+  --danger: #c23b3b;
+  --danger-soft: #fdeeee;
+  color: var(--ink);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  max-width: 640px;
+  padding: 0 0 28px;
+}
+.device-page[hidden] { display: none; }
+.device-page * { box-sizing: border-box; }
+.device-page h3, .device-page p, .device-page ol { margin: 0; padding: 0; }
+.device-page h3 { font-size: 15px; font-weight: 600; }
+.device-page > * + * { margin-top: 20px; }
+.device-page > .device-alert + *, .device-page > .device-busy + * { margin-top: 12px; }
+
+body.device-shell { margin: 0; padding: 12px 16px 24px; background: transparent; }
+body.device-shell .device-page { margin: 0 auto; }
+
+/* 通用 */
+.device-page .device-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.device-page .device-note { font-size: 13px; color: var(--muted); }
+.device-page .device-tiny { font-size: 12px; color: var(--faint); }
+.device-page .device-ellipsis { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.device-page strong { font-weight: 600; }
+.device-page .device-section > * + * { margin-top: 8px; }
+.device-page .device-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 4px; }
+.device-page .device-section-head h3 { font-size: 14px; color: var(--muted); font-weight: 600; }
+.device-page .device-card { background: var(--paper); border: 1px solid var(--edge); border-radius: 16px; padding: 16px; }
+.device-page .device-card > * + * { margin-top: 12px; }
+.device-page .device-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.device-page .device-name { flex: 1 1 auto; min-width: 0; }
+.device-page .device-name strong { display: block; font-size: 15px; line-height: 1.4; }
+.device-page .device-name .device-note { margin-top: 2px; }
+.device-page .device-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.device-page .device-end { justify-content: flex-end; }
+.device-page .device-split { justify-content: space-between; border-top: 1px solid var(--edge); padding-top: 8px; margin-top: 14px; }
+.device-page .device-split .device-button { padding-inline: 4px; }
+.device-page .device-grow > * { flex: 1 1 0; }
+.device-page .device-inline { display: inline-flex; align-items: center; gap: 6px; }
+
+.device-page .device-nowrap { flex-wrap: nowrap; flex: none; }
+.device-page .device-row > .device-button, .device-page .device-row > .device-actions { flex: none; }
+.device-page .device-icon-button { width: 44px; padding: 0; color: var(--muted); }
+.device-page .device-icon-button .device-icon { width: 20px; height: 20px; }
+.device-page .device-compact > * + * { margin-top: 8px; }
+.device-page .device-guide > .device-button { margin-top: 20px; }
+
+/* 列表 */
+.device-page .device-list { padding: 4px 16px; }
+.device-page .device-list > * + * { margin-top: 0; border-top: 1px solid var(--edge); }
+.device-page .device-item { padding: 10px 0; }
+.device-page .device-item > * + * { margin-top: 8px; }
+.device-page .device-confirm { padding-bottom: 14px; }
+
+/* 头像/图标底 */
+.device-page .device-avatar { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+.device-page .device-avatar.is-muted { background: var(--page); color: var(--faint); }
+.device-page .device-avatar.is-file { width: 36px; height: 36px; border-radius: 10px; background: var(--page); color: var(--muted); }
+.device-page .device-avatar.is-ok { background: var(--ok-soft); color: var(--ok); }
+.device-page .device-avatar-lg { width: 64px; height: 64px; border-radius: 20px; }
+.device-page .device-avatar-lg .device-icon { width: 34px; height: 34px; }
+
+/* 按钮 */
+.device-page .device-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; min-width: 44px; padding: 0 16px;
+  background: transparent; border: 1px solid transparent; border-radius: 12px;
+  color: var(--accent); font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.device-page .device-button:disabled { opacity: .5; cursor: default; }
+.device-page .device-button:not(:disabled):active { filter: brightness(.94); }
+.device-page .device-button:focus-visible, .device-page .device-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.device-page .device-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.device-page .device-secondary { background: var(--accent-soft); color: var(--accent); }
+.device-page .device-quiet { color: var(--muted); font-weight: 500; padding: 0 10px; }
+.device-page .device-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.device-page .device-stop { background: var(--paper); border-color: var(--danger); color: var(--danger); }
+.device-page .device-small { min-height: 44px; padding: 0 12px; font-size: 14px; }
+.device-page .device-wide { width: 100%; }
+.device-page .device-disclosure { width: 100%; justify-content: space-between; color: var(--muted); font-weight: 500; padding: 0 4px; }
+.device-page .device-disclosure .device-icon { transition: transform .16s; }
+.device-page .device-disclosure .device-icon.is-open { transform: rotate(180deg); }
+
+/* 提示 */
+.device-page .device-alert { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); }
+.device-page .device-alert .device-icon { margin-top: 1px; }
+.device-page .device-alert-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.device-page .device-alert-body p { flex: 1 1 180px; font-size: 14px; }
+.device-page .device-alert .device-button { color: var(--danger); background: var(--paper); border-color: currentColor; }
+.device-page .device-busy { display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-height: 44px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 14px; }
+.device-page .device-spinner { width: 16px; height: 16px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: device-spin .8s linear infinite; }
+@keyframes device-spin { to { transform: rotate(360deg); } }
+
+/* 引导与搜索 */
+.device-page .device-guide { text-align: center; padding: 24px 20px 20px; }
+.device-page .device-guide > h3 { font-size: 17px; }
+.device-page .device-radar { position: relative; width: 64px; height: 64px; margin: 4px auto 0; }
+.device-page .is-scanning .device-radar::before, .device-page .is-scanning .device-radar::after {
+  content: ''; position: absolute; inset: 0; border-radius: 20px; border: 2px solid var(--accent); opacity: 0;
+  animation: device-pulse 1.8s ease-out infinite;
+}
+.device-page .is-scanning .device-radar::after { animation-delay: .9s; }
+@keyframes device-pulse { from { transform: scale(1); opacity: .5; } to { transform: scale(1.7); opacity: 0; } }
+.device-page .device-steps { list-style: none; counter-reset: step; text-align: left; display: grid; gap: 10px; }
+.device-page .device-steps li { counter-increment: step; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink); }
+.device-page .device-steps li::before {
+  content: counter(step); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; font-weight: 600; display: grid; place-items: center; margin-top: 0;
+}
+.device-page .device-guide .device-note { text-align: left; }
+.device-page .device-empty-line { padding: 4px 4px 0; }
+
+/* 已连接设备卡 */
+.device-page .device-pill { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--page); color: var(--muted); }
+.device-page .device-pill .device-spinner { width: 12px; height: 12px; }
+.device-page .device-pill.is-on { background: var(--ok-soft); color: var(--ok); }
+.device-page .device-pill.is-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.device-page .device-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.device-page .device-fact { display: inline-flex; align-items: center; gap: 6px; }
+.device-page .device-battery { width: 26px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.device-page .device-battery .device-battery-fill { fill: var(--ok); stroke: none; }
+.device-page .device-battery.is-low .device-battery-fill { fill: var(--danger); }
+.device-page .device-storage-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.device-page .device-bar { height: 6px; border-radius: 3px; background: var(--page); overflow: hidden; }
+.device-page .device-bar-fill { height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s; }
+.device-page .device-bar.is-warn .device-bar-fill { background: var(--danger); }
+
+/* 录音控制 */
+.device-page .device-control-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.device-page .device-mode { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.device-page .device-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+.device-page .is-live .device-mode { color: var(--live); }
+.device-page .is-live .device-dot { background: var(--live); animation: device-blink 1.2s ease-in-out infinite; }
+.device-page .is-paused .device-mode { color: var(--muted); }
+.device-page .is-paused .device-dot { background: transparent; border: 2px solid var(--muted); }
+@keyframes device-blink { 50% { opacity: .35; } }
+.device-page .device-control .device-clock { font-size: 34px; font-weight: 600; letter-spacing: .02em; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 6px; }
+.device-page .device-clock.is-idle { color: var(--faint); }
+.device-page .device-control:has(.is-live) { border-color: #f1d39c; background: linear-gradient(var(--live-soft), var(--paper) 70%); }
+
+/* 录音文件 */
+.device-page .device-files .device-name strong { font-size: 15px; }
+.device-page .device-tag { display: inline-flex; vertical-align: -2px; align-items: center; gap: 4px; flex: none; color: var(--ok); font-size: 13px; font-weight: 600; }
+.device-page .device-tag .device-icon { width: 14px; height: 14px; stroke-width: 2.2; }
+.device-page .device-progress { display: flex; align-items: center; gap: 10px; padding-left: 48px; }
+.device-page .device-progress .device-bar { flex: 1; }
+.device-page .device-progress .device-note { flex: none; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.device-page .device-progress { gap: 8px; }
+.device-page .device-item > .device-tiny { padding-left: 48px; }
+.device-page .device-empty { text-align: center; padding: 20px 16px; }
+.device-page .device-empty .device-button { margin-top: 12px; }
+
+/* 结果卡 */
+.device-page .device-result { border-color: #bfe0cc; }
+
+/* 设置开关 */
+.device-page .device-setting { gap: 16px; }
+.device-page .device-switch {
+  position: relative; flex: none; width: 52px; height: 32px; margin: 6px 0; padding: 0;
+  border: 0; border-radius: 16px; background: #b7c1d0; cursor: pointer; transition: background .16s;
+}
+.device-page .device-switch::before { content: ''; position: absolute; inset: -6px -2px; }
+.device-page .device-switch[aria-checked="true"] { background: var(--accent); }
+.device-page .device-switch-thumb { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; transition: transform .16s; }
+.device-page .device-switch[aria-checked="true"] .device-switch-thumb { transform: translateX(20px); }
+.device-page .device-switch:disabled { opacity: .5; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .device-page *, .device-page *::before, .device-page *::after { animation: none !important; transition: none !important; }
+}
+
+/* 深色只用于原生壳；网页设置面板沿用应用的浅色主题。 */
+@media (prefers-color-scheme: dark) {
+  body.device-shell .device-page {
+    --accent: #8fb0ec;
+    --accent-soft: #22324d;
+    --ink: #e6edfb;
+    --muted: #b3c0d4;
+    --faint: #7d8aa0;
+    --edge: #2f3d55;
+    --paper: #18233a;
+    --page: #111a29;
+    --ok: #7cc99c;
+    --ok-soft: #1c3a2b;
+    --live: #f2b24a;
+    --live-soft: #3a2c14;
+    --danger: #ff9f97;
+    --danger-soft: #3d1f22;
+  }
+  body.device-shell .device-primary, body.device-shell .device-danger { color: #0e1e3a; }
+  body.device-shell .device-switch { background: #4a5870; }
+  body.device-shell .device-control:has(.is-live) { border-color: #6b5220; }
+  body.device-shell .device-result { border-color: #2c5a40; }
+}
+
+/* 兄弟元素间距由容器规则给出；按钮自身不带外边距。 */
+.device-page button { margin-left: 0; margin-right: 0; margin-bottom: 0; }
+.device-page .device-row > .device-button, .device-page .device-actions > .device-button, .device-page .device-section-head > .device-button { margin-top: 0; }
+.device-page .device-filename { font-size: 12px; color: var(--faint); margin-top: 1px; }
+.device-page .device-center { margin: 4px auto 0; color: var(--muted); }
+.device-page .device-busy .device-push { margin-left: auto; color: inherit; }

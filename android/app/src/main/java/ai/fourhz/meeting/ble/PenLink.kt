@@ -1,0 +1,171 @@
+package ai.fourhz.meeting.ble
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic as Characteristic
+import android.bluetooth.BluetoothGattDescriptor as Descriptor
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+
+internal fun penUuid(id: Int): UUID = UUID.fromString("0000${id.toString(16)}-0000-1000-8000-00805f9b34fb")
+
+/** 每次连接独享回调和队列。所有 GATT 操作在主线程依次提交，写入完成与设备业务应答分别等待。 */
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+internal class PenLink(
+    private val disconnected: () -> Unit,
+    private val onStatus: (PenStatus) -> Unit
+) : BluetoothGattCallback() {
+    private var gatt: BluetoothGatt? = null
+    private val connected = CompletableDeferred<Unit>()
+    private val discovered = CompletableDeferred<Int>()
+    private val negotiated = CompletableDeferred<Int>()
+    private var descriptorWrite = CompletableDeferred<Int>()
+    private var write = CompletableDeferred<Int>()
+    private var expected = -1
+    private var response = CompletableDeferred<ByteArray>()
+    private var stream: Channel<ByteArray>? = null
+    private lateinit var primary: Characteristic
+    private var secondary: Characteristic? = null
+    var mtu = 23
+        private set
+    val dual get() = secondary != null
+
+    suspend fun open(context: Context, device: BluetoothDevice) = withTimeout(20000L) {
+        gatt = device.connectGatt(context, false, this@PenLink, BluetoothDevice.TRANSPORT_LE,
+            BluetoothDevice.PHY_LE_1M_MASK, Handler(Looper.getMainLooper()))
+        val client = checkNotNull(gatt)
+        connected.await()
+        if (client.requestMtu(512)) mtu = negotiated.await()
+        check(client.discoverServices() && discovered.await() == BluetoothGatt.GATT_SUCCESS)
+        primary = checkNotNull(subscribe(client, 0xfff0))
+        secondary = subscribe(client, 0xffe0)
+        Log.i(TAG, "ready mtu=$mtu secondary=$dual")
+    }
+
+    private suspend fun subscribe(client: BluetoothGatt, id: Int): Characteristic? {
+        val service = client.getService(penUuid(id)) ?: return null
+        val tx = service.getCharacteristic(penUuid(id + 1)) ?: return null
+        val rx = service.getCharacteristic(penUuid(id + 2)) ?: return null
+        if (tx.properties and Characteristic.PROPERTY_WRITE_NO_RESPONSE == 0 ||
+            rx.properties and Characteristic.PROPERTY_NOTIFY == 0) return null
+        val cccd = rx.getDescriptor(penUuid(0x2902)) ?: return null
+        if (!client.setCharacteristicNotification(rx, true)) return null
+        descriptorWrite = CompletableDeferred()
+        val enabled = Descriptor.ENABLE_NOTIFICATION_VALUE
+        val sent = if (Build.VERSION.SDK_INT >= 33) client.writeDescriptor(cccd, enabled) == 0
+        else {
+            cccd.value = enabled
+            client.writeDescriptor(cccd)
+        }
+        return tx.takeIf { sent && descriptorWrite.await() == BluetoothGatt.GATT_SUCCESS }
+    }
+
+    private fun channelFor(code: Int) = if (code == 0x80 || code == 0x87) secondary ?: primary else primary
+
+    private fun send(code: Int, data: ByteArray): Boolean {
+        val client = gatt ?: return false
+        val tx = channelFor(code)
+        val frame = PenProtocol.frame(code, data)
+        require(frame.size <= mtu - 3)
+        val type = Characteristic.WRITE_TYPE_NO_RESPONSE
+        write = CompletableDeferred()
+        Log.d(TAG, "tx ${code.toString(16)} on ${tx.uuid.toString().take(8)}")
+        return if (Build.VERSION.SDK_INT >= 33) client.writeCharacteristic(tx, frame, type) == 0
+        else {
+            tx.writeType = type
+            tx.value = frame
+            client.writeCharacteristic(tx)
+        }
+    }
+
+    suspend fun command(code: Int, data: ByteArray = byteArrayOf(), reply: Boolean = true): ByteArray? {
+        expected = code
+        response = CompletableDeferred()
+        try {
+            check(send(code, data))
+            check(withTimeout(3000L) { write.await() } == BluetoothGatt.GATT_SUCCESS)
+            return if (reply) withTimeoutOrNull(2200L) { response.await() } else null
+        } finally {
+            expected = -1
+        }
+    }
+
+    suspend fun <T> receive(code: Int, data: ByteArray, read: suspend (Channel<ByteArray>) -> T): T {
+        val inbox = Channel<ByteArray>(512)
+        stream = inbox
+        try {
+            command(code, data, reply = false)
+            return read(inbox)
+        } finally {
+            stream = null
+            inbox.cancel()
+        }
+    }
+
+    fun close(cancel: PenFile? = null) {
+        val client = gatt ?: return
+        if (cancel != null) runCatching { send(0x84, cancel.request(cancel = true)) }
+        gatt = null
+        runCatching { client.disconnect() }
+        runCatching { client.close() }
+    }
+
+    override fun onConnectionStateChange(client: BluetoothGatt, status: Int, newState: Int) {
+        if (client !== gatt) return
+        Log.d(TAG, "connection status=$status state=$newState")
+        if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) disconnected()
+        else if (newState == BluetoothProfile.STATE_CONNECTED) connected.complete(Unit)
+    }
+
+    override fun onMtuChanged(client: BluetoothGatt, size: Int, status: Int) {
+        negotiated.complete(if (status == 0) size else 23)
+    }
+
+    override fun onServicesDiscovered(client: BluetoothGatt, status: Int) {
+        discovered.complete(status)
+    }
+
+    override fun onDescriptorWrite(client: BluetoothGatt, descriptor: Descriptor, status: Int) {
+        descriptorWrite.complete(status)
+    }
+
+    override fun onCharacteristicWrite(client: BluetoothGatt, characteristic: Characteristic, status: Int) {
+        write.complete(status)
+    }
+
+    override fun onCharacteristicChanged(client: BluetoothGatt, characteristic: Characteristic) {
+        onCharacteristicChanged(client, characteristic, characteristic.value ?: return)
+    }
+
+    override fun onCharacteristicChanged(client: BluetoothGatt, characteristic: Characteristic, value: ByteArray) {
+        if (client !== gatt) return
+        // 文档规定列表和音频走 FFF2；FFE2 上出现同格式数据包时同样接收，避免固件差异导致丢包。
+        if ((characteristic.uuid == penUuid(0xfff2) || characteristic.uuid == penUuid(0xffe2)) &&
+            (PenProtocol.isList(value) || PenProtocol.isAudio(value))) {
+            stream?.let { if (it.trySend(value).isFailure) it.close(IllegalStateException("overflow")) }
+            return
+        }
+        val frame = PenProtocol.reply(value) ?: return
+        if (frame.code == 0x07) PenProtocol.status(frame.data)?.let(onStatus)
+        if (frame.code == expected) {
+            Log.d(TAG, "rx ${expected.toString(16)} bytes=${frame.data.size}")
+            response.complete(frame.data)
+        }
+    }
+
+    companion object {
+        const val TAG = "MeetingPen"
+    }
+}

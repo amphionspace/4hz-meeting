@@ -22,6 +22,39 @@ class Socket:
         raise TimeoutError()
 
 class StreamTest(unittest.TestCase):
+    @patch.object(speaker_stream, 'REALTIME', True)
+    def test_solution_handshake_pcm_and_speaker_events(self):
+        class SolutionSocket(Socket):
+            def send(self, data):
+                self.sent.append(data)
+                if isinstance(data, str) and json.loads(data)['type'] == 'stop':
+                    self.events.extend([
+                        {'type': 'speakers', 'speakers': [{'id': 'a', 'enroll': {}, 'speech': 4}]},
+                        {'type': 'enrollment', 'speaker_id': 'a', 'wav_b64': 'clip'},
+                        {'type': 'transcript', 'segment_id': 1, 'final': False, 'text': '开会'},
+                        {'type': 'transcript', 'segment_id': 1, 'speaker_id': 'a',
+                         'enrollment_used': True, 'final': True, 'text': '开会'},
+                        {'type': 'transcript', 'segment_id': 1, 'final': True, 'text': ''},
+                        {'type': 'done'}
+                    ])
+
+        ws = SolutionSocket()
+        session = speaker_stream.Session('test-key', lambda _: ws, start_worker=False, llm='unused')
+        session.append(base64.b64encode(bytes(6402)).decode())
+        session.close()
+        session.run()
+        start = json.loads(ws.sent[0])
+        self.assertEqual((start['type'], start['api_key'], start['sample_rate']), ('start', 'test-key', 16000))
+        self.assertEqual(ws.sent[1:], [bytes(6400), bytes(2), '{"type": "stop"}'])
+        events = session.poll()['events']
+        self.assertEqual([event['type'] for event in events],
+                         ['ready', 'speakers', 'enrollment', 'plain_transcript_partial',
+                          'transcript', 'plain_transcript', 'done'])
+        self.assertTrue(events[1]['speakers'][0]['enrolled'])
+        self.assertEqual(events[2]['audio'], 'clip')
+        self.assertEqual((events[4]['speaker'], events[4]['segment']), ('a', 1))
+        self.assertEqual(events[5]['text'], '')
+
     def test_stop_drains_audio_and_final_corrections(self):
         ws = Socket()
         session = speaker_stream.Session('secret', lambda key: ws, start_worker=False)

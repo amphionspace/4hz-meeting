@@ -64,7 +64,7 @@ fun ModelsPage(s: Settings) {
     val models = remember(st.version) { s.models }
     var editing by remember { mutableStateOf<LlmModel?>(null) }
     var adding by remember { mutableStateOf(false) }
-    Hint("会议总结和人物识别都用这里的大模型。选官方服务商只要填 Key；中转站和自建服务填接口地址。Key 加密保存在这台手机上。", Modifier.padding(horizontal = 4.dp))
+    Hint("会议总结使用这里的大模型。选官方服务商只要填 Key；中转站和自建服务填接口地址。Key 加密保存在这台手机上。", Modifier.padding(horizontal = 4.dp))
     SettingsGroup {
         if (models.isEmpty()) SettingRow(null, "还没有添加大模型", "添加后可以生成会议总结") { adding = true }
         models.forEachIndexed { i, m ->
@@ -90,7 +90,7 @@ fun ModelsPage(s: Settings) {
 
 @Composable
 private fun ChoiceRow(label: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Text("$value  ›", color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -152,7 +152,7 @@ private fun ModelDialog(initial: LlmModel?, onDismiss: () -> Unit, onSave: (LlmM
 
     AlertDialog(onDismissRequest = { if (busy == null) onDismiss() }, title = { Text(if (initial == null) "添加大模型" else "编辑大模型") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(enabled = busy == null) { choosingProvider = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable(enabled = busy == null) { choosingProvider = true }.heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("服务商", Modifier.weight(1f))
                 Text("${preset?.name ?: "中转站 / 自定义"}  ›", color = MaterialTheme.colorScheme.primary)
             }

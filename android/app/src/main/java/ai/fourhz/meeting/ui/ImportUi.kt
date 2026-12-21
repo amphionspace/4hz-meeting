@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,9 +94,11 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
             try { MediaMetadataRetriever().run { setDataSource(context, uri); val ms = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(); release(); ms?.div(1000.0) } } catch (e: Exception) { null }
         }
     }
+    val tooLong = s.realtime && (seconds ?: 0.0) > 10800
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (retranscribe) "重新转写" else "导入录音", style = MaterialTheme.typography.titleLarge)
+            if (s.supportsVoices && s.configured) VoicePicker(s)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.AudioFile, null, tint = MaterialTheme.colorScheme.primary)
@@ -107,7 +110,8 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
                 }
             }
             OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("会议名称") }, singleLine = true)
-            Hint("转写按录音原速进行，期间可以锁屏或切到其他应用，完成后会通知你。")
+            if (tooLong) Text("当前服务单次最多转写 3 小时，请分段后导入。", color = MaterialTheme.colorScheme.error)
+            else Hint("转写按录音原速进行，期间可以锁屏或切到其他应用，完成后会通知你。")
 
             Card(padding = 14) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,7 +133,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
                 Button({
                     onDismiss()
                     MeetingService.startImport(context, uri, title.trim().ifEmpty { fileName }, if (summarize && model != null) "${template.id}|${model!!.id}" else "off")
-                }, Modifier.weight(1f).height(48.dp)) { Text("开始转写") }
+                }, Modifier.weight(1f).height(48.dp), enabled = !tooLong) { Text("开始转写") }
             }
         }
     }
@@ -141,7 +145,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
 
 @Composable
 private fun PickRow(label: String, value: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("$value  ›", color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -170,7 +174,7 @@ fun ImportScreen(live: LiveState) {
     val total = live.total ?: 0.0
     val progress by animateFloatAsState(if (finishing || total <= 0) 1f else (live.elapsed / total).toFloat().coerceIn(0f, 1f), label = "import")
     val speakers = snap?.speakers.orEmpty()
-    fun name(id: String?) = speakers.firstOrNull { it.id == id }?.let { live.names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName() }
+    fun name(id: String?) = speakers.firstOrNull { it.id == id }?.let { live.names[it.id]?.takeIf { n -> n.isNotBlank() } ?: live.matchedNames[it.id] ?: it.displayName() }
     val finals = snap?.lines.orEmpty().filter { !it.partial && !it.preliminary && !it.failed && it.text.isNotBlank() }
     val pending = snap?.pendingTargets
 

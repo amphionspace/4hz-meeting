@@ -82,7 +82,7 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
     var sheet by remember { mutableStateOf<String?>(null) }
     var hintClosed by remember { mutableStateOf(false) }
     var pickingInput by remember { mutableStateOf(false) }
-    val names = live.names
+    val names = live.matchedNames + live.names
     val speakers = snap?.speakers.orEmpty()
     fun name(s: Speaker) = names[s.id]?.takeIf { it.isNotBlank() } ?: s.displayName()
     // 查看方式：对话（按时间）/ 分人（竖屏一人一页，宽屏一人一栏）
@@ -109,8 +109,10 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
         transcribingNote(live)?.let { Banner(it) }
         live.inputNotice?.let { Banner(it, "知道了", MeetingController::clearInputNotice) }
         snap?.notices?.let { n ->
+            if (Notice.SERVICE_ERROR in n) Banner("说话人信息更新失败，请核对姓名和发言归属")
             if (Notice.LLM_UNAVAILABLE in n) Text("自动认名字暂时不可用，转写不受影响", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (live.voiceError) Hint("部分声纹比对失败，可在会后核对姓名", Modifier.padding(horizontal = 16.dp))
         if (speakers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).padding(vertical = 6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(speakers, key = { it.id }) { s ->
                 // 分人竖屏时名字就是页签：点别人切页，点当前这个人打开改名 / 合并
@@ -159,7 +161,7 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
             TextButton({ leaving = false; confirmEnd = true }) { Text(if (live.imported) "停止" else "结束会议") }
             TextButton({ leaving = false }) { Text("取消") }
         } })
-    sheet?.let { id -> speakers.firstOrNull { it.id == id }?.let { s -> SpeakerSheet(s, name(s), speakers.filter { it.id != id }, ::name, readySeconds, s.suspectId?.let { live.knownNames[it] }) { sheet = null } } ?: run { sheet = null } }
+    sheet?.let { id -> speakers.firstOrNull { it.id == id }?.let { s -> SpeakerSheet(s, name(s), speakers.filter { it.id != id }, ::name, readySeconds, s.suspectId?.let { live.knownNames[it] }, settings) { sheet = null } } ?: run { sheet = null } }
 }
 
 private fun transcribingNote(live: LiveState): String? = when (live.transcribing) {
@@ -257,7 +259,14 @@ fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String, showName: 
 /** 说话人面板：改名（只在本机）、疑似确认、合并到别人。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, name: (Speaker) -> String, readySeconds: Double, suspectName: String?, onDismiss: () -> Unit) {
+private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, name: (Speaker) -> String, readySeconds: Double, suspectName: String?, settings: ai.fourhz.meeting.data.Settings, onDismiss: () -> Unit) {
+    var registering by remember(s.id) { mutableStateOf(false) }
+    if (registering) RegisterVoice(settings, current.takeUnless { it == "说话人${s.label}" }.orEmpty(), sample = {
+        MeetingController.registrationSamples(s.id)
+    }, allowMic = false, onDismiss = { registering = false }) {
+        MeetingController.rename(s.id, it.name)
+        onDismiss()
+    }
     var newName by remember(s.id) { mutableStateOf(current) }
     var mergeInto by remember { mutableStateOf<Speaker?>(null) }
     var answered by remember { mutableStateOf(false) }
@@ -268,12 +277,13 @@ private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, nam
                 Spacer(Modifier.width(8.dp))
                 Text(current, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.width(8.dp))
-                Text(if (s.enrolled) "✓ 已注册" else "注册中", color = if (s.enrolled) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (s.enrolled) "已分人" else "正在分人", color = if (s.enrolled) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!s.enrolled) {
                 Text("还需要约 %.1f 秒清晰的话".format((readySeconds - s.progress).coerceAtLeast(0.1)), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
+            if (settings.supportsVoices && settings.configured) TextButton({ registering = true }) { Text("注册声纹") }
             if (s.suspectId != null && s.knownId == null) {
                 Text(if (suspectName != null) "这是不是「$suspectName」？" else "这可能是你之前记住的某个人，是同一个人吗？")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

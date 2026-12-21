@@ -20,15 +20,34 @@ import javax.crypto.spec.GCMParameterSpec
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    var streamUrl: String
-        get() = prefs.getString("stream_url", null) ?: BuildConfig.DEFAULT_STREAM_URL
-        set(value) = prefs.edit().putString("stream_url", value.trim()).apply()
+    // 只有手动切换并验证过的地址覆盖构建默认值。旧版官方地址继续随环境迁移。
+    private val savedUrl get() = prefs.getString("stream_url", null)
+    val streamUrl get() = StreamEndpoint.resolve(savedUrl, BuildConfig.DEFAULT_STREAM_URL,
+        explicit = prefs.getBoolean("stream_override", false))
+    val realtime get() = StreamEndpoint.realtime(streamUrl)
+    val apiKey get() = if (savedUrl == streamUrl) decrypt(prefs.getString("api_key", null)) else ""
 
-    var apiKey: String
-        get() = decrypt(prefs.getString("api_key", null))
-        set(value) = prefs.edit().putString("api_key", encrypt(value.trim())).apply()
+    fun saveConnection(url: String, key: String) {
+        if (url.trim() != savedUrl || key.trim() != apiKey) voiceSelection = emptyMap()
+        prefs.edit().putString("stream_url", url.trim())
+            .putBoolean("stream_override", url.trim() != BuildConfig.DEFAULT_STREAM_URL)
+            .putString("api_key", encrypt(key.trim())).apply()
+    }
+
+    fun clearConnection() {
+        voiceSelection = emptyMap()
+        prefs.edit().remove("stream_url").remove("stream_override").remove("api_key").apply()
+    }
 
     val configured get() = apiKey.isNotEmpty()
+
+    val supportsVoices get() = StreamEndpoint.voiceRoot(streamUrl) != null
+
+    // 选中的候选仅用于下一场会议或导入。切换服务或凭据即失效。
+    private val candidates = androidx.compose.runtime.mutableStateOf(emptyMap<String, String>())
+    var voiceSelection: Map<String, String>
+        get() = candidates.value
+        set(value) { candidates.value = value }
 
     /** 注册门槛（秒），以服务端 ready 里给的为准；从没连过时按 2 秒。 */
     var readySeconds: Double
@@ -80,7 +99,7 @@ class Settings(context: Context) {
         get() = prefs.getString("naming_model", "") ?: ""
         set(value) = prefs.edit().putString("naming_model", value).apply()
     val namingModel: LlmModel? get() = models.let { list -> list.firstOrNull { it.id == namingModelId } ?: list.firstOrNull() }
-    val llmReady get() = llmEnabled && namingModel?.valid == true
+    val llmReady get() = !realtime && llmEnabled && namingModel?.valid == true
     /** 文字的查看方式：false 对话（按时间），true 分人（每人单独一页 / 一栏）。会中和会后共用，记住上次的选择。 */
     var transcriptByPerson: Boolean
         get() = prefs.getBoolean("transcript_by_person", false)

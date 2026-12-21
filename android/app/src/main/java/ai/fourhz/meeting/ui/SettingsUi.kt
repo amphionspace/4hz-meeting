@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
@@ -71,7 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** 设置的子页面。 */
-private enum class SettingsPage(val title: String) { RECORDING("录音"), MODELS("大模型"), SUMMARY("会议总结"), TEMPLATE("模板"), PEOPLE("人物识别"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
+private enum class SettingsPage(val title: String) { RECORDING("录音"), PEN("设备管理"), VOICES("声纹管理"), MODELS("大模型"), SUMMARY("会议总结"), TEMPLATE("模板"), PEOPLE("人物识别"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
 
 /**
  * 设置首页：分组列表，每行写清当前状态，点进去是子页面。
@@ -79,7 +80,7 @@ private enum class SettingsPage(val title: String) { RECORDING("录音"), MODELS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: MeetingApp, modifier: Modifier, onBack: () -> Unit, onConnect: () -> Unit, onCleared: () -> Unit) {
+fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onBack: () -> Unit, onConnect: () -> Unit, onCleared: () -> Unit) {
     val s = app.settings
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
     val page = pageName?.let { SettingsPage.valueOf(it) }
@@ -103,7 +104,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onBack: () -> Unit, onCo
     fun back() { leaveGuard?.invoke() ?: leave() }
     BackHandler { back() }
     val title = when (page) {
-        null -> "设置"
+        null -> "我的"
         SettingsPage.TEMPLATE -> when {
             templateKey == "new" || templateKey.startsWith("copy:") -> "新建模板"
             else -> s.templates.firstOrNull { it.id == templateKey }?.let { if (it.builtIn) it.name else "编辑模板" } ?: "模板"
@@ -113,12 +114,17 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onBack: () -> Unit, onCo
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
+            navigationIcon = { if (page != null) IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val content = if (page == SettingsPage.PEN) Modifier.weight(1f)
+            else Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 0.dp).padding(bottom = 24.dp)
+        Column(content, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (page) {
                 null -> SettingsHome(app, version, onConnect, ::open)
+                SettingsPage.PEN -> PenPage(app, onConnect, ::leave)
                 SettingsPage.RECORDING -> RecordingPage(s)
+                SettingsPage.VOICES -> if (s.configured) VoiceLibrary(s)
+                    else SettingsGroup { SettingRow(null, "连接转写服务", "配置转写服务后即可管理声纹", onClick = onConnect) }
                 SettingsPage.MODELS -> ModelsPage(s)
                 SettingsPage.SUMMARY -> SummaryPage(s, onOpenModels = { open(SettingsPage.MODELS) }, onOpenTemplate = ::openTemplate)
                 SettingsPage.TEMPLATE -> TemplatePage(s, templateKey, onGuard = { leaveGuard = it }, onDone = ::leave, onCopy = { openTemplate("copy:$it") })
@@ -128,6 +134,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onBack: () -> Unit, onCo
                 SettingsPage.CHANGELOG -> ChangelogPage()
             }
         }
+        if (page == null) MeetingBar(true, onStart, onBack)
     }
 }
 
@@ -144,20 +151,29 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         }
     }
     SettingsGroup("转写") {
-        SettingRow(Icons.Outlined.Cloud, "转写服务", if (s.configured) s.streamUrl.removePrefix("wss://").substringBefore('/') else "填入 API Key 后才能转写",
-            value = if (s.configured) "已连接" else "未配置", valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
+        SettingRow(Icons.Outlined.Cloud, "转写服务", if (s.configured) s.streamUrl.removePrefix("wss://").substringBefore('/') else "填写转写密钥",
+            value = if (s.configured) "已配置" else "未配置", valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
     }
     SettingsGroup("录音") {
-        SettingRow(Icons.Outlined.Mic, "收音设备、热词、屏幕常亮", remember(version, inputs) { inputChoiceLabel(s, inputs) + " · 热词 ${s.hotwords.size} 个" }) { open(SettingsPage.RECORDING) }
+        SettingRow(Icons.Outlined.Mic, "录音与热词", remember(version, inputs) { inputChoiceLabel(s, inputs) + " · 热词 ${s.hotwords.size} 个" }) { open(SettingsPage.RECORDING) }
+        RowDivider()
+        val pen = app.pen
+        SettingRow(Icons.Outlined.Bluetooth, "设备管理",
+            pen.device ?: pen.known.values.singleOrNull() ?: "连接录音背贴、管理录音",
+            value = pen.connectionText, valueTone = if (pen.connected) Tone.OK else null) { open(SettingsPage.PEN) }
     }
     SettingsGroup("智能") {
-        SettingRow(Icons.Outlined.SmartToy, "大模型", if (models.isEmpty()) "添加后可以生成会议总结" else models.joinToString("、") { it.name }, value = if (models.isEmpty()) "未添加" else "${models.size} 个",
+        SettingRow(Icons.Outlined.SmartToy, "大模型", if (models.isEmpty()) "用于会议总结" else models.joinToString("、") { it.name }, value = if (models.isEmpty()) "未添加" else "${models.size} 个",
             valueTone = if (models.isEmpty()) Tone.WARN else null) { open(SettingsPage.MODELS) }
         RowDivider()
-        SettingRow(Icons.Outlined.Summarize, "会议总结", "模板、默认模型、会后自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
+        SettingRow(Icons.Outlined.Summarize, "会议总结", "模板与自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
         // 人物识别是可选能力，放在智能分组最后，只写状态，不做醒目提示
-        SettingRow(Icons.Outlined.Badge, "人物识别", "认出以前开过会的人；可选用大模型认名字", value = remember(version) { when { !s.peopleReady -> "未开启"; s.llmReady -> "认人 · 认名字"; else -> "认人" } }) { open(SettingsPage.PEOPLE) }
+        if (s.supportsVoices) {
+            SettingRow(Icons.Outlined.Badge, "声纹管理", "注册声纹、选择下次识别的人") { open(SettingsPage.VOICES) }
+            RowDivider()
+        }
+        SettingRow(Icons.Outlined.Badge, "人物识别", if (s.realtime) "通过声音识别本机记住的人" else "认出以前开过会的人；可选用大模型认名字", value = remember(version) { when { !s.peopleReady -> "未开启"; s.llmReady -> "认人 · 认名字"; else -> "认人" } }) { open(SettingsPage.PEOPLE) }
     }
     SettingsGroup("其他") {
         SettingRow(Icons.Outlined.PrivacyTip, "数据与隐私", "数据去向、清除本机数据") { open(SettingsPage.PRIVACY) }
@@ -212,7 +228,7 @@ private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
         confirmButton = { TextButton({
             val s = app.settings
             app.store.list().forEach { app.store.delete(it.id) }; app.people.clear()
-            s.apiKey = ""; s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false; s.llmEnabled = false
+            s.clearConnection(); s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false; s.llmEnabled = false
             clearing = false; onCleared()
         }) { Text("清除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ clearing = false }) { Text("取消") } })
@@ -236,7 +252,7 @@ private fun AboutPage(onChangelog: () -> Unit) {
         if (checking) return
         checking = true; checkError = null
         scope.launch {
-            try { latest = ai.fourhz.meeting.data.Updates.latest() } catch (e: Exception) { checkError = e.message ?: "检查失败，稍后再试" }
+            try { latest = ai.fourhz.meeting.data.Updates.latest() } catch (e: Exception) { checkError = "检查失败" }
             checking = false
         }
     }
@@ -261,7 +277,7 @@ private fun AboutPage(onChangelog: () -> Unit) {
     SettingsGroup {
         val newer = latest?.takeIf { ai.fourhz.meeting.data.Updates.isNewer(it.version) }
         SettingRow(null, "检查更新",
-            when { checking -> "正在检查…"; checkError != null -> "$checkError，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "从 GitHub 查询最新正式版本" },
+            when { checking -> "正在检查…"; checkError != null -> "$checkError，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "查看是否有新的正式版本" },
             value = newer?.let { "新版本 ${it.version}" }, valueTone = newer?.let { Tone.BRAND }, enabled = !checking) {
             if (newer != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.pageUrl))) else check()
         }; RowDivider()

@@ -378,8 +378,9 @@ body.recording .card-bottom { display: none; }
   .settings-heading { gap: 12px; }
   .settings-heading h2 { font-size: 23px; }
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .settings-categories { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  .settings-categories button { width: 100%; padding: 0 3px; text-align: center; min-height: 44px; font-size: 13px; }
+  .settings-categories { display: flex; overflow-x: auto; gap: 4px; }
+  .settings-categories button { flex: 1 0 max-content; }
+  .settings-categories button { width: auto; padding: 0 6px; text-align: center; min-height: 44px; font-size: 13px; }
   
   .settings-content .settings, .detail-card { padding: 14px; }
   .settings-content input:not([type="checkbox"]):not([type="radio"]), .settings-content select { font-size: 16px; }
@@ -404,7 +405,6 @@ body.recording #message:not([data-problem]):not([data-transient]) { display: non
   body.recording .reading-area #liveText { padding-block: 6px; }
 }
 @media (max-width: 380px) {
-  .settings-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .switch-track::after, .people-card, .memory-row-action { transition: none; }

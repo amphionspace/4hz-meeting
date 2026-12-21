@@ -89,6 +89,11 @@ fun PeoplePage(app: MeetingApp, onOpenModels: () -> Unit) {
     }
     Hint("开启时，记住的人的声音会在开会时发给转写服务用来比对；声音只存在这台手机上。", Modifier.padding(horizontal = 4.dp))
 
+    if (s.realtime) {
+        PeopleList(app, voiceOn)
+        return
+    }
+
     SectionTitle("从对话里认出名字（可选）", Modifier.padding(horizontal = 4.dp))
     if (usable.isEmpty()) SettingsGroup {
         SettingRow(Icons.Outlined.SmartToy, "先添加一个大模型", "认名字要用你自己的大模型", value = "去添加", valueTone = Tone.WARN, onClick = onOpenModels)

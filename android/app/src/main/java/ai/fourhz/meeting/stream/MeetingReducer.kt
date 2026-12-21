@@ -149,6 +149,11 @@ object Coverage {
 }
 
 class MeetingReducer(initialReadySeconds: Double = 2.0) {
+    // 非空时使用实时分离协议。姓名只从本次送出的已知人物中查找。
+    var solutionNames: Map<String, String>? = null
+    private val realtime get() = solutionNames != null
+    private val pending = mutableSetOf<Pair<String, String>>()
+    private val provisional = mutableMapOf<String, Line>()
     private var sessionId: String? = null
     private var readySeconds = initialReadySeconds
     private val roster = LinkedHashMap<String, Speaker>()
@@ -158,6 +163,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
     private val rows = LinkedHashMap<String, Line>()
     /** 段第一次出现的顺序：同一开始时间的行按它排。 */
     private val order = HashMap<String, Int>()
+    private val segmentStarts = mutableMapOf<String, MutableMap<String, Double>>()
     private var pendingTargets: Int? = null
     private val notices = LinkedHashSet<Notice>()
     private var done = false
@@ -198,8 +204,10 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
             val live = group.firstOrNull { it.key.startsWith("live:") }
             val source = plain ?: live ?: continue
             // 识别出的文字一律保留（包括「I」「OK」这类短英文，可能是真说的），没认出是谁的记在「未确认说话人」
-            val covered = owned.filter { !it.failed && it.text.isNotBlank() }.map { it.text }
-            val rest = if (covered.isEmpty()) source.text else remainder(source.text, covered)
+            val rest = if (realtime) source.text else {
+                val covered = owned.filter { !it.failed && it.text.isNotBlank() }.map { it.text }
+                if (covered.isEmpty()) source.text else remainder(source.text, covered)
+            }
             if (meaningful(rest) < 1) continue
             // 有人认领时，剩下的话排在这一段已分人的行之后
             var start = if (owned.isEmpty()) (plain?.start ?: source.start) else owned.maxOf { it.start } + 0.001
@@ -208,6 +216,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
             if (settled && end == Double.MAX_VALUE) end = start
             out += Line("plain:$segment", null, segment, start, end, rest.trim(), partial = source.partial, preliminary = false)
         }
+        if (settled && realtime) out += reviewLines(out)
         return MeetingSnapshot(
             sessionId = sessionId,
             readySeconds = readySeconds,
@@ -227,6 +236,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
      */
     private fun spokeAt(row: Line): Double {
         val id = row.speakerId ?: return row.start
+        if (realtime) return segmentStarts[row.segment]?.get(id) ?: row.start
         if (!row.start.isFinite() || !row.end.isFinite() || row.start == Double.MAX_VALUE) return row.start
         val inside = turns.filter { it.second >= row.start - 0.05 && it.second < row.end + 0.05 }
         val own = inside.filter { it.first == id }
@@ -248,10 +258,58 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
     /** 处理一条服务端事件（JSON 文本帧）。返回 false 表示这条事件不改变界面。 */
     fun receive(raw: String): Boolean = receive(JSONObject(raw))
 
+    // 分段边界调整时，两个相邻片段可能连续给出同一句暂稿，最后两段都为空。
+    // 只在收尾保留重复出现且附近没有对应定稿的完整句，明确标注待核对。
+    private fun reviewLines(finals: List<Line>): List<Line> {
+        val result = mutableListOf<Line>()
+        for (copies in provisional.values.groupBy { it.text }.values) {
+            val sorted = copies.sortedBy { it.start }
+            for ((a, b) in sorted.zipWithNext()) {
+                if (a.segment == b.segment || b.start - a.start > 2.0) continue
+                if (result.any { it.text == "【待核对】" + a.text && it.start <= b.end && it.end >= a.start }) continue
+                val nearby = finals.filter { it.end >= a.start - 1 && it.start <= b.end + 1 }
+                if (nearby.any { it.segment == a.segment || it.segment == b.segment }) continue
+                if (nearby.any { Coverage.remainder(a.text, it.text).isBlank() }) continue
+                result += a.copy(key = "review:${a.segment}", speakerId = null, partial = false,
+                    text = "【待核对】" + a.text, end = maxOf(a.end, b.end))
+            }
+        }
+        return result
+    }
+
+    // 新协议的未归属定稿已经由服务端扣除了逐人文字，补转后会重发剩余部分或用空串撤回。
+    private fun realtimeType(event: JSONObject, type: String, segment: String, speaker: String?): String {
+        if (type == "transcript" || type == "transcript_failure" || type == "segment") {
+            rows.remove("live:$segment")
+        }
+        if (speaker != null) {
+            when (type) {
+                "transcript_pending" -> pending.add(speaker to segment)
+                "transcript_failure", "transcript" -> if (event.optBoolean("final", true)) pending.remove(speaker to segment)
+            }
+            pendingTargets = pending.size.takeIf { it > 0 }
+        }
+        return when (type) {
+            "transcript" -> {
+                val final = event.optBoolean("final")
+                when {
+                    speaker == null || !event.optBoolean("enrollment_used") ->
+                        if (final) "plain_transcript" else "plain_transcript_partial"
+                    final -> "transcript"
+                    else -> "transcript_partial"
+                }
+            }
+            "transcript_failure" -> "target_failure"
+            else -> type
+        }
+    }
+
     fun receive(event: JSONObject): Boolean {
-        val type = event.optString("type")
-        val speaker = event.optString("speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
-        val segment = event.opt("segment")?.toString() ?: ""
+        val incoming = event.optString("type")
+        val segment = event.optString(if (realtime) "segment_id" else "segment")
+        val speaker = event.optString(if (realtime) "speaker_id" else "speaker")
+            .takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
+        val type = if (realtime) realtimeType(event, incoming, segment, speaker) else incoming
         val key = "$speaker:$segment"
         if (segment.isNotEmpty()) order.getOrPut(segment) { order.size }
         when (type) {
@@ -271,9 +329,9 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                     next[id] = Speaker(
                         id = id,
                         label = label(id),
-                        enrolled = s.optBoolean("enrolled"),
-                        progress = s.optDouble("progress", 0.0).let { if (it.isNaN()) 0.0 else it },
-                        name = s.optString("name").takeIf { it.isNotBlank() && it != "null" },
+                        enrolled = if (realtime) s.optJSONObject("enroll") != null else s.optBoolean("enrolled"),
+                        progress = s.optDouble(if (realtime) "speech" else "progress", 0.0).let { if (it.isNaN()) 0.0 else it },
+                        name = known?.optString("id")?.let { solutionNames?.get(it) } ?: s.optString("name").takeIf { it.isNotBlank() && it != "null" },
                         knownId = known?.optString("id")?.ifEmpty { null },
                         knownConfirmed = known?.optString("match") == "confirmed",
                         suspectId = suspect?.optString("id")?.ifEmpty { null },
@@ -281,8 +339,18 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 }
                 val removed = roster.keys - next.keys
                 roster.clear(); roster.putAll(next)
-                rows.entries.removeIf { it.value.speakerId in removed }
-                removed.forEach { enrollments.remove(it); memories.remove(it) }
+                if (!realtime) {
+                    rows.entries.removeIf { it.value.speakerId in removed }
+                    removed.forEach { enrollments.remove(it); memories.remove(it) }
+                }
+            }
+            "merge" -> {
+                val keep = event.optString("keep")
+                val gone = event.optJSONArray("gone") ?: JSONArray().put(event.optString("gone"))
+                for (i in 0 until gone.length()) {
+                    receive(JSONObject().put("type", "speaker_merge")
+                        .put("from_speaker", gone.optString(i)).put("into_speaker", keep))
+                }
             }
             "speaker_merge" -> {
                 val from = event.optString("from_speaker"); val into = event.optString("into_speaker")
@@ -292,13 +360,22 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 moved.forEach { rows.remove(it.key) }
                 for (row in moved) {
                     val k = "$into:${row.segment}"
-                    if (!rows.containsKey(k)) rows[k] = row.copy(key = k, speakerId = into)
+                    val existing = rows[k]
+                    if (existing == null || realtime && existing.partial && !row.partial) {
+                        rows[k] = row.copy(key = k, speakerId = into)
+                    } else if (realtime && !row.partial && row.text.isNotBlank() && existing.text != row.text) {
+                        rows[k] = existing.copy(text = listOf(existing, row).sortedBy { it.start }.joinToString(" ") { it.text },
+                            start = minOf(existing.start, row.start), end = maxOf(existing.end, row.end), failed = false)
+                    }
                 }
                 for (i in turns.indices) if (turns[i].first == from) turns[i] = turns[i].copy(first = into)
                 roster.remove(from)
+                if (realtime) {
+                    enrollments.remove(from)?.let { enrollments.putIfAbsent(into, it.copy(speakerId = into)) }
+                }
             }
             "enrollment" -> {
-                val audio = event.optString("audio")
+                val audio = event.optString(if (realtime) "wav_b64" else "audio")
                 if (speaker != null && audio.isNotEmpty()) enrollments[speaker] = Enrollment(speaker, event.optString("version"), audio, event.optDouble("speech", 0.0))
                 return false
             }
@@ -324,17 +401,20 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 // 已有这一段的原文时，实时文字只是它的一部分，不再单独记；空文字不撤回已显示的
                 if (text.isBlank() || rows.containsKey("plain:$segment")) return false
                 val prev = rows["live:$segment"]
-                rows["live:$segment"] = Line("live:$segment", null, segment, prev?.start ?: Double.MAX_VALUE, Double.MAX_VALUE, text, partial = true, preliminary = false)
+                rows["live:$segment"] = Line("live:$segment", null, segment, event.optDouble("start", prev?.start ?: Double.MAX_VALUE), event.optDouble("end", Double.MAX_VALUE), text, partial = true, preliminary = false)
             }
             "segment" -> {
                 val list = event.optJSONArray("turns") ?: JSONArray()
                 for (i in 0 until list.length()) {
                     val t = list.getJSONObject(i)
-                    val who = t.optString("speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
-                    val start = t.optDouble("start", 0.0); val end = t.optDouble("end", start)
+                    val who = t.optString(if (realtime) "speaker_id" else "speaker").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
+                    val start = t.optDouble("start", t.optDouble("bg_ms", 0.0) / 1000)
+                    val end = t.optDouble("end", t.optDouble("ed_ms", start * 1000) / 1000)
                     // 无主的轮次也记下（说话人记为空串）：按人转写没有自己的轮次时，用它定开口时间
-                    turns.add(Triple(who ?: "", start, end))
-                    if (!rows.containsKey("$who:$segment")) {
+                    if (realtime) {
+                        if (who != null) segmentStarts.getOrPut(segment) { mutableMapOf() }.putIfAbsent(who, start)
+                    } else turns.add(Triple(who ?: "", start, end))
+                    if (!realtime && !rows.containsKey("$who:$segment")) {
                         val k = "pre:$segment:$i"
                         rows[k] = Line(k, who, segment, start, end, t.optString("text"), partial = true, preliminary = true)
                     }
@@ -345,7 +425,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 val partial = type == "transcript_partial"
                 val text = event.optString("text")
                 if (partial && rows[key]?.partial == false) return false
-                if (partial && text.isBlank()) { return rows.remove(key) != null }
+                if ((realtime || partial) && text.isBlank()) return rows.remove(key) != null
                 // 不分人的原文不删：快照里会算出没被认领的部分
                 val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
                 var start = if (event.has("start")) event.optDouble("start") else rows[key]?.start
@@ -357,17 +437,23 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                     else if (!partial && (row.speakerId == null || row.speakerId in enrolled)) it.remove()
                 }
                 val s = start ?: 0.0
-                rows[key] = Line(key, speaker, segment, s, event.optDouble("end", s), text, partial = partial, preliminary = false)
+                val line = Line(key, speaker, segment, s, event.optDouble("end", s), text, partial = partial, preliminary = false)
+                rows[key] = line
+                if (realtime && partial && meaningful(text) >= 4 && text.lastOrNull() in listOf('。', '！', '？', '.', '!', '?')) {
+                    provisional[key] = line
+                }
             }
             "transcript_edit" -> {
                 val row = rows[key] ?: return false
                 rows[key] = row.copy(text = event.optString("text"))
             }
             "target_failure" -> {
-                if (speaker == null || rows.containsKey(key)) return false
+                if (speaker == null || rows[key]?.partial == false || !realtime && rows.containsKey(key)) return false
                 val s = event.optDouble("start", 0.0)
                 rows[key] = Line(key, speaker, segment, s, event.optDouble("end", s), "", partial = false, preliminary = false, failed = true)
             }
+            "transcript_pending" -> return true
+            "known_speakers_error", "speaker_command_error" -> notices.add(Notice.SERVICE_ERROR)
             "target_progress" -> pendingTargets = event.optInt("pending", 0)
             "llm_error" -> if (!notices.add(Notice.LLM_UNAVAILABLE)) return false
             "speaker_limit" -> if (!notices.add(Notice.SPEAKER_LIMIT)) return false

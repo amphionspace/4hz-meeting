@@ -659,8 +659,14 @@ $('interimInMain').onchange=()=>{interimInMain=$('interimInMain').checked;try{lo
 $('poeticSpeakerNames').onchange=()=>{poeticSpeakerNames=$('poeticSpeakerNames').checked;try{localStorage.setItem('fourhz-poetic-speaker-names',String(poeticSpeakerNames));}catch(e){}
   if(window.isRecordingActive())updateLiveText('',liveLaneSegments);};
 $('saveInterval').onclick=()=>{const value=Number($('displayInterval').value);if(!Number.isInteger(value)||value<20||value>2000){$('displayStatus').textContent='请输入 20–2000 毫秒的整数。';return;}displayInterval=value;try{localStorage.setItem('fourhz-display-interval',String(value));}catch(e){}if(displayFlow)displayFlow.setInterval(value);$('displayStatus').textContent='更新间隔已保存。';window.showNotice?.('更新间隔已保存，当前文字显示立即生效。');};
-function settingsCategory(name){for(const [category,panel] of [['voice','voicePanel'],['conversation','conversationSettings'],['display','displayPanel'],['health','healthPanel']]){$(panel).hidden=name!==category;$(category+'Category').classList.toggle('selected',name===category);}}
+function settingsCategory(name){for(const [category,panel] of [['voice','voicePanel'],['conversation','conversationSettings'],['display','displayPanel'],['device','devicePanel'],['health','healthPanel']]){$(panel).hidden=name!==category;$(category+'Category').classList.toggle('selected',name===category);}}
 $('voiceCategory').onclick=()=>settingsCategory('voice');$('conversationCategory').onclick=()=>settingsCategory('conversation');$('displayCategory').onclick=()=>settingsCategory('display');$('healthCategory').onclick=()=>{settingsCategory('health');$('healthRefresh').click();};
+let openDevices;
+$('deviceCategory').onclick = () => {
+  settingsCategory('device');
+  openDevices ??= setupBluetooth($('devicePanel'), importAudioFile);
+  openDevices();
+};
 $('settingsToggle').onclick=()=>{
   showPage('settingsPage');
   settingsCategory('voice');
@@ -729,10 +735,16 @@ $('discard').onclick=async()=>{
 $('importButton').onclick=()=>$('audioFile').click();
 // 导入音频：开着「实时转写」且配置了多人会议时，按原速走一遍会议转写（和录音同一条链路）；否则只保存原音频。
 async function storeImportedAudio(file){const durationMs=await new Promise(resolve=>{const player=document.createElement('audio'), url=URL.createObjectURL(file);let settled=false;const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);URL.revokeObjectURL(url);resolve(value);};const timer=setTimeout(()=>finish(0),3000);player.onloadedmetadata=()=>finish(Number.isFinite(player.duration)?player.duration*1000:0);player.onerror=()=>finish(0);player.src=url;});const item={id:crypto.randomUUID(),name:file.name,created:Date.now(),duration:durationMs,audio:file,transcript:'',transcriptStatus:'只保存了原音频（导入时没开实时转写）'};const tx=database.transaction('recordings','readwrite');tx.objectStore('recordings').put(item);await done(tx);await render();showMessage('音频已导入，只保存了原音频。');}
-$('audioFile').onchange=async()=>{const file=$('audioFile').files[0];$('audioFile').value='';if(!file)return;
+$('audioFile').onchange = () => {
+  const file = $('audioFile').files[0];
+  $('audioFile').value = '';
+  if (file) return importAudioFile(file);
+};
+async function importAudioFile(file) {
   if(!$('transcribe').checked){try{await storeImportedAudio(file);}catch(e){showMessage('导入失败，请检查存储空间后重试。');}return;}
   if(!await confirmRecordingAction('导入转写',`「${file.name}」会按原速转写，需要和录音一样长的时间；期间请保持这个页面打开。播完会自动保存。`,'开始转写',false))return;
-  await begin(file);};
+  await begin(file);
+}
 $('homeNav').onclick=()=>showPage('home'); $('historyNav').onclick=()=>{showPage('history');render().catch(()=>showMessage('无法读取记录。'));}; $('back').onclick=()=>{ $('player').pause(); $('historyNav').onclick(); };
 $('download').onclick=()=>{if(!selected)return; const a=document.createElement('a'); a.href=playerUrl; const extension=audioExtension(selected.audio.type);a.download=selected.name.toLowerCase().endsWith(extension)?selected.name:selected.name+extension; a.click();};
 $('delete').onclick=async()=>{

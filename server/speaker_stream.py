@@ -8,10 +8,13 @@ import threading
 import time
 import os
 import wave
+from urllib.parse import urlsplit
 from session_base import Session as BaseSession, Sessions
 
 # 多人会议转写服务（speaker-enroll）的流式地址；自建或换环境时用 FOURHZ_STREAM_URL 覆盖。
 ENDPOINT = os.environ.get('FOURHZ_STREAM_URL', 'wss://playground.amphion.top/speaker-enroll/v1/stream?sample_rate=16000')
+
+REALTIME = urlsplit(ENDPOINT).path.rstrip('/').endswith('/v1/multi-speaker-separation/realtime')
 
 # Bandwidth without changing a sample (speaker-enroll docs/API.md 连接): audio frames up as FLAC (about half the bytes),
 # enrollment audio down as FLAC, and a recognized known person's own audio not sent back. The page sees what it always
@@ -45,8 +48,43 @@ def known_batches(message, limit=KNOWN_BATCH_BYTES):
 
 def connect_service(key):
     from websockets.sync.client import connect
+    if REALTIME:
+        return connect(ENDPOINT, open_timeout=10, close_timeout=2, max_size=None)
     return connect(ENDPOINT + (LOSSLESS_QUERY if LOSSLESS else ''), additional_headers={'Authorization': 'Bearer ' + key},
                    open_timeout=10, close_timeout=2, max_size=None)
+
+def solution_events(event):
+    """把 Solution 增量事件转换为网页使用的逐人结果和剩余原文。"""
+    kind = event['type']
+    if kind == 'merge':
+        removed = event['gone']
+        for speaker in removed if isinstance(removed, list) else [removed]:
+            yield {'type': 'speaker_merge', 'from_speaker': speaker, 'into_speaker': event['keep']}
+        return
+    if 'speaker_id' in event:
+        event['speaker'] = event.pop('speaker_id')
+    if 'segment_id' in event:
+        event['segment'] = event.pop('segment_id')
+    if kind == 'speakers':
+        for person in event['speakers']:
+            person['enrolled'] = isinstance(person.get('enroll'), dict)
+            person['progress'] = person.get('speech', 0)
+    elif kind == 'segment':
+        for turn in event.get('turns', []):
+            turn['speaker'] = turn.pop('speaker_id', None)
+    elif kind == 'enrollment':
+        event['audio'] = event.pop('wav_b64', '')
+    elif kind == 'transcript':
+        assigned = event.get('speaker') and event.get('enrollment_used')
+        if not assigned:
+            event['speaker'] = None
+        event['type'] = 'transcript' if assigned else 'plain_transcript'
+        if not event.get('final'):
+            event['type'] += '_partial'
+    elif kind == 'transcript_failure':
+        event['type'] = 'target_failure'
+    yield event
+
 
 def flac_frame(pcm):
     """100 ms of the page's s16le 16 kHz mono audio as one FLAC file (codec=flac)."""
@@ -132,7 +170,6 @@ def fit_known(message, ready_seconds):
 def llm_message(endpoint, model, key):
     """The `llm` frame from the assistant's model settings: the online service keeps no LLM of its own, so without it
     names and hotwords are not found. None when the service could not reach the address (not https, or this machine)."""
-    from urllib.parse import urlsplit
     parts = urlsplit(endpoint) if isinstance(endpoint, str) else None
     host = (parts.hostname or '') if parts else ''
     if not parts or parts.scheme != 'https' or host == 'localhost' or host.startswith('127.') or host == '::1':
@@ -405,15 +442,22 @@ class Session(BaseSession):
     def run(self):
         try:
             with self.connector(self.key) as ws:
+                if REALTIME:
+                    ws.send(json.dumps({'type': 'start', 'api_key': self.key, 'sample_rate': 16000,
+                                        'known_speakers': True, 'latency': 'low', 'long_session': True,
+                                        'continue_on_target_error': True}))
                 ready = json.loads(ws.recv(timeout=30))
                 if ready.get('type') != 'ready':
                     raise ValueError('invalid handshake')
+                commands = not REALTIME or ready.get('options', {}).get('known_speakers') is True
+                if REALTIME:
+                    ready.update(plain_transcript=True, solution=True)
                 self.emit(ready)
-                lossless = LOSSLESS and ready.get('codec') in ('pcm', 'flac')  # a service that knows the options
+                lossless = not REALTIME and LOSSLESS and ready.get('codec') in ('pcm', 'flac')  # a service that knows the options
                 self.flac_up = lossless and ready.get('codec') == 'flac'
                 self.flac_down = lossless and ready.get('audio_format') == 'flac'
                 self.no_echo = lossless and ready.get('echo_known') is False
-                known = fit_known(self.known, ready.get('reference_ready_seconds'))
+                known = fit_known(self.known, ready.get('reference_ready_seconds')) if commands else None
                 if known and lossless:  # the service reads known people's audio by its content: FLAC, same samples
                     frame = json.loads(known)
                     for person in frame['speakers']:
@@ -423,7 +467,7 @@ class Session(BaseSession):
                     self.known_queue.extend(known_batches(known))
                     known = None
                 # Both frames must precede the first audio frame; known people need this session's threshold first.
-                for frame in (self.llm, known):
+                for frame in (None if REALTIME else self.llm, known):
                     if frame:
                         ws.send(frame)
                 deadline = None
@@ -435,7 +479,11 @@ class Session(BaseSession):
                         raise TimeoutError('client disconnected')
                     try:
                         item = self.input.get_nowait()
-                        ws.send(flac_frame(item) if self.flac_up and isinstance(item, bytes) else item)
+                        if REALTIME and isinstance(item, bytes):
+                            for start in range(0, len(item), 6400):
+                                ws.send(item[start:start + 6400])
+                        elif commands:
+                            ws.send(flac_frame(item) if self.flac_up and isinstance(item, bytes) else item)
                     except queue.Empty:
                         if self.known_queue and deadline is None:  # no audio waiting: the next known batch
                             ws.send(self.known_queue.popleft())
@@ -455,13 +503,14 @@ class Session(BaseSession):
                     self.restore_audio(event)
                     if not self.known_answered(event):
                         continue
-                    with self.admission_lock:
-                        visible = self.speaker_admission.filter_event(event) if self.speaker_admission else event
-                        notice = self.speaker_admission.notice() if self.speaker_admission else None
-                    if visible is not None:
-                        self.emit(visible)
-                    if notice:
-                        self.emit(notice)
+                    for message in solution_events(event) if REALTIME else [event]:
+                        with self.admission_lock:
+                            visible = self.speaker_admission.filter_event(message) if self.speaker_admission else message
+                            notice = self.speaker_admission.notice() if self.speaker_admission else None
+                        if visible is not None:
+                            self.emit(visible)
+                        if notice:
+                            self.emit(notice)
                     if event.get('type') == 'error' and event.get('code') == 'gateway_closed':
                         self.gateway_closed = True
                     if event.get('type') == 'done':

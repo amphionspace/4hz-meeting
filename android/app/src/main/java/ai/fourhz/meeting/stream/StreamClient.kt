@@ -1,5 +1,6 @@
 package ai.fourhz.meeting.stream
 
+import ai.fourhz.meeting.data.StreamEndpoint
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -24,8 +25,12 @@ class StreamClient(
     private val onEvent: (String) -> Unit,
     private val onFailure: (StreamFailure) -> Unit,
     private val onClosed: () -> Unit,
+    private val hotwords: List<String> = emptyList(),
 ) {
+    private val realtime = StreamEndpoint.realtime(url)
+    @Volatile private var commands = !realtime
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
@@ -38,16 +43,44 @@ class StreamClient(
     @Volatile private var finished = false
 
     fun connect() {
-        val target = if ("sample_rate=" in url) url else url + (if ("?" in url) "&" else "?") + "sample_rate=16000"
-        val request = Request.Builder().url(target).header("Authorization", "Bearer $key").build()
+        val target = if (realtime || "sample_rate=" in url) url else url + (if ("?" in url) "&" else "?") + "sample_rate=16000"
+        val request = Request.Builder().url(target).apply {
+            if (!realtime) header("Authorization", "Bearer $key")
+        }.build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (realtime) {
+                    val start = JSONObject().put("type", "start").put("api_key", key)
+                        .put("sample_rate", 16000).put("latency", "low").put("long_session", true)
+                        .put("continue_on_target_error", true).put("known_speakers", true)
+                    if (hotwords.isNotEmpty()) start.put("hotwords", JSONArray(hotwords.take(30)))
+                    webSocket.send(start.toString())
+                }
+            }
+
             override fun onMessage(webSocket: WebSocket, text: String) {
-                if (!ready && text.contains("\"ready\"")) ready = true
-                onEvent(text)
+                if (finished) return
+                val event = runCatching { JSONObject(text) }.getOrNull()
+                when (event?.optString("type")) {
+                    "ready" -> {
+                        commands = !realtime || event.optJSONObject("options")?.optBoolean("known_speakers") == true
+                        ready = true
+                    }
+                    "error", "cancelled", null -> if (realtime || !ready) {
+                        finished = true
+                        val failure = when (event?.optInt("code")) {
+                            401, 403 -> StreamFailure.UNAUTHORIZED
+                            else -> if (ready) StreamFailure.CLOSED else StreamFailure.UNREACHABLE
+                        }
+                        onFailure(failure)
+                        webSocket.close(1000, null)
+                        return
+                    }
+                }
+                if (event != null) onEvent(text)
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                android.util.Log.w("MeetingStream", "connection failed: http=${response?.code} ${t.javaClass.simpleName}: ${t.message}")
                 if (finished) return
                 finished = true
                 onFailure(if (response?.code == 401 || response?.code == 403) StreamFailure.UNAUTHORIZED else if (ready) StreamFailure.CLOSED else StreamFailure.UNREACHABLE)
@@ -79,6 +112,10 @@ class StreamClient(
     fun textBacklog(): Long = backlog().second
 
     @Synchronized private fun sendJson(json: JSONObject) {
+        if (realtime) when (json.optString("type")) {
+            "llm", "hotwords" -> return
+            "known_speakers", "confirm_known", "reject_known", "merge_speakers" -> if (!commands) return
+        }
         val text = json.toString()
         if (socket?.send(text) == true) { enqueued += text.toByteArray().size; frames.addLast(enqueued to 0) }
     }

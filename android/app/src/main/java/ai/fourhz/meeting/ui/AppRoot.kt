@@ -1,6 +1,8 @@
 package ai.fourhz.meeting.ui
 
 import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.data.MemoryQuery
+import androidx.compose.foundation.lazy.rememberLazyListState
 import ai.fourhz.meeting.service.MeetingController
 import ai.fourhz.meeting.service.MeetingService
 import ai.fourhz.meeting.service.Phase
@@ -40,7 +42,7 @@ sealed interface Route {
     data class Connect(val fromSettings: Boolean) : Route
     data object Home : Route
     data object Settings : Route
-    data class Detail(val id: String, val remembered: Int = 0, val summaryTab: Boolean = false) : Route
+    data class Detail(val id: String, val remembered: Int = 0, val summaryTab: Boolean = false, val line: Int? = null, val summaryId: String? = null) : Route
 }
 
 @Composable
@@ -48,6 +50,9 @@ fun AppRoot(app: MeetingApp) {
     val context = LocalContext.current
     val live by MeetingController.state.collectAsStateWithLifecycle()
     var route by remember { mutableStateOf(if (!app.settings.privacyAccepted) Route.Welcome else Route.Home as Route) }
+    var search by remember { mutableStateOf<MemoryQuery?>(null) }
+    val results = rememberLazyListState()
+    val history = rememberLazyListState()
     var refresh by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf<Ask?>(null) }
 
@@ -88,14 +93,18 @@ fun AppRoot(app: MeetingApp) {
         if (live.imported) ImportScreen(live) else LiveScreen(live, app.settings.readySeconds, app.settings)
     } else when (val r = route) {
         Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }
-        is Route.Connect -> ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = Route.Home }, onDone = { route = Route.Home })
-        is Route.Detail -> DetailScreen(app, r.id, r.remembered, r.summaryTab, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
+        is Route.Connect -> {
+            val parent = if (r.fromSettings) Route.Settings else Route.Home
+            ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = parent }, onDone = { route = parent })
+        }
+        is Route.Detail -> DetailScreen(app, r.id, r.remembered, r.summaryTab, r.line, r.summaryId, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
             ask = Ask.ConfirmImport(uri, title, retranscribe = true)
         }, onOpenSettings = { route = Route.Settings })
-        // 主界面只有会议：会议列表占满屏幕，设置从右上角进入（低频，不占底部导航）
         Route.Home -> MeetingListScreen(app, refresh, Modifier.navigationBarsPadding(), error = live.error, onDismissError = MeetingController::clearError,
+            query = search, results = results, history = history, onQuery = { search = it },
+            onResult = { route = Route.Detail(it.meeting.id, line = it.lineIndex, summaryId = it.summary?.id) },
             onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) }, onSettings = { route = Route.Settings })
-        Route.Settings -> SettingsScreen(app, Modifier.navigationBarsPadding(), onBack = { route = Route.Home; refresh++ },
+        Route.Settings -> SettingsScreen(app, Modifier.navigationBarsPadding(), onStart = ::startMeeting, onBack = { route = Route.Home; refresh++ },
             onConnect = { route = Route.Connect(fromSettings = true) }, onCleared = { refresh++ })
     }
 

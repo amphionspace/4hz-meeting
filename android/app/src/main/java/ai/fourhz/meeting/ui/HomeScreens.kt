@@ -3,6 +3,13 @@ package ai.fourhz.meeting.ui
 import ai.fourhz.meeting.BuildConfig
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.data.Meeting
+import ai.fourhz.meeting.data.StreamEndpoint
+import ai.fourhz.meeting.data.MeetingMemory
+import ai.fourhz.meeting.data.MemoryQuery
+import ai.fourhz.meeting.data.MemoryHit
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import ai.fourhz.meeting.data.MeetingStatus
 import ai.fourhz.meeting.data.Settings
 import ai.fourhz.meeting.stream.MeetingReducer
@@ -45,8 +52,10 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -62,7 +71,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -97,13 +105,17 @@ const val SOURCE_URL = "https://github.com/amphionspace/4hz-meeting"
 
 @Composable
 fun WelcomeScreen(onContinue: () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Spacer(Modifier.height(32.dp))
-        Text("4Hz 会议", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text("自动分辨谁在说话，按人出文字。", style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(8.dp))
-        PrivacyText()
-        Spacer(Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Gap(16)
+            Icon(Icons.Outlined.Forum, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            Text("4Hz 会议", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text("按人记录发言，随时查找和回听原话。", style = MaterialTheme.typography.titleMedium)
+            HorizontalDivider()
+            Text("录音与隐私", style = MaterialTheme.typography.titleSmall)
+            PrivacyText()
+            Gap(12)
+        }
         Button(onContinue, Modifier.fillMaxWidth().height(52.dp)) { Text("继续") }
     }
 }
@@ -111,7 +123,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "开启「人物识别」后，开会时会把记住的人的声音发给转写服务用来认人，文字也会发给你选的大模型用来认名字", "录音、文字、总结、记住的人只保存在这台手机上"))
+        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "认人开启时，会把已记住的声音发给转写服务比对。请先取得与会者同意", "会议记录保存在本机，搜索在本机完成"))
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -122,6 +134,7 @@ fun PrivacyText() {
 fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     var url by remember { mutableStateOf(settings.streamUrl) }
     var key by remember { mutableStateOf(settings.apiKey) }
+    var advanced by remember { mutableStateOf(url != BuildConfig.DEFAULT_STREAM_URL) }
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -129,10 +142,41 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("连接转写服务") }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
-        Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            OutlinedTextField(url, { url = it; error = null }, Modifier.fillMaxWidth(), label = { Text("服务地址") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth(), label = { Text("API Key") }, singleLine = true,
+        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp)
+            .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val host = Uri.parse(url).host.orEmpty()
+            val label = when (host) {
+                "solution.preview.fourhz.cn" -> "4Hz 预览服务"
+                "solution.test.fourhz.cn" -> "4Hz 测试服务"
+                "solution.fourhz.cn" -> "4Hz 正式服务"
+                else -> "自定义服务"
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleMedium)
+                    Text(host, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton({ advanced = !advanced }, enabled = !testing) { Text(if (advanced) "收起地址" else "修改地址") }
+            }
+            if (advanced) {
+                OutlinedTextField(url, {
+                    if (it != url) key = ""
+                    url = it
+                    error = null
+                }, Modifier.fillMaxWidth(), enabled = !testing, label = { Text("服务地址") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                TextButton({
+                    url = BuildConfig.DEFAULT_STREAM_URL
+                    key = ""
+                    error = null
+                    advanced = false
+                }, enabled = !testing) { Text("恢复默认地址") }
+            }
+            Text("使用当前服务签发的 API Key。连接成功后，密钥会加密保存在本机。",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth(), enabled = !testing,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                label = { Text("API Key") }, singleLine = true,
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (show) "隐藏" else "显示") } })
             val context = LocalContext.current
@@ -142,11 +186,19 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
                 Spacer(Modifier.size(6.dp)); Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             } }
             Button(enabled = !testing && url.isNotBlank() && key.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
+                if (!StreamEndpoint.allowed(url.trim(), BuildConfig.DEFAULT_STREAM_URL)) {
+                    error = "请使用默认地址，或输入有效的 wss:// 自建服务地址"
+                    return@Button
+                }
                 testing = true; error = null
                 scope.launch {
                     val result = testConnection(url.trim(), key.trim())
                     testing = false
-                    if (result == null) { settings.streamUrl = url; settings.apiKey = key; onDone() }
+                    if (result == null) {
+                        runCatching { settings.saveConnection(url, key) }
+                            .onSuccess { onDone() }
+                            .onFailure { error = "密钥保存失败，请解锁手机后重试" }
+                    }
                     else error = when (result) {
                         StreamFailure.UNAUTHORIZED -> "Key 无效，请检查后重试"
                         else -> "连不上服务：检查地址是否正确、网络是否可用"
@@ -163,10 +215,13 @@ suspend fun testConnection(url: String, key: String): StreamFailure? = withConte
     val outcome = withTimeoutOrNull(15_000) {
         suspendCancellableCoroutine<Result<Unit>> { cont ->
             var client: StreamClient? = null
-            fun finish(value: Result<Unit>) { if (cont.isActive) cont.resume(value) }
+            val completed = java.util.concurrent.atomic.AtomicBoolean()
+            fun finish(value: Result<Unit>) {
+                if (completed.compareAndSet(false, true)) cont.resume(value)
+            }
             client = StreamClient(url, key,
-                onEvent = { if (it.contains("\"ready\"")) { finish(Result.success(Unit)); client?.cancel() } },
-                onFailure = { finish(Result.failure(FailureException(it))) },
+                onEvent = { if (org.json.JSONObject(it).optString("type") == "ready") { finish(Result.success(Unit)); client?.cancel() } },
+                onFailure = { finish(Result.failure(FailureException(it))); client?.cancel() },
                 onClosed = { finish(Result.failure(FailureException(StreamFailure.UNREACHABLE))) })
             cont.invokeOnCancellation { client?.cancel() }
             try { client!!.connect() } catch (e: IllegalArgumentException) { finish(Result.failure(FailureException(StreamFailure.UNREACHABLE))) }
@@ -190,15 +245,26 @@ fun statusLabel(m: Meeting): String? = when (m.status) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: String?, onDismissError: () -> Unit,
+                      query: MemoryQuery?, results: LazyListState, history: LazyListState,
+                      onQuery: (MemoryQuery?) -> Unit, onResult: (MemoryHit) -> Unit,
                       onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit, onSettings: () -> Unit) {
     var version by remember { mutableStateOf(0) }
     val jobs by ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle()
     // 总结跑完后刷新预览
     val finished = jobs.count { it.value.running }
-    val meetings = remember(refresh, version, finished) { app.store.list() }
-    val previews = remember(meetings) { meetings.associate { m -> m.id to (app.store.summaries(m.id).firstOrNull()?.let { plainPreview(it.text) } to (app.store.summaries(m.id).size)) } }
-    var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
+    var memories by remember { mutableStateOf<List<MeetingMemory>?>(null) }
+    LaunchedEffect(refresh, version, finished) {
+        memories = withContext(Dispatchers.IO) {
+            app.store.list().map { MeetingMemory(it, app.store.summaries(it.id)) }
+        }
+    }
+    if (query != null) {
+        MemorySearchScreen(memories, results, query, onChange = {
+            results.requestScrollToItem(0)
+            onQuery(it)
+        }, onBack = { onQuery(null) }, onOpen = onResult)
+        return
+    }
     var action by remember { mutableStateOf<Meeting?>(null) }
     var renaming by remember { mutableStateOf<Meeting?>(null) }
     var deleting by remember { mutableStateOf<Meeting?>(null) }
@@ -213,16 +279,17 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
         s.updateCheckedAt = System.currentTimeMillis()
         if (ai.fourhz.meeting.data.Updates.isNewer(r.version) && s.updateSeen != r.version) update = r
     }
-    val shown = if (query.isBlank()) meetings else meetings.filter { m -> m.title.contains(query, true) || m.speakers.any { it.name.contains(query, true) } || m.lines.any { it.text.contains(query, true) } }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TopAppBar(title = {
-            if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜标题、人名、发言内容") }, singleLine = true)
-            else Text("会议")
-        }, actions = {
-            IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, if (searching) "关闭搜索" else "搜索") }
-            if (!searching) IconButton(onSettings) { Icon(Icons.Outlined.Settings, "设置") }
+        TopAppBar(title = { Text("我的会议", fontWeight = FontWeight.SemiBold) }, actions = {
+            if (app.settings.supportsVoices && app.settings.configured) VoicePicker(app.settings)
+            TextButton(onImport) {
+                Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("导入")
+            }
         }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+        MemorySearchBar { onQuery(MemoryQuery()) }
         error?.let { Banner(it, "知道了", onDismissError) }
         update?.let { r -> Banner("有新版本 ${r.version}，覆盖安装后会议记录都保留", "查看", {
             app.settings.updateSeen = r.version; update = null
@@ -230,7 +297,8 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
         }, icon = Icons.Outlined.NewReleases) }
         if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })
         Box(Modifier.weight(1f)) {
-            if (meetings.isEmpty()) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (memories == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (memories.isNullOrEmpty()) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Forum, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
                 }
@@ -238,24 +306,19 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
                 Text("还没有会议", style = MaterialTheme.typography.titleMedium)
                 Gap(8)
                 Text("开始一场会议，或导入已有的录音。每个人说满约 2 秒清晰的话后，就会按人出文字。", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            } else if (shown.isEmpty()) Text("没有找到「$query」", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            } else LazyColumn(state = history, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 var lastDay = ""
-                for (m in shown) {
+                for ((m, summaries) in memories.orEmpty()) {
                     val day = dayLabel(m.createdAt)
                     if (day != lastDay) { lastDay = day; item(key = "d$day") { Text(day, Modifier.padding(top = 8.dp, start = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     item(key = m.id) {
-                        val (preview, count) = previews[m.id] ?: (null to 0)
-                        MeetingCard(m, preview, count, jobs[m.id], Modifier.animateItem(), onOpen = { onOpen(m.id) }, onMore = { action = m })
+                        val preview = summaries.firstOrNull()?.let { plainPreview(it.text) }
+                        MeetingCard(m, preview, summaries.size, jobs[m.id], Modifier.animateItem(), onOpen = { onOpen(m.id) }, onMore = { action = m })
                     }
                 }
             }
         }
-        // 两个主入口常驻底部：开会和导入同等重要，不藏在菜单里
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onImport, Modifier.weight(1f).height(52.dp)) { Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("导入录音") }
-            Button(onStart, Modifier.weight(1.4f).height(52.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("开始会议", style = MaterialTheme.typography.titleSmall) }
-        }
+        MeetingBar(false, onStart, onSettings)
     }
 
     action?.let { m ->
@@ -277,18 +340,41 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
 
 /** 会议卡片：标题和时间、时长人数、总结或发言的预览、状态标签；点开详情，右侧「⋯」是更多操作。 */
 @Composable
+internal fun MeetingBar(myPage: Boolean, onStart: () -> Unit, onSwitch: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        @Composable
+        fun Tab(label: String, icon: ImageVector, selected: Boolean) {
+            val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(Modifier.weight(1f).selectable(selected, role = Role.Tab) { if (!selected) onSwitch() }
+                .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, null, tint = tint)
+                Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Tab("会议", Icons.Outlined.FolderOpen, !myPage)
+        Button(onStart, Modifier.heightIn(min = 50.dp).widthIn(max = 180.dp)) {
+            Icon(Icons.Outlined.Mic, null, Modifier.size(22.dp))
+            Spacer(Modifier.size(6.dp))
+            Text("开始会议", style = MaterialTheme.typography.titleSmall)
+        }
+        Tab("我的", Icons.Outlined.Person, myPage)
+    }
+}
+
+@Composable
 private fun MeetingCard(m: Meeting, preview: String?, summaries: Int, job: ai.fourhz.meeting.summary.SummaryJob?, modifier: Modifier, onOpen: () -> Unit, onMore: () -> Unit) {
     val text = preview ?: m.lines.firstOrNull { it.text.isNotBlank() }?.let { "${m.speakerName(it.speakerId)}：${it.text}" }
     Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape)
         .clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(m.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onMore, Modifier.size(36.dp)) { Icon(Icons.Outlined.MoreVert, "更多操作", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(m.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            IconButton(onMore) { Icon(Icons.Outlined.MoreVert, "更多操作", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Column(Modifier.padding(end = 12.dp)) {
             val names = m.speakers.map { it.name }.filterNot { it.startsWith("说话人") }.take(3)
-            Text(listOfNotNull(durationLabel(m.durationSeconds), "${m.speakers.size} 人".takeIf { m.speakers.isNotEmpty() }, names.joinToString("、").ifEmpty { null }).joinToString(" · "),
+            val time = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt))
+            Text(listOfNotNull(time, durationLabel(m.durationSeconds), "${m.speakers.size} 人".takeIf { m.speakers.isNotEmpty() }, names.joinToString("、").ifEmpty { null }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             text?.let { Gap(8); Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             val tags = buildList<@Composable () -> Unit> {
