@@ -189,8 +189,8 @@
   let speakers = [];
   // 本场手动移除的说话人（短编号）：说话人面板、正文和分栏里都不再出现。
   const removedSpeakers = new Set();
-  function removeSpeaker(id, name) {
-    if (!window.confirm(`移除说话人「${name}」？\n之后他说的话不显示、不保存；已经转写的文字保留。\n可在说话人面板的「已移除」里加回。`)) return;
+  async function removeSpeaker(id, name) {
+    if (!await window.confirmAction(`移除说话人「${name}」？`, '之后他说的话不显示、不保存；已经转写的文字保留。\n可在说话人面板的「已移除」里加回。', '移除')) return;
     removedSpeakers.add(String(id));
     const person = lastMeeting?.roster.find(item => lastMeeting.short(item.id) === String(id));
     if (person) lastMeeting.removeSpeaker(person.id);
@@ -216,9 +216,10 @@
     renderCards();
     showText?.();
   }
-  function purgeSpeaker(id, name) {
+  async function purgeSpeaker(id, name) {
+    if (!removedEntry(id) || !await window.confirmAction(`彻底移除「${name}」？`, '到现在为止他说的话都删掉、不保存，名单、正文、分栏里都不再有他。\n他之后再开口，会当作新出现的人重新加进来。', '彻底移除')) return;
     const entry = removedEntry(id);
-    if (!entry || !window.confirm(`彻底移除「${name}」？\n到现在为止他说的话都删掉、不保存，名单、正文、分栏里都不再有他。\n他之后再开口，会当作新出现的人重新加进来。`)) return;
+    if (!entry) return;
     lastMeeting.purgeSpeaker(entry.id);
     removedSpeakers.delete(String(id));  // 不再挡着：他之后再开口，名单、分栏里都会重新出现
     byId('recordRemovedStatus').textContent = '';
@@ -246,11 +247,11 @@
     cancel.onclick = () => row.remove();
     ok.onclick = async () => {
       const target = others.find(speaker => speaker.id === pick.value);
-      if (!target || !window.confirm(`把「${name}」合并到「${target.name}」？\n两个人的话都归到「${target.name}」，之后按一个人识别；名字用「${target.name}」。`)) return;
+      if (!target || !await window.confirmAction(`把「${name}」合并到「${target.name}」？`, `两个人的话都归到「${target.name}」，之后按一个人识别；名字用「${target.name}」。`, '合并', false)) return;
       ok.disabled = true;
       const from = lastMeeting?.idOf?.(id), into = lastMeeting?.idOf?.(target.id);
       const result = from && into ? await lastMeeting.mergeSpeakers(from, into) : {ok: false};
-      if (!result.ok) { ok.disabled = false; window.showMessage?.(result.reason || '没有合并成功，请稍后再试。'); return; }
+      if (!result.ok) { ok.disabled = false; window.showMessage?.(result.reason || '没有合并成功，请稍后再试。', 'error'); return; }
       removedSpeakers.delete(String(id));
       selectedSpeakers.delete(String(id));
       signature = '';

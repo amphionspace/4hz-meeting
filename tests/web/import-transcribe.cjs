@@ -52,13 +52,15 @@ async function records(page) {
   });
   await page.goto(url + '/?client=desktop');
 
-  // 1. 开着实时转写：确认后按原速转写，播完自动保存
+  // 1. 开着实时转写：确认后按原速转写，播完自动保存。导入入口在「会议」列表头部右侧，开始转写后切回「开始会议」页。
+  await page.locator('#historyNav').click();
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#importButton').click();
   await (await chooser).setFiles({ name: '周会录音.wav', mimeType: 'audio/wav', buffer: wav(4) });
   await page.getByRole('button', { name: '开始转写' }).click();
   await page.waitForFunction(() => document.body.classList.contains('importing'), null, { timeout: 10000 });
   assert.equal(await page.locator('#recordState').textContent(), '导入转写中');
+  assert.equal(await page.locator('#home').isVisible(), true, '开始转写后回到「开始会议」页');
   await page.waitForFunction(() => /\/ 00:04$/.test(document.querySelector('#timer').textContent), null, { timeout: 3000 }); // 计时显示「进度 / 总时长」
   assert.equal(await page.locator('#pauseRecording').isHidden(), true, '导入时没有暂停');
   assert.equal(await page.locator('#recordName').inputValue(), '周会录音', '录音名默认用文件名');
@@ -75,6 +77,7 @@ async function records(page) {
 
   // 2. 关掉实时转写：只保存原音频
   await page.locator('#transcribe').evaluate(el => { el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.locator('#historyNav').click();
   const chooser2 = page.waitForEvent('filechooser');
   await page.locator('#importButton').click();
   await (await chooser2).setFiles({ name: '只存音频.wav', mimeType: 'audio/wav', buffer: wav(2) });
