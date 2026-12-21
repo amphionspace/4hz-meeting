@@ -6,8 +6,6 @@ import ai.fourhz.meeting.device.RecorderAction
 import ai.fourhz.meeting.device.RecorderMode
 import ai.fourhz.meeting.device.RecordingFile
 import ai.fourhz.meeting.device.aipen.AiPenCodec.Cmd
-import android.bluetooth.BluetoothDevice
-import android.content.Context
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,12 +23,12 @@ import java.io.File
  * 断开后实例作废，重连新建。
  */
 internal class AiPenSession(
-    private val context: Context,
-    private val device: BluetoothDevice,
+    private val address: String,
+    connect: (PenLink.Listener) -> PenLink,
     private val scope: CoroutineScope,
     private val log: FrameLog,
     private val listener: Listener,
-) : AiPenTransport.Listener {
+) : PenLink.Listener {
     interface Listener {
         fun onStatus(status: PenStatus)
         /** 看门狗判断链路是否还有应答。 */
@@ -46,7 +44,7 @@ internal class AiPenSession(
         data class Failed(val problem: Problem) : Download
     }
 
-    private val transport = AiPenTransport(this, log)
+    private val transport = connect(this)
     private var watchdog: Job? = null
     private var files = emptyMap<String, PenFile>()
     /** 正在下载的文件；断开时据此通知背贴停止推送。 */
@@ -66,8 +64,8 @@ internal class AiPenSession(
     override fun onLevel(level: Float) = listener.onLevel(level)
 
     suspend fun open(waitForWake: Boolean) {
-        log.event("connect ${device.address} wait=$waitForWake")
-        transport.open(context, device, waitForWake)
+        log.event("connect $address wait=$waitForWake")
+        transport.open(waitForWake)
     }
 
     fun close() {

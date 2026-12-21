@@ -3,6 +3,7 @@ package ai.fourhz.meeting.device
 import ai.fourhz.meeting.device.aipen.AiPenScanner
 import ai.fourhz.meeting.device.aipen.AiPenSession
 import ai.fourhz.meeting.device.aipen.FrameLog
+import ai.fourhz.meeting.device.aipen.PenRadio
 import ai.fourhz.meeting.device.aipen.PenStatus
 import android.content.Context
 import android.net.Uri
@@ -29,9 +30,12 @@ import kotlinx.coroutines.withContext
  * - 事件：[events] 推送录音开始/停止、意外断开，供 service 层编排（设备层不认识会议）。
  * - 并发：同一时刻只跑一个 [Operation]；连接和等待唤醒单独一个任务，不占用操作槽，页面不会被锁住。
  */
-internal class DeviceManager(private val context: Context, private val scope: CoroutineScope) : AiPenSession.Listener {
+internal class DeviceManager(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val scanner: PenRadio = AiPenScanner(context),
+) : AiPenSession.Listener {
     val store = DeviceStore(context)
-    private val scanner = AiPenScanner(context)
     private val _state = MutableStateFlow(DeviceState(known = store.devices()))
     val state: StateFlow<DeviceState> = _state.asStateFlow()
     private val _level = MutableStateFlow(0f)
@@ -121,9 +125,10 @@ internal class DeviceManager(private val context: Context, private val scope: Co
         if (current.link != Link.Idle || current.operation?.task == Task.SAVE) return
         val saved = current.candidates.firstOrNull { it.device.address == address }?.device
             ?: current.known.firstOrNull { it.address == address } ?: return
-        val remote = scanner.remote(address) ?: return notify(Problem.BLUETOOTH_OFF)
+        val log = FrameLog(context.getExternalFilesDir("pen"))
+        val connector = scanner.connector(address, log) ?: return notify(Problem.BLUETOOTH_OFF)
         stopScan()
-        val next = AiPenSession(context, remote, scope, FrameLog(context.getExternalFilesDir("pen")), this)
+        val next = AiPenSession(address, connector, scope, log, this)
         session = next
         update { it.copy(link = if (waitForWake) Link.Waiting(saved) else Link.Connecting(saved), notice = if (waitForWake) it.notice else null) }
         linkJob = scope.launch {
@@ -162,6 +167,13 @@ internal class DeviceManager(private val context: Context, private val scope: Co
                 operation = it.operation?.takeIf { op -> op.task == Task.SAVE },
                 notice = problem?.let { p -> Notice(p, recordingContinues = recording) })
         }
+    }
+
+    /** 清除本机数据：断开并忘记所有设备。设备上的录音不受影响。 */
+    fun reset() {
+        disconnect()
+        store.clear()
+        update { it.copy(known = emptyList(), pulled = null, notice = null) }
     }
 
     fun forget(address: String) {

@@ -27,25 +27,17 @@ import kotlinx.coroutines.sync.withLock
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 internal class AiPenTransport(
-    private val listener: Listener,
+    private val context: Context,
+    private val device: BluetoothDevice,
+    private val listener: PenLink.Listener,
     private val log: FrameLog,
-) : BluetoothGattCallback() {
-    interface Listener {
-        /** 设备主动上报或应答里带的录音状态。 */
-        fun onStatus(status: PenStatus)
-        /** 链路断开；[code] 是系统断开码（8 = 链路超时，设备休眠或离开范围）。 */
-        fun onDisconnected(code: Int)
-        /** 录音中设备约每秒 11 次推送的电平（0..1）。 */
-        fun onLevel(level: Float) {}
-    }
-
-    /** 最近一次收到任何通知的时刻（elapsedRealtime 毫秒），看门狗据此判断是否需要查询。 */
-    @Volatile var lastActivity = android.os.SystemClock.elapsedRealtime()
+) : BluetoothGattCallback(), PenLink {
+    @Volatile override var lastActivity = android.os.SystemClock.elapsedRealtime()
         private set
 
     // 业务应答只有一个等待槽，命令必须串行；传输期间整段持有锁，心跳查询让路。
     private val lock = Mutex()
-    val idle get() = !lock.isLocked
+    override val idle get() = !lock.isLocked
     private var gatt: BluetoothGatt? = null
     private val connected = CompletableDeferred<Unit>()
     private val discovered = CompletableDeferred<Int>()
@@ -57,12 +49,12 @@ internal class AiPenTransport(
     private var stream: Channel<ByteArray>? = null
     private lateinit var primary: Characteristic
     private var secondary: Characteristic? = null
-    var mtu = 23
+    override var mtu = 23
         private set
     val dual get() = secondary != null
 
     /** [waitForWake] 用系统 autoConnect：背贴休眠不广播时挂起等待，按键唤醒后由系统自动连上，不设连接超时。 */
-    suspend fun open(context: Context, device: BluetoothDevice, waitForWake: Boolean = false) {
+    override suspend fun open(waitForWake: Boolean) {
         gatt = device.connectGatt(context, waitForWake, this@AiPenTransport, BluetoothDevice.TRANSPORT_LE,
             BluetoothDevice.PHY_LE_1M_MASK, Handler(Looper.getMainLooper()))
         if (waitForWake) connected.await() else withTimeout(20000L) { connected.await() }
@@ -115,7 +107,7 @@ internal class AiPenTransport(
         }
     }
 
-    suspend fun command(code: Int, data: ByteArray = byteArrayOf(), reply: Boolean = true, wait: Long = 2200L): ByteArray? =
+    override suspend fun command(code: Int, data: ByteArray, reply: Boolean, wait: Long): ByteArray? =
         lock.withLock { exchange(code, data, reply, wait) }
 
     private suspend fun exchange(code: Int, data: ByteArray, reply: Boolean, wait: Long): ByteArray? {
@@ -130,7 +122,7 @@ internal class AiPenTransport(
         }
     }
 
-    suspend fun <T> receive(code: Int, data: ByteArray, read: suspend (Channel<ByteArray>) -> T): T = lock.withLock {
+    override suspend fun <T> receive(code: Int, data: ByteArray, read: suspend (Channel<ByteArray>) -> T): T = lock.withLock {
         val inbox = Channel<ByteArray>(512)
         stream = inbox
         try {
@@ -142,7 +134,7 @@ internal class AiPenTransport(
         }
     }
 
-    fun close(cancel: PenFile? = null) {
+    override fun close(cancel: PenFile?) {
         val client = gatt ?: return
         if (cancel != null) runCatching { send(AiPenCodec.Cmd.DOWNLOAD, cancel.request(cancel = true)) }
         gatt = null

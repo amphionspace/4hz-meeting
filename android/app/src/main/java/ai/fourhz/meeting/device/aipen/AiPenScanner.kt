@@ -15,15 +15,14 @@ import android.content.Context
  * 文档允许只按 FFF0 识别，附近其他设备也可能出现，带名称或前缀的标为 [Candidate.isPen]。
  */
 @SuppressLint("MissingPermission")
-internal class AiPenScanner(private val context: Context) {
+internal class AiPenScanner(private val context: Context) : PenRadio {
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private var callback: ScanCallback? = null
     private val found = linkedMapOf<String, BluetoothDevice>()
 
-    val available get() = adapter?.isEnabled == true
+    override val available get() = adapter?.isEnabled == true
 
-    /** 开始扫描；蓝牙不可用返回 false，缺权限抛 [SecurityException]。 */
-    fun start(onFound: (Candidate) -> Unit, onFailed: () -> Unit): Boolean {
+    override fun start(onFound: (Candidate) -> Unit, onFailed: () -> Unit): Boolean {
         stop()
         found.clear()
         val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: return false
@@ -43,15 +42,17 @@ internal class AiPenScanner(private val context: Context) {
         return true
     }
 
-    fun stop() {
+    override fun stop() {
         val current = callback ?: return
         callback = null
         runCatching { adapter?.bluetoothLeScanner?.stopScan(current) }
     }
 
-    /** 扫描到的或已保存的设备句柄；已保存的设备不在线时也能拿到，用于等待唤醒。 */
-    fun remote(address: String): BluetoothDevice? =
-        found[address] ?: runCatching { adapter?.takeIf { it.isEnabled }?.getRemoteDevice(address) }.getOrNull()
+    /** 扫描到的或已保存的设备都能建立链路；已保存的设备不在线时也能拿到句柄，用于等待唤醒。 */
+    override fun connector(address: String, log: FrameLog): ((PenLink.Listener) -> PenLink)? {
+        val device = found[address] ?: runCatching { adapter?.takeIf { it.isEnabled }?.getRemoteDevice(address) }.getOrNull() ?: return null
+        return { listener -> AiPenTransport(context, device, listener, log) }
+    }
 
     private fun identify(result: ScanResult): Candidate? {
         val adv = result.scanRecord ?: return null
