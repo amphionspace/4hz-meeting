@@ -108,7 +108,7 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
                 models.isEmpty() && summaries.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("还没有配置大模型", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("总结由你自己的大模型生成（支持 OpenAI 兼容接口）。添加后可以选模板生成，也可以设成会后自动总结。",
+                    Text("总结由你自己的大模型生成（支持常见服务商和兼容接口）。添加后可以选模板生成，也可以设成会后自动总结。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     OutlinedButton(onOpenSettings) { Text("去设置添加") }
