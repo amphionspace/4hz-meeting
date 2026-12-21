@@ -29,10 +29,10 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # 按你的 SDK �
 | `stream/StreamClient.kt` | WebSocket 收发；音频按实时推，积压超过约 2 秒停推（只算音频，不被大的文字帧误判） |
 | `audio/AudioSources.kt` | 麦克风（AudioRecord 16 kHz，可指定收音设备、会中切换、断开自动回到手机麦克风）和导入文件（MediaCodec 解码、下混、重采样） |
 | `audio/InputDevices.kt` | 收音设备列表（手机麦克风、有线耳机、USB、蓝牙），按「类型 + 产品名」记住用户的选择，重新插拔后仍能认出；蓝牙走 SCO |
-| `service/` | 前台服务（锁屏、后台不停）和整场会议的流程：录音落盘 → 转写 → 收尾 → 保存 → 记住有名字的人 |
+| `service/` | 前台服务（锁屏、后台不停）和整场会议的流程：录音落盘 → 转写 → 收尾 → 保存 |
 | `data/` | 设置（Key 用 Keystore 加密；大模型列表每个 Key 单独加密，老版本的单个大模型设置会自动迁移成列表）、会议（JSON + wav；总结单独存 `summaries.json`，后台生成时不会和详情页的改动互相覆盖） |
 | `summary/` | 会议总结：模型 / 模板 / 内置模板、提示词（按人合并转写，超过约 2 万字分段提炼再合并）、OpenAI 兼容接口调用（错误转成可操作的提示）、后台任务（会后自动或手动触发） |
-| `ui/` | 会议列表、会议中、会议详情、人物、设置、收音设备选择（`InputDeviceUi.kt`） |
+| `ui/` | 会议列表、会议中、会议详情、设置（含声纹管理）、收音设备选择（`InputDeviceUi.kt`） |
 
 ## 测试
 

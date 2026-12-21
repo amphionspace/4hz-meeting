@@ -33,12 +33,14 @@
 - `error` 且 `code` 为 `gateway_closed`：服务中途关闭会话，之后的音频不再处理；保留已出的文字，会后标「转写不完整」。
 - 编号形如 `spk_<毫秒>_<UUID>`，不透明；界面按第一次出现的顺序显示为「说话人 1、2、3」。
 
-## 跨会议认人
+## 已知说话人
+
+客户端已不做跨会议认人（「人物识别」已于 2026-12-21 下线）。网页版只在断线重连时，把本场会议之前注册好的人作为 `known_speakers` 交给新会话，认出后并回原编号；安卓不发。下面是服务端的协议要点。
 
 - 发 `known_speakers`：`[{id, name, hotwords, audio}]`，`audio` 是单人干净语音的 base64 wav，时长在注册门槛到 30 秒之间，最多 20 位。**有一位不合格整批拒收**，发之前在本地筛干净。
-- `speakers[].known` 不为空：认出了，`known.id` 是你给的 id；`speakers[].suspect` 不为空：疑似，用 `confirm_known` / `reject_known` 回答。
-- 会后 `profiles` 和会中的 `enrollment` 里有每个人的注册音频，可以存下来，下次作为 `known_speakers` 交回去。
+- `speakers[].known` 不为空：认出了，`known.id` 是你给的 id；`speakers[].suspect` 不为空：疑似，服务端支持用 `confirm_known` / `reject_known` 回答，客户端目前不再询问。
+- 会后 `profiles` 和会中的 `enrollment` 里有每个人的注册音频。
 
 ## 隐私
 
-音频会发给服务端（API 会话不落盘）；启用大模型时转写文字会发给那个大模型；记住的人的声音开会时会发给服务端用来认人。这些要在 App 里如实告诉用户。
+音频会发给服务端（API 会话不落盘）；启用大模型时转写文字会发给那个大模型；网页版断线重连时，本场已注册的人的声音会再发给服务端一次。这些要在 App 里如实告诉用户。

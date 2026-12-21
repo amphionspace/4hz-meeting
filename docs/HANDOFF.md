@@ -1,5 +1,7 @@
 # 交接：安卓 App 当前进度（2026-12-02）
 
+> **已下线（2026-12-21）**：文中的「人物识别 / 跨会议认人 / 人物记忆 / 记忆 / 自动认名字」已在安卓和网页下线，相关条目只作历史记录，见 [ui-redesign.md](ui-redesign.md) 3.1 和 `CHANGELOG.md`。
+
 给接手的人或 agent。先读本文件，再看 `CHANGELOG.md`、`android/README.md` 和 `docs/PLAN.md` 第 6 节。
 
 ## 1. 代码在哪
