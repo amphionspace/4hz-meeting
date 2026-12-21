@@ -106,7 +106,7 @@ fun AppRoot(app: MeetingApp) {
 
     if (live.phase != Phase.IDLE) {
         if (live.imported) ImportScreen(live) else LiveScreen(live, app.settings.readySeconds, app.settings)
-    } else if (pen.live != null || pen.handoff != null) {
+    } else if (pen.showing) {
         ai.fourhz.meeting.ui.device.PenMeetingScreen(app)
     } else when (val r = route) {
         Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }

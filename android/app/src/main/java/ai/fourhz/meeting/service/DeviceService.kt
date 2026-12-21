@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -40,16 +41,20 @@ class DeviceService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(NOTIFICATION, first)
             scope.launch {
-                app.penMeetings.state.combine(app.devices.state) { pen, device -> pen to device }.collect { (pen, device) ->
-                    if (!pen.active) { stopSelf(); return@collect }
+                // 设备状态在下载时每秒变化多次：先算出通知文字（进度按 5% 取整），只在文字变化时更新通知。
+                app.penMeetings.state.combine(app.devices.state) { pen, device ->
+                    if (!pen.active) return@combine null
                     val downloading = pen.syncs.firstOrNull { it.phase == SyncPhase.DOWNLOADING }
-                    val text = when {
+                    when {
                         pen.live != null && device.recorder?.mode?.name == "PAUSED" -> "背贴录音已暂停"
+                        pen.live != null && !device.connected -> "背贴录音中 · 背贴未连接"
                         pen.live != null -> "背贴录音中"
-                        downloading != null -> "正在从背贴取回录音 ${((downloading.progress ?: 0f) * 100).toInt()}%"
+                        downloading != null -> "正在从背贴取回录音 ${((downloading.progress ?: 0f) * 20).toInt() * 5}%"
                         else -> "等待从背贴取回录音"
                     }
-                    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION, notification(text))
+                }.distinctUntilChanged().collect { text ->
+                    if (text == null) stopSelf()
+                    else (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION, notification(text))
                 }
             }
         }

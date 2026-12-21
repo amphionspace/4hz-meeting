@@ -29,6 +29,10 @@ internal fun PenSyncBanners(app: MeetingApp) {
     val pen by app.penMeetings.state.collectAsState()
     val device by app.devices.state.collectAsState()
     val recorder = device.recorder
+    pen.notice?.let { Banner("背贴没有开始录音，请检查背贴电量和存储空间后再试", "知道了", { app.penMeetings.clearNotice() }, tone = Tone.ERROR) }
+    pen.live?.takeIf { it.hidden }?.let { live ->
+        Banner(if (live.stopping) "「${live.title}」正在结束，等背贴连上" else "「${live.title}」背贴录音中", "回到会议", { app.penMeetings.show() }, tone = Tone.BRAND)
+    }
     if (pen.live == null && device.connected && recorder != null && recorder.mode != RecorderMode.IDLE) {
         Banner(if (recorder.mode == RecorderMode.PAUSED) "背贴上的录音已暂停" else "背贴正在录音（在背贴上开始的）",
             "作为会议", { app.penMeetings.begin() }, tone = Tone.BRAND)
@@ -40,7 +44,8 @@ internal fun PenSyncBanners(app: MeetingApp) {
             SyncPhase.DOWNLOADING -> Banner("正在从背贴取回「${sync.title}」${sync.progress?.let { " ${(it * 100).toInt()}%" }.orEmpty()}", tone = Tone.BRAND)
             SyncPhase.WAITING_TRANSCRIBE -> Banner("「${sync.title}」已取回，当前转写结束后自动开始", tone = Tone.BRAND)
             SyncPhase.TRANSCRIBING -> Unit // 导入转写页在显示
-            SyncPhase.FAILED -> Banner("「${sync.title}」没能从背贴取回", "重试", { app.penMeetings.retry(sync.file.name) }, tone = Tone.ERROR)
+            SyncPhase.FAILED -> Banner(if (sync.failure == ai.fourhz.meeting.service.SyncFailure.TRANSCRIBE) "「${sync.title}」已取回，没能开始转写" else "「${sync.title}」没能从背贴取回",
+                "重试", { app.penMeetings.retry(sync.file.name) }, tone = Tone.ERROR)
         }
     }
 }

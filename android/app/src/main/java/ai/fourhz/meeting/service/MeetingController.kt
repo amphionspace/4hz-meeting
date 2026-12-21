@@ -109,11 +109,12 @@ object MeetingController {
     fun publishSaved() { saved?.let { s -> saved = null; publish { s } } }
 
     /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
-    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, openSource: () -> AudioSource): String {
+    /** [startedAt]：会议实际开始的时刻（背贴录音取回后导入时是背贴开始录音的时刻），默认现在。 */
+    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, openSource: () -> AudioSource): String {
         stopRequested = false; skipWait = false
         reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
         val id = UUID.randomUUID().toString()
-        val createdAt = System.currentTimeMillis()
+        val createdAt = startedAt ?: System.currentTimeMillis()
         val source = openSource()
         val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
         settings.voiceSelection = emptyMap()

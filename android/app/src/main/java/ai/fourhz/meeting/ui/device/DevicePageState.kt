@@ -4,6 +4,7 @@ import ai.fourhz.meeting.device.DeviceState
 import ai.fourhz.meeting.device.Link
 import ai.fourhz.meeting.device.Notice
 import ai.fourhz.meeting.device.Problem
+import ai.fourhz.meeting.device.RecordingFile
 import ai.fourhz.meeting.device.Task
 import android.os.Build
 import org.json.JSONArray
@@ -66,7 +67,8 @@ private fun Notice.text(waiting: Boolean) = buildString {
     if (waiting && (problem == Problem.ASLEEP || problem == Problem.DROPPED)) append("。按一下背贴按键会自动重新连接")
 }
 
-internal fun DeviceState.toPageJson(denied: Boolean, configured: Boolean, penButton: String): String {
+/** [synced]：这条背贴录音是否已取回并转写过（列表上标「已转写」）。 */
+internal fun DeviceState.toPageJson(denied: Boolean, configured: Boolean, penButton: String, synced: (RecordingFile) -> Boolean = { false }): String {
     fun row(id: String, label: String) = JSONObject().put("id", id).put("label", label)
     val waiting = link is Link.Waiting
     val op = operation
@@ -96,6 +98,7 @@ internal fun DeviceState.toPageJson(denied: Boolean, configured: Boolean, penBut
     files?.let { list ->
         page.put("files", JSONArray(list.map {
             JSONObject().put("name", it.name).put("format", it.format).put("time", it.time).put("seconds", it.seconds).put("size", it.size)
+                .put("synced", synced(it))
         }))
     }
     pulled?.let {

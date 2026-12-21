@@ -222,15 +222,17 @@ private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
     var clearing by remember { mutableStateOf(false) }
     SettingsGroup("数据去向") { Column(Modifier.padding(16.dp)) { PrivacyText() } }
     SettingsGroup {
-        SettingRow(Icons.Outlined.DeleteForever, "清除所有本机数据", "会议、录音、总结、大模型和 Key", titleTone = Tone.ERROR) { clearing = true }
+        SettingRow(Icons.Outlined.DeleteForever, "清除所有本机数据", "会议、录音、总结、大模型、Key 和已连接的背贴", titleTone = Tone.ERROR) { clearing = true }
     }
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清除所有本机数据？") },
-        text = { Text("所有会议录音、文字、总结、大模型和 Key 都会删除，不能恢复。") },
+        text = { Text("所有会议录音、文字、总结、大模型和 Key 都会删除，已连接的背贴也会忘记，不能恢复。背贴上的录音不受影响。") },
         confirmButton = { TextButton({
             val s = app.settings
             app.store.list().forEach { app.store.delete(it.id) }
             // 老版本「人物识别」存下的声音（people/），功能已下线，一并删掉
             java.io.File(app.filesDir, "people").deleteRecursively()
+            // 背贴：忘记设备、同步记录和待转写的副本（背贴上的录音不受影响）
+            app.penMeetings.reset(); app.devices.reset()
             s.clearConnection(); s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false
             clearing = false; onCleared()
         }) { Text("清除", color = MaterialTheme.colorScheme.error) } },

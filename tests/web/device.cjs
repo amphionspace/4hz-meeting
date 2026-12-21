@@ -96,16 +96,19 @@ function fakePen() {
     assert(await panel.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
     if (process.env.PEN_SCREENSHOT) await page.screenshot({path: process.env.PEN_SCREENSHOT});
     const usb = panel.getByRole('switch', {name: 'USB 传输'});
-    await panel.locator('.device-switch[aria-checked="true"]:not([disabled])').waitFor();
+    // 网页版没有自动取回转写，「按键录音自动转写」只在 App 里出现
+    assert.equal(await panel.getByRole('switch', {name: '按键录音自动转写'}).count(), 0);
+    const usbIs = on => panel.locator(`.device-switch[aria-label="USB 传输"][aria-checked="${on}"]:not([disabled])`).waitFor();
+    await usbIs(true);
     await panel.getByText('插线后，电脑可直接读取背贴录音').waitFor();
     const clock = await page.evaluate(() => globalThis.penClock);
     assert.equal(clock.length, 7);
     assert.equal(clock[0], 0x20);
     await usb.click();
-    await panel.locator('.device-switch[aria-checked="false"]:not([disabled])').waitFor();
+    await usbIs(false);
     await panel.getByText('插线时只充电，电脑读取不到录音').waitFor();
     await usb.click();
-    await panel.locator('.device-switch[aria-checked="true"]:not([disabled])').waitFor();
+    await usbIs(true);
     await click('开始录音');
     await panel.getByText('录音中', {exact: true}).waitFor();
     await panel.getByText('停止录音后可查看和下载录音', {exact: false}).waitFor();

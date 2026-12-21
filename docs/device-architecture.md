@@ -18,14 +18,17 @@ ai.fourhz.meeting
 │  ├─ DeviceEvent.kt           事件：RecordingStarted / RecordingStopped / Dropped
 │  ├─ DeviceManager.kt         对外唯一入口（门面）：扫描、连接/等待唤醒、命令、下载；持有 StateFlow<DeviceState> 与事件流
 │  ├─ DeviceStore.kt           持久化：已保存设备、已同步的录音、按键录音策略
+│  ├─ PenRadios.kt             （release/debug 各一份）选用蓝牙扫描器或调试用模拟背贴
 │  └─ aipen/                   AI PEN 协议实现（固件 1.2.5 实测差异见 §5）
+│     ├─ PenLink.kt            传输接口 PenLink（open/command/receive/close）与扫描接口 PenRadio
 │     ├─ AiPenCodec.kt         纯函数：组帧、CRC16、应答解析、状态/电量/容量/USB/时间/列表解析
-│     ├─ AiPenTransport.kt     GATT 连接、订阅、串行命令队列（Mutex）、通知分发
+│     ├─ AiPenTransport.kt     PenLink 的 GATT 实现：连接、订阅、串行命令队列（Mutex）、通知分发
 │     ├─ AiPenSession.kt       一次连接的生命周期：握手、状态归并、看门狗、录音控制确认、列表、下载
 │     ├─ AiPenScanner.kt       扫描与候选排序
 │     └─ FrameLog.kt           收发帧诊断记录（默认关闭）
 ├─ service/
-│  └─ MeetingDeviceLink.kt     会议与设备联动（中介者）：实时会议开始/结束时控制背贴录音，按策略处理按键录音
+│  ├─ PenMeetings.kt           背贴会议与同步（见 §4.1）：用户意图 + 设备状态 → 对账发命令；取回队列
+│  └─ DeviceService.kt         背贴录音/取回期间的前台服务（connectedDevice）
 └─ ui/device/
    ├─ DevicePage.kt            WebView 宿主、权限申请、action → DeviceManager
    └─ DevicePageState.kt       DeviceState → 共享页面 JSON（展示器）
@@ -85,6 +88,11 @@ sealed interface Operation { Connecting; Control; Listing; Downloading(name, pro
 | 去重 | 背贴上的文件保留不删（用户决定）；本机持久化「已同步」集合，键为 地址 + 文件名 + 大小，会议保存成功后才标记；首次连接时把背贴上已有的文件记为已见，不自动转写历史录音 |
 | 进程存活 | 录音和取回阶段都放进前台服务（类型 connectedDevice）；开始时落盘「会议 ↔ 背贴文件名」，重启后靠 0x07 文件名和列表恢复 |
 | 转写排队 | 导入转写是单任务；背贴录音开始不受转写占用影响，取回后的转写排队执行 |
+| 按键录音设置 | 设备页「设备设置 → 按键录音自动转写」，默认开；关掉时录的音记为已见，之后再打开也不会一次补转积压的录音 |
+| 设备页标记 | 已取回转写的录音标「已转写」；只记为已见的历史录音不标 |
+| 清除本机数据 | 同时忘记背贴、同步记录、进行中的背贴会议和本机副本；背贴上的录音不动 |
+
+**对账（PenMeetings.reconcile）**：会议页只记录用户意图（开始、暂停、结束、隐藏），每次设备状态变化时比对「想要的」和「背贴实际的」再发命令，而不是在按钮里直接发。这样可以覆盖：背贴未唤醒时点开始（唤醒后才发 0x80，最多试 3 次，仍不开始就提示）；走远断开时点结束（连回后补发停止）；在背贴上直接停止（连回后按文件名认出这场）；App 被杀后重启（从持久化恢复会议并继续计时）。会议开始时间取用户点开始的时刻，导入后会议时间不变成导入时间。取回先写 `filesDir/pen-sync/<文件名>.part`，完成后改名；转写失败重试时直接用本机副本，转写开始后才标记已同步，导入结束删除副本。
 
 待验证：长录音（≥ 40 分钟）蓝牙下载是否会被 5 分钟休眠打断，必要时改用 0x84 续传偏移或 0x87 Wi‑Fi 传输。
 
@@ -106,9 +114,24 @@ sealed interface Operation { Connecting; Control; Listing; Downloading(name, pro
 
 `FrameLog` 默认关闭，在设备页隐藏入口或调试构建中开启；写入应用外部目录 `files/pen/trace.log`（`adb shell cat /sdcard/Android/data/ai.fourhz.meeting/files/pen/trace.log`），只记十六进制帧，音频包只记包头，在后台线程写入。vivo 等机型屏蔽第三方 App 的 logcat，真机排查依赖这份记录。
 
+### 模拟背贴（仅调试包）
+
+调试包在 `files/pen/simulate.on` 存在时，用 `device/sim/SimulatedPen` 代替蓝牙扫描器。它走同一套 `PenLink` 接口、编出真实帧（分包列表、488 字节音频包、512 字节私有头），状态持久化在 `files/pen/sim/state.json`，所以 App 被杀后背贴状态不丢。音频取 `files/pen/sim.wav`（16 kHz 单声道），没有就生成正弦音。正式包里没有这部分代码。
+
+```sh
+export ANDROID_SERIAL=emulator-5600          # 只对模拟器操作
+D=/sdcard/Android/data/ai.fourhz.meeting/files
+# 先启动一次 App 让它自己建好目录（shell 先建的目录 App 读不到），再推文件
+adb push sim.wav $D/pen/sim.wav && adb push on.txt $D/pen/simulate.on
+adb shell am broadcast -a ai.fourhz.meeting.debug.PEN -p ai.fourhz.meeting --es do button   # 按键：开始/停止
+```
+
+动作：`button` `pause` `wake` `sleep` `near` `away`（走远，背贴继续录）`stop`（在背贴上停止，不连手机）`drop` `files --ei n 60` `rate --ei bps 30000` `sleepAfter --ei s 300` `reset`。转写服务地址和 Key 可推到 `files/debug/connection.key`（一行 Key，读后即删，调试包专用）。
+
 ## 7. 测试
 
 - `AiPenCodec`：真机帧样本（上表各项）做单测。
 - `AiPenSession`：用假的 `AiPenTransport` 驱动状态归并、看门狗、控制确认、休眠断开。
 - 网页 `tests/web/device.cjs`：假背贴覆盖超长状态帧、按键主动上报、走秒、FFE2 音频。
+- 模拟器验收（2026-12-21，调试包 + 模拟背贴）：配对与 5/60 条列表；会议开始/暂停/继续/结束 → 取回 → 去头 → 转写出 2 人 5 句；按键录音自动转写与关闭后不处理；未唤醒点开始 → 按键后真正开始；走远时结束 / 走远时在背贴上停止；录音中与取回中杀进程恢复；取回中背贴休眠后重取；手机会议进行时背贴录音排队；清除本机数据；0.4.9 正式包覆盖升级到 0.5.0。
 - 真机验收矩阵：App 开始/暂停/继续/停止；背贴按键开始/停止；录音中连接；离开页面再回来；休眠后按键自动重连；走远再回来；实时会议联动。

@@ -6,9 +6,7 @@ import android.content.Context
 internal enum class PenButtonPolicy(val key: String) {
     /** 录完自动下载并导入转写（默认）。 */
     IMPORT("import"),
-    /** 开始录音时询问是否同时开实时转写。 */
-    ASK("ask"),
-    /** 不处理，只留在设备上。 */
+    /** 不处理，只留在设备上（可在设备页手动下载）。 */
     NONE("none");
 
     companion object {
@@ -29,23 +27,39 @@ internal class DeviceStore(context: Context) {
     fun forget(address: String) = devices.edit().remove(address).apply()
 
     /**
-     * 已同步（已取回并交给转写）的设备录音。背贴上的文件不删，这个集合是唯一的去重手段。
-     * 键为 地址|文件名|大小；首次连接某台设备时把它上面已有的录音记为已见，不自动转写历史录音。
+     * 已处理的设备录音。背贴上的文件不删，这个集合是唯一的去重手段。
+     * 键为 地址|文件名|大小；值 true = 已取回并交给转写，false = 只记为已见、不自动转写
+     * （首次连接时背贴上已有的录音、按键录音策略为「不处理」时录的音）。
      */
     private val synced = context.getSharedPreferences("device_synced", Context.MODE_PRIVATE)
 
     private fun key(address: String, file: RecordingFile) = "$address|${file.name}|${file.size}"
 
+    /** 已处理（转写过或记为已见），不再自动同步。 */
     fun isSynced(address: String, file: RecordingFile) = synced.contains(key(address, file))
 
+    /** 已取回并交给转写（设备页标「已转写」）。 */
+    fun isTranscribed(address: String, file: RecordingFile) = synced.getBoolean(key(address, file), false)
+
     fun markSynced(address: String, file: RecordingFile) = synced.edit().putBoolean(key(address, file), true).apply()
+
+    fun markSeen(address: String, files: List<RecordingFile>) =
+        synced.edit().apply { files.forEach { if (!synced.contains(key(address, it))) putBoolean(key(address, it), false) } }.apply()
 
     /** 第一次读到这台设备的列表时调用：已有录音全部记为已见。返回是否是第一次。 */
     fun baseline(address: String, files: List<RecordingFile>): Boolean {
         val flag = "baseline|$address"
         if (synced.contains(flag)) return false
-        synced.edit().apply { files.forEach { putBoolean(key(address, it), true) } }.putBoolean(flag, true).apply()
+        markSeen(address, files)
+        synced.edit().putBoolean(flag, true).apply()
         return true
+    }
+
+    /** 清除本机数据时：忘记所有设备、同步记录和设置。 */
+    fun clear() {
+        devices.edit().clear().apply()
+        synced.edit().clear().apply()
+        prefs.edit().clear().apply()
     }
 
     var penButton: PenButtonPolicy

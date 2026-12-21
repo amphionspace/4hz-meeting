@@ -126,7 +126,8 @@ internal fun DevicePage(app: MeetingApp, onConnect: () -> Unit, onOpenSettings: 
         }
     }
     var ready by remember { mutableStateOf(false) }
-    val json = state.toPageJson(denied, app.settings.configured, penButton.key)
+    val address = state.device?.address
+    val json = state.toPageJson(denied, app.settings.configured, penButton.key) { f -> address != null && devices.store.isTranscribed(address, f) }
     AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
         WebView(ctx).apply {
             settings.javaScriptEnabled = true

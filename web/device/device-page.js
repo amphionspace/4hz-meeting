@@ -371,7 +371,11 @@ function mountDevicePage(root, send) {
       if (!state.cancel) item$.append(note('取消会断开背贴连接。', 'device-tiny'));
       return item$;
     }
-    if (downloadState.done.has(plain(item.name)) || item.downloaded) {
+    if (item.synced && !downloadState.done.has(plain(item.name)) && !item.downloaded) {
+      // 已经自动取回并转写过：标出来，仍可手动下载原文件
+      metaLine.replaceChildren(block('device-tag', icon('check'), element('span', '已转写')), document.createTextNode(' · ' + meta));
+      row.append(button('下载', 'fetch', item.name, 'device-quiet device-small'));
+    } else if (downloadState.done.has(plain(item.name)) || item.downloaded) {
       metaLine.replaceChildren(block('device-tag', icon('check'), element('span', '已下载')), document.createTextNode(' · ' + meta));
       row.append(button('重新下载', 'fetch', item.name, 'device-quiet device-small'));
     } else {
@@ -427,6 +431,28 @@ function mountDevicePage(root, send) {
     if (actions.childElementCount) card.append(actions);
     return card;
   }
+  function settingSwitch(label, on, onToggle) {
+    const toggle = element('button', null, 'device-switch');
+    toggle.type = 'button';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(on));
+    toggle.setAttribute('aria-label', label);
+    toggle.append(element('span', null, 'device-switch-thumb'));
+    toggle.onclick = onToggle;
+    return toggle;
+  }
+  function settingsBlock(usb, penButton) {
+    const rows = [];
+    // 背贴按键录音（仅原生 App 提供）：默认连上后自动取回并转写；关掉后只留在背贴上
+    const auto = penButton !== 'none';
+    if (penButton != null) rows.push(block('device-row device-setting',
+      block('device-name', element('strong', '按键录音自动转写'),
+        note(auto ? '在背贴上按键录的音，连上手机后自动取回并转写' : '按键录的音只保存在背贴上，可在上方手动下载')),
+      settingSwitch('按键录音自动转写', auto, () => send('penButton', auto ? 'none' : 'import'))));
+    if (usb != null) rows.push(usbBlock(usb));
+    if (!rows.length) return null;
+    return block('device-section', section('设备设置'), block('device-card device-list', ...rows));
+  }
   function usbBlock(usb) {
     const toggle = element('button', null, 'device-switch');
     toggle.type = 'button';
@@ -437,10 +463,9 @@ function mountDevicePage(root, send) {
     toggle.disabled = Boolean(state.busy);
     toggle.append(element('span', null, 'device-switch-thumb'));
     toggle.onclick = () => send('usb', usb ? 0 : 1);
-    const row = block('device-row device-setting',
+    return block('device-row device-setting',
       block('device-name', element('strong', 'USB 传输'),
         note(usb ? '插线后，电脑可直接读取背贴录音' : '插线时只充电，电脑读取不到录音')), toggle);
-    return block('device-section', section('设备设置'), block('device-card', row));
   }
 
   // ---------- 渲染：按区块签名复用节点，避免扫描或下载时整页重绘、焦点丢失 ----------
@@ -493,7 +518,8 @@ function mountDevicePage(root, send) {
         if (state.download) nodes.push(piece('download', [state.download, state.importLabel, state.configured, uiBusy], () => downloadBlock(state)));
         nodes.push(piece('files', [state.files, state.status?.mode, state.progress, state.downloading, fetching,
           state.cancel, state.busy, limit, [...(fetched.get(state.device) || [])]], () => filesBlock(state)));
-        if (state.usb != null) nodes.push(piece('usb', [state.usb, uiBusy], () => usbBlock(state.usb)));
+        if (state.usb != null || state.penButton != null)
+          nodes.push(piece('settings', [state.usb, state.penButton, uiBusy], () => settingsBlock(state.usb, state.penButton)));
       }
     } else {
       if (state.download) nodes.push(piece('download', [state.download, state.importLabel, state.configured, uiBusy], () => downloadBlock(state)));

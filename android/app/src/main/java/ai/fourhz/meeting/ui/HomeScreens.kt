@@ -121,7 +121,8 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "会议记录保存在本机"))
+        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "会议记录保存在本机",
+            "录音背贴的录音保存在背贴上，取回转写后不会从背贴删除"))
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -41,6 +41,7 @@ class MeetingService : Service() {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: ""
         // 导入时用户可以单独选总结方式："off" 不总结，"模板id|模型id" 用指定的；没给就按设置里的会后自动总结
         val summary = intent?.getStringExtra(EXTRA_SUMMARY)
+        val startedAt = intent?.getLongExtra(EXTRA_STARTED, 0L)?.takeIf { it > 0 }
         createChannel()
         val type = if (importUri != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, notification(if (importUri != null) "正在准备导入的录音" else "会议录音中", 0, 0), type)
@@ -54,7 +55,7 @@ class MeetingService : Service() {
         val plan = chosen ?: auto
         Thread({
             try {
-                val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name) {
+                val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name, startedAt) {
                     if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, s.inputDevice)
                 }
                 if (plan != null && app.store.load(id)?.lines?.any { it.text.isNotBlank() } == true)
@@ -76,11 +77,17 @@ class MeetingService : Service() {
                     else -> "会议录音中 ${MeetingReducer.clock(s.elapsed)}"
                 }
                 val total = s.total?.toInt() ?: 0
+                // 状态每秒会发布多次，只在通知内容变化时更新，避免超过系统每秒 5 次的上限被丢弃
+                val shown = Triple(text, s.elapsed.toInt(), total)
+                if (shown == lastShown) return@collect
+                lastShown = shown
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION, notification(text, s.elapsed.toInt(), total))
             }
         }
         return START_NOT_STICKY
     }
+
+    private var lastShown: Triple<String, Int, Int>? = null
 
     override fun onDestroy() {
         wakeLock?.let { if (it.isHeld) it.release() }
@@ -114,12 +121,15 @@ class MeetingService : Service() {
         private const val EXTRA_IMPORT = "import"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_SUMMARY = "summary"
+        private const val EXTRA_STARTED = "started"
 
         fun startMeeting(context: Context) = context.startForegroundService(Intent(context, MeetingService::class.java))
         /** [summary]："off" 不总结；"模板id|模型id" 转写完用它们总结；null 按设置里的「会后自动总结」。 */
-        fun startImport(context: Context, uri: Uri, title: String, summary: String?) =
+        /** [startedAt]：录音实际开始的时刻，会议列表按它显示时间（背贴录音用）。 */
+        fun startImport(context: Context, uri: Uri, title: String, summary: String?, startedAt: Long? = null) =
             context.startForegroundService(Intent(context, MeetingService::class.java).putExtra(EXTRA_IMPORT, uri.toString()).putExtra(EXTRA_TITLE, title)
-                .apply { if (summary != null) putExtra(EXTRA_SUMMARY, summary) })
+                .apply { if (summary != null) putExtra(EXTRA_SUMMARY, summary) }
+                .apply { if (startedAt != null) putExtra(EXTRA_STARTED, startedAt) })
         fun stop(context: Context) = context.startService(Intent(context, MeetingService::class.java).setAction(ACTION_STOP))
     }
 }
