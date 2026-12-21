@@ -81,5 +81,8 @@ fun MeetingTheme(content: @Composable () -> Unit) {
         surfaceContainerLowest = Color.White, surfaceContainerLow = Palette.page, surfaceContainer = Color(0xFFF0F3F7),
         surfaceContainerHigh = Color(0xFFEAEEF4), surfaceContainerHighest = Color(0xFFE3E8EF),
     )
-    MaterialTheme(colorScheme = colors, content = content)
+    // 根上没有 Surface：没写颜色的文字默认取 ink，深色下不会是黑字
+    MaterialTheme(colorScheme = colors) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onBackground, content = content)
+    }
 }

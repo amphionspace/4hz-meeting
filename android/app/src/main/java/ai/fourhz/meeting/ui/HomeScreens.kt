@@ -312,7 +312,8 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
             }
             else if (memories == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             else if (memories.isNullOrEmpty()) EmptyState(Icons.Outlined.Forum, "还没有会议", "开始一场会议，或导入已有的录音。每个人说满约 2 秒清晰的话后，就会按人出文字。") {
-                Button(onStart, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("开始会议") }
+                // 底栏已有「开始会议」主按钮，这里用次按钮，一屏只留一个主按钮
+                androidx.compose.material3.FilledTonalButton(onStart, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("开始会议") }
                 Gap(8)
                 TextButton(onImport, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("导入录音") }
             } else LazyColumn(state = history, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

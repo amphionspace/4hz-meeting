@@ -1,8 +1,6 @@
 package ai.fourhz.meeting.ui
 
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.runtime.LaunchedEffect
 
 import kotlinx.coroutines.launch
@@ -270,14 +268,13 @@ private fun AboutPage(onChangelog: () -> Unit) {
         Text("版本 ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2000); copied = false } }
-    // 只显示版本号；构建号、代码版本、构建时间和系统信息收进「复制版本信息」，反馈问题时粘贴
+    // 顶部只显示版本号；构建号、代码版本、构建时间和系统信息收进「复制版本信息」，反馈问题时粘贴
     SettingsGroup {
-        InfoRow("版本", BuildConfig.VERSION_NAME); RowDivider()
-        SettingRow(Icons.Outlined.ContentCopy, "复制版本信息", if (copied) "已复制，反馈问题时粘贴即可" else "包含构建信息和手机型号，反馈问题时用") {
+        SettingRow(null, "复制版本信息", if (copied) "已复制，反馈问题时粘贴即可" else "包含构建信息和手机型号，反馈问题时用") {
             clipboard.setText(AnnotatedString(versionInfo())); copied = true
         }; RowDivider()
         val newer = latest?.takeIf { ai.fourhz.meeting.data.Updates.isNewer(it.version) }
-        SettingRow(Icons.Outlined.NewReleases, "检查新版本",
+        SettingRow(null, "检查新版本",
             when { checking -> "正在检查…"; checkError != null -> "检查失败，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "查看是否有新的正式版本" },
             value = newer?.let { "新版本 ${it.version}" }, valueTone = newer?.let { Tone.BRAND }, enabled = !checking) {
             if (newer != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.pageUrl))) else check()
