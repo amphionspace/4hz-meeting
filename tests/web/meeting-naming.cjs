@@ -22,22 +22,6 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
     meeting.receive({ type: 'transcript', speaker: 'speaker-b', segment: 2, start: 1, text: '我是黄磊' });
     return { before, kept, suggested, fresh: renders.at(-1).text, segment: renders.at(-1).segments.at(-1) };
   });
-  const renamed = await page.evaluate(() => {
-    const original = window.peopleMemory.nameOf;
-    window.peopleMemory.nameOf = id => id === 'p-wang5' ? '王五' : '';
-    try {
-      const renders = [];
-      const meeting = new MeetingTranscriber((text, segments) => renders.push({ text, segments }), () => {});
-      meeting.receive({ type: 'speakers', speakers: [{ id: 'known-a', enrolled: true, known: { id: 'p-wang5', match: 'matched' } }] });
-      meeting.receive({ type: 'memory', speaker: 'known-a', memory: { name: '王五', name_evidence: { evidence: '' } } });
-      meeting.receive({ type: 'transcript', speaker: 'known-a', segment: 1, start: 0, text: '改名了，我叫张三' });
-      const known = renders.at(-1).text;
-      meeting.receive({ type: 'memory', speaker: 'known-a', memory: { name: '张三', name_evidence: { evidence: '改名了，我叫张三' } } });
-      return { known, said: renders.at(-1).text };
-    } finally { window.peopleMemory.nameOf = original; }
-  });
-  assert.match(renamed.known, /^王五：/);
-  assert.match(renamed.said, /^张三：/);
   assert.match(result.before, /说话人 1/);
   // 「听到名字自动改名」默认开：还在用默认名的人，听到名字直接换上，不再只是建议。
   assert.match(result.kept, /^李四：大家好/);

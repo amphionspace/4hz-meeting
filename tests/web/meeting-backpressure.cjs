@@ -10,7 +10,6 @@ const Meeting=vm.runInThisContext([...sources,'MeetingTranscriber'].join('\n'));
   // 发送走 capture → pump（与断线重连共用一条队列）：连着的会话、有音质监测、刚有过进展。
   meeting.active=true;meeting.connected=true;meeting.session='s1';meeting.progressAt=Date.now();
   meeting.quality={push(){}};meeting.polling=Promise.resolve();
-  meeting.renderSuspects=()=>{};
   let release,busy=true;
   const first=new Promise(resolve=>{release=resolve;});
   meeting.request=async(action,body)=>{

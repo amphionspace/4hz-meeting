@@ -89,9 +89,9 @@ const save = page => page.getByRole('button', { name: '保存', exact: true }).c
     assert.ok(item.audioSize > 0);
     assert.ok(item.duration >= 2000, `duration ${item.duration}`);
     assert.match(item.transcriptStatus, /录音意外中断，已恢复到 0 分 \d+ 秒/);
-    // 从「记忆」页打开恢复出来的录音。
+    // 从「会议」页打开恢复出来的录音。
     await again.page.locator('#historyNav').click();
-    await again.page.locator('button', { hasText: '周三全天（已恢复）' }).first().click();
+    await again.page.locator('#all .item', { hasText: '周三全天（已恢复）' }).locator('.open').first().click();
     await again.page.locator('#detailStatus').getByText(/录音意外中断/).waitFor();
     assert.deepEqual(again.errors, []);
     await context.close();
@@ -201,9 +201,6 @@ const save = page => page.getByRole('button', { name: '保存', exact: true }).c
       assert.match(saved.transcriptStatus, /^转写完成；转写中途断开 1 次，已自动接上；/);
       assert.deepEqual(speakers, ['1']);
       assert.deepEqual(saved.segments.map(s => s.text), ['断线前说的第一句。', '重连之后接着说。']);
-      await page.waitForFunction(async () => (await window.peopleMemory.all()).length === 1, null, { timeout: 10000 });
-      const people = await page.evaluate(async () => (await window.peopleMemory.all()).length);
-      assert.equal(people, 1, 'one person across sessions');
     } else {
       assert.match(saved.transcriptStatus, /结束时仍在重新连接，最后一段没有文字/);
       assert.deepEqual(saved.segments.map(s => s.text), ['断线前说的第一句。']);

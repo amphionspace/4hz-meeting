@@ -1,15 +1,14 @@
 'use strict';
 // 多人会议：通过本机后端 /api/speaker-stream 中转到 speaker-enroll 服务，自动注册并按人转写。
-// 注册门槛：攒够多少秒干净语音算注册好、开始按人转写，也是开会前交给服务端的已知的人注册音频的最短长度。
-// 一律以服务端每次会话 ready 里的 reference_ready_seconds 为准，记在本机，供下次开会前筛人、人物记忆里的提示用，
-// 服务端调整门槛时客户端不用改。服务端把自己生成的注册音频当已知的人的音频收（会后 profiles 可直接交回），
-// 所以已知的人的最短长度不会超过这个值。从没连上过会议服务时按 2 秒（服务端 2026-11-24 起的值）。
+// 注册门槛：攒够多少秒干净语音算注册好、开始按人转写，也是断线重连时把本场之前的人交回服务端的注册音频的最短长度。
+// 一律以服务端每次会话 ready 里的 reference_ready_seconds 为准，记在本机，服务端调整门槛时客户端不用改。
+// 从没连上过会议服务时按 2 秒（服务端 2026-11-24 起的值）。
 const meetingReadySeconds={
   get(){try{const v=Number(localStorage.getItem('fourhz-meeting-ready-seconds'));if(v>0)return v;}catch(e){}return 2;},
   set(v){v=Number(v);if(v>0)try{localStorage.setItem('fourhz-meeting-ready-seconds',String(v));}catch(e){}},
 };
 class MeetingTranscriber extends Transcriber {
-  constructor(onText,onStatus,speakerLimit){super(onText,onStatus);this.speakerLimit=speakerLimit;this.readySeconds=meetingReadySeconds.get();this.rows=new Map();this.primaryRows=new Map();this.turnList=[];this.roster=[];this.enrollments=new Map();this.memories={};this.profiles=null;this.knownNames=new Map();this.answered=new Set();this.answerLog=[];this.thresholds=null;this.ordinals=new Map();this.notKnown=new Set();this.chain=Promise.resolve();this.pending=0;this.ok=true;this.active=false;this.polling=Promise.resolve();this.turnNotes=new Map();this.hinted=new Set();this.llmNames=new Map();this.nameSeen=new Set();this.nameFails=0;
+  constructor(onText,onStatus,speakerLimit){super(onText,onStatus);this.speakerLimit=speakerLimit;this.readySeconds=meetingReadySeconds.get();this.rows=new Map();this.primaryRows=new Map();this.turnList=[];this.roster=[];this.enrollments=new Map();this.memories={};this.profiles=null;this.ordinals=new Map();this.chain=Promise.resolve();this.pending=0;this.ok=true;this.active=false;this.polling=Promise.resolve();this.turnNotes=new Map();this.hinted=new Set();this.llmNames=new Map();this.nameSeen=new Set();this.nameFails=0;
     // 会议服务开了不分人的普通识别（ready.plain_transcript）：plainRows 是每段的原文（plain:段号），plainFailed 是普通识别失败、退回 MOSS 文字的段。
     this.plain=false;this.plainRows=new Map();this.plainFailed=new Set();
     // 全天录音：会话断了自动重开（见 docs/all-day-recording.md）。epoch 是第几个会话，offset 是它的第一块音频在整场录音里的秒数；
@@ -36,10 +35,7 @@ class MeetingTranscriber extends Transcriber {
     }
     return response.json();
   }
-  // 已知的人在人物记忆里现在的名字：会上改了名这里立刻跟着变（服务端只知道开会时发过去的名字）。
-  knownName(id){return window.peopleMemory?.nameOf?.(id)||this.knownNames.get(id)||'';}
-  // 显示名：本场会议里本人说出的名字（服务端带原话依据的 memory，如「改名了，我叫张三」）优先，其次大模型补认的，
-  // 再次是声纹认出的已知人物在本机的名字；只来自已知资料的名字（依据为空）不算本场说出的。
+  // 显示名：本场会议里本人说出的名字（服务端带原话依据的 memory，如「改名了，我叫张三」）优先，其次大模型补认的。
   // 一场会议里不出现两个同名的人：大模型、服务端认出的名字和更早的人重名时，后来的人不用这个名字（显示他的默认名），
   // 免得名单和正文里出现两个「远神」。
   name(id){
@@ -52,10 +48,9 @@ class MeetingTranscriber extends Transcriber {
     return people.find(s=>this.autoName(s.id)===named)?.id===id?named:'';
   }
   // 名字一旦显示出来就不再自动改：会上听到的名字（如有人开玩笑说「我是那个远神」）只作为建议，在说话人卡片上点「采用」才换，
-  // 免得同事从「远山」突然变成「远神」。按声音认出的已知人物不受限（那是认人，不是听名字）。
+  // 免得同事从「远山」突然变成「远神」。
   autoName(id){
-    const heard=this.heardName(id),s=this.roster.find(s=>s.id===id)||this.pastRoster.find(s=>s.id===id);
-    if(s?.known?.id&&window.peopleMemory?.nameOf?.(s.known.id))return heard;
+    const heard=this.heardName(id);
     this.shownNames??=new Map();this.autoNamed??=new Set();this.declinedNames??=new Set();
     if(!this.shownNames.has(id))this.shownNames.set(id,heard);
     // 「听到名字自动改名」（默认开）：还在用默认名（青竹、晚风…）的人，会上听到他的名字就直接换上；
@@ -78,8 +73,6 @@ class MeetingTranscriber extends Transcriber {
     const memory=this.memories[id],said=memory?.name&&memory.name_evidence?.evidence?memory.name:'';
     if(said)return said;
     const guessed=this.llmNames.get(id)?.name||'';
-    if(this.notKnown.has(id))return guessed||(memory?.name_evidence?.evidence===''?'':memory?.name||s.name||'');
-    if(s.known?.id){const mine=window.peopleMemory?.nameOf?.(s.known.id);if(mine)return guessed||mine;}
     return memory?.name||s.name||guessed||'';
   }
   // 服务端编号形如 spk_<毫秒>_<UUID>，界面上按出现顺序显示为 1、2、3…
@@ -135,7 +128,7 @@ class MeetingTranscriber extends Transcriber {
   }
   // 中文会议里 MOSS 常把短促的声音和噪声写成英文，开了普通识别时它的文字不再显示（音轨仍按它画）：
   // 已注册的人各自的按人转写；普通识别失败的段照旧用 MOSS 的。录音时（live）每段前面另有一行普通识别的原文（未分人，
-  // 包含所有人的话），只显示、不保存：会议纪要、人物记忆、姓名识别只看分人的结果。
+  // 包含所有人的话），只显示、不保存：会议纪要、姓名识别只看分人的结果。
   // a 里的字有多少出现在 b 里（按相邻两字计，忽略标点空格），0~1。用来判断两段识别是不是同一批话。
   static coverage(a,b){
     const clean=s=>String(s||'').replace(/[\s\p{P}]/gu,''),x=clean(a),y=clean(b);if(x.length<2)return y.includes(x)?1:0;
@@ -285,18 +278,17 @@ class MeetingTranscriber extends Transcriber {
     this.updatePrimary(event);
     if(event.type==='speakers'){
       const removed=new Set(this.roster.filter(s=>!event.speakers.some(n=>n.id===s.id)).map(s=>s.id));
-      // 手动移除的人（removeSpeaker）服务端仍会列出：本场不再显示、不进人物记忆。
+      // 手动移除的人（removeSpeaker）服务端仍会列出：本场不再显示、不保存。
       this.serverRoster=event.speakers;
       for(const s of event.speakers)if(this.removedInfo?.has(s.id))this.removedInfo.get(s.id).person=s;
       this.roster=event.speakers.filter(s=>!this.removedSpeakers?.has(s.id)&&!this.dormant?.has(s.id)&&!this.mergedAway?.has(s.id));
       for(const [id,row] of this.rows)if(removed.has(row.speaker))this.rows.delete(id);
       for(const id of removed){this.enrollments.delete(id);delete this.memories[id];}
-      this.renderSuspects();
       this.onSpeakers?.();
     }else if(event.type==='enrollment'){if(event.audio)this.enrollments.set(event.speaker,event);this.onSpeakers?.();return;
     }else if(event.type==='memory'){
       this.memories[event.speaker]=event.memory||{};
-      this.updateHints();this.onText(this.text(),this.segments(true));return;
+      this.onText(this.text(),this.segments(true));return;
     }else if(event.type==='profiles'){this.profiles=Array.isArray(event.profiles)?event.profiles:null;return;
     }else if(event.type==='speaker_limit'){
       // 人数满了（设置里的「说话人人数上限」）：之后只保留这几位的内容，清掉之前留下的其他人和无署名的文字。
@@ -325,7 +317,7 @@ class MeetingTranscriber extends Transcriber {
       const reason={http_status:`接口返回 ${event.status||'错误'}`,timeout:'请求超时',connection:'连接不上',bad_response:'返回格式不对'}[event.reason]||'请求失败';
       if(this.llmError!==reason){this.llmError=reason;this.onStatus(`识别姓名用的大模型${reason}，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。`);}return;
     }else if(event.type==='hotwords'){if(event.accepted?.length)this.onStatus(`已带入 ${event.accepted.length} 个全局热词。`);return;
-    }else if(event.type==='known_speakers'){this.thresholds=event.thresholds||null;this.knownLoadingUntil=0;if(event.accepted?.length)this.onStatus(`已带入 ${event.accepted.length} 位已知的人，认出后直接按其身份转写。`);return;
+    }else if(event.type==='known_speakers'){this.knownLoadingUntil=0;return;
     }else if(event.type==='partial'){
       // 注册前没有按人的实时结果，用 MOSS 的中间结果先出字；该段的 segment 或按人转写到达后替换。
       // 这一段已有按人的文字时不再显示 MOSS 的：两种中间结果约每 0.3 秒交替到达，否则那一行会一直出现又消失。
@@ -334,7 +326,7 @@ class MeetingTranscriber extends Transcriber {
     }else if(event.type==='speaker_merge'){
       const from=event.from_speaker,to=event.into_speaker;
       if(typeof from!=='string'||typeof to!=='string'||!from||!to)return;
-      this.absorb(from,to);this.updateHints();this.onText(this.text(),this.segments(true));return;
+      this.absorb(from,to);this.onText(this.text(),this.segments(true));return;
     }else if(event.type==='segment'){
       this.noteHints(event.turns||[]);
       for(const turn of event.turns||[])if(turn.speaker&&Number.isFinite(turn.start)&&Number.isFinite(turn.end))this.turnList.push({speaker:turn.speaker,start:turn.start,end:turn.end});
@@ -375,11 +367,8 @@ class MeetingTranscriber extends Transcriber {
     else if(event.type==='error'&&(event.code==='gateway_closed'||event.fatal)){if(this.stopping){this.ok=false;this.onStatus(event.message||'多人会议服务出错；原音频仍会保存');}else this.lost();return;}
     else if(event.type==='error'){if(String(event.message||'').startsWith('known_speakers'))this.knownLoadingUntil=0;this.onStatus(event.message||'多人会议服务出错；原音频仍会保存');return;}
     else return;
-    this.updateHints();
     this.onText(this.text(),this.segments(true));
     if(event.type==='transcript'||event.type==='transcript_edit')this.scheduleNames();
-    // 疑似的人只在说过话后才问：没在问的时候，有人说了新的话就再看一眼。
-    if(event.type==='transcript'&&!this.asking)this.renderSuspects();
   }
   // 会议服务没认出名字的人：有人说到名字（自我介绍、点名、纠正口误）时，用配置的大模型补认（见 name-finder.js），
   // 认出后立刻改显示名，并把名字加进全局热词，之后的识别更容易写对。服务端之后认出的名字优先。
@@ -393,8 +382,7 @@ class MeetingTranscriber extends Transcriber {
     if(!targets.length||!fresh.length)return;
     this.nameBusy=true;
     try{
-      let known=[];try{known=[...new Set((await window.peopleMemory?.all()||[]).map(p=>p.name).filter(Boolean))].slice(0,60);}catch(e){}
-      const found=await window.nameFinder.find(lines,{targets,known,focus:fresh.map(l=>l.n)});
+      const found=await window.nameFinder.find(lines,{targets,focus:fresh.map(l=>l.n)});
       fresh.forEach(l=>this.nameSeen.add(l.key));this.nameFails=0;
       const named=found.filter(p=>ids.get(p.speaker)&&!this.name(ids.get(p.speaker)));
       for(const p of named)this.llmNames.set(ids.get(p.speaker),p);
@@ -406,83 +394,8 @@ class MeetingTranscriber extends Transcriber {
     }catch(e){if(++this.nameFails>=3)this.onStatus('用大模型识别姓名连续失败，本场会议不再尝试；转写不受影响。');}
     finally{this.nameBusy=false;if(this.nameAgain){this.nameAgain=false;this.scheduleNames();}}
   }
-  // 大模型补认的名字，会后随人物资料保存；依据里标明来源，便于和会议服务认出的区分。
-  llmEvidence(id){const p=this.llmNames.get(id);return p?{evidence:p.evidence,heard:p.heard,basis:p.basis,confidence:p.confidence,source:'client_llm'}:null;}
-  // 这位说话人在本场会议里最近说的一句，供用户判断「可能是某人」时参考，不用回头翻记录。
-  hasCurrentSpeech(id){
-    if(this.lastLine(id))return true;
-    for(const row of this.primaryRows.values())if(row.text?.trim() && row.speaker_candidate===id)return true;
-    return false;
-  }
-  lastLine(id){let last=null;for(const row of this.rows.values())if(row.speaker===id&&row.text&&(!last||(row.start||0)>=(last.start||0)))last=row;return last?.text||'';}
-  // 原地改提示里的文字，不重建按钮：转写约每 0.3 秒更新一次，重建会让正在点的按钮失效。
-  updateHints(){for(const [id,el] of this.hints||[]){const line=this.lastLine(id);el.textContent=line?`最近一句：「${line}」`:'';el.hidden=!line;}}
-  // 有名字才算「可以拿来问用户」的已知的人：问「像是未命名说话人吗」用户无从判断。
-  namedKnown(id){const n=this.knownName(id);return n&&n!=='未命名说话人'?n:'';}
-  // 会上认人（见 docs/live-recognition.md）：
-  // 声音认出的已知的人不弹卡片，名字显示在发言标签上，第一次认出时状态行提示一次，认错了点名字更正（recognized / notHim）。
-  // 只有「像是某位有名字的已知的人、但把握不够」且这位已经说过话时才问；一次只问一位，问题没变就不重建，只原地更新最近一句。
-  renderSuspects(){
-    const box=document.getElementById('meetingSuspects');if(!box)return;
-    this.announced=this.announced||new Set();this.skipped=this.skipped||new Set();
-    if(this.active){
-      const fresh=[];
-      for(const s of this.roster)if(s.known?.id&&s.known.match==='matched'&&!this.isPast(s.known.id)&&!this.notKnown.has(s.id)&&!this.announced.has(s.known.id)){this.announced.add(s.known.id);const n=this.namedKnown(s.known.id);if(n&&!fresh.includes(n))fresh.push(n);}
-      if(fresh.length)this.onStatus(`认出了${fresh.map(n=>`「${n}」`).join('、')}。认错时点${fresh.length>1?'名字':'他的名字'}更正。`);
-    }
-    const key=s=>`${s.id}:${s.suspect.id}`;
-    const pick=this.active?this.roster.find(s=>s.suspect?.id&&!s.known&&!this.isPast(s.suspect.id)&&this.namedKnown(s.suspect.id)
-      &&!this.answered.has(key(s))&&!this.skipped.has(key(s))&&this.lastLine(this.canon(s.id))):null;
-    const asking=pick?key(pick):'';
-    const count=document.getElementById('meetingIdentityCount');
-    if(count)count.textContent=this.active?String(this.roster.filter(s=>s.suspect?.id&&!s.known&&!this.isPast(s.suspect.id)&&this.namedKnown(s.suspect.id)&&!this.answered.has(key(s))&&!this.skipped.has(key(s))).length):'0';
-    // 「核对身份」折叠面板：有问题要问时自动展开，没有时收起。
-    if(box.parentElement?.tagName==='DETAILS'){const panel=box.parentElement;if(!pick)panel.open=false;else if(asking!==this.asking)panel.open=true;}
-    if(asking===this.asking){this.updateHints();return;}
-    this.asking=asking;this.hints=new Map();box.replaceChildren();box.hidden=!pick;
-    if(!pick)return;
-    const row=document.createElement('div'),text=document.createElement('span'),actions=document.createElement('span');
-    const who=this.name(pick.id)||formatSpeakerLabel(this.short(this.canon(pick.id))),known=this.namedKnown(pick.suspect.id);
-    text.className='meeting-suspect-question';actions.className='meeting-suspect-actions';
-    text.textContent=`${who} 像是「${known}」吗？`;
-    const button=(label,cls,onclick)=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=onclick;return b;};
-    const answer=action=>{this.answered.add(asking);this.answerLog.push({speaker:pick.id,known:pick.suspect.id,similarity:pick.suspect.similarity??null,answer:action==='confirm_known'?'confirmed':'rejected'});this.renderSuspects();this.request(action,{speaker:pick.id,known:pick.suspect.id}).catch(e=>this.onStatus(e.message));};
-    actions.append(button('是','secondary',()=>answer('confirm_known')),button('不是','secondary',()=>answer('reject_known')),
-      button('先不管','quiet',()=>{this.skipped.add(asking);this.renderSuspects();}));
-    const hint=document.createElement('small');hint.className='meeting-suspect-hint';this.hints.set(this.canon(pick.id),hint);
-    row.append(text,actions,hint);box.append(row);
-    this.updateHints();
-  }
-  // 发言标签上的名字是按声音认出的已知的人时，返回这位是谁；供点名字更正。
-  recognized(label){
-    const id=[...this.ordinals].find(([,l])=>l===String(label))?.[0];if(!id)return null;
-    const s=this.roster.find(r=>this.canon(r.id)===id&&r.known?.id&&r.known.match==='matched'&&!this.isPast(r.known.id)&&!this.notKnown.has(r.id));
-    return s?{speaker:s.id,known:s.known.id,name:this.knownName(s.known.id)||'已知的人',similarity:s.voiceprint?.similarity??null}:null;
-  }
-  // 认错了：服务端无法撤销，只保证会后不写进那位已知的人的资料，此人另存为新人物。
-  notHim(label){
-    const r=this.recognized(label);if(!r)return false;
-    this.notKnown.add(r.speaker);this.answerLog.push({speaker:r.speaker,known:r.known,similarity:r.similarity,answer:'not_him'});
-    this.renderSuspects();this.onText(this.text(),this.segments(true));
-    this.onStatus(`已更正：会后不会记到「${r.name}」名下，另存为新人物。`);
-    return true;
-  }
-
-  // 每人最终的声纹相似度（服务端每次更新都重算：认出的人是和自己那位的，其他人是和最像的已知的人的）、结果，
-  // 以及用户当时点选的相似度；存进录音，日后用真实会议校准认人阈值（服务端日志不记相似度）。
-  voiceprints(){
-    const byId=new Map();
-    for(const p of [...this.pastRoster,...(this.profiles||this.roster)]){const id=this.canon(p.speaker||p.id);if(id&&p.voiceprint?.id)byId.set(id,{id,known:this.isPast(p.known?.id)?this.pastRoster.find(s=>s.id===id)?.known:p.known,suspect:p.suspect,voiceprint:p.voiceprint});}
-    const rows=[...byId.values()];
-    const speakers=rows.map(p=>{
-      const answers=this.answerLog.filter(a=>a.speaker===p.id).map(({speaker,...a})=>a);
-      const outcome=this.notKnown.has(p.id)?'not_him':p.known?.match||(answers.some(a=>a.answer==='rejected')?'rejected':p.suspect?.id?'suspect':'new');
-      return {label:this.short(p.id),id:p.voiceprint.id,similarity:p.voiceprint.similarity,outcome,answers};
-    });
-    return speakers.length?{thresholds:this.thresholds,speakers}:null;
-  }
   // 控制台「说话人」卡片上的「移除」：从名单拿到「已移除」里，之后服务端再列出也过滤；移除前的文字保留，之后他说的话不显示、不保存，
-  // 不进人物记忆。注册音频和记忆先留着，「加回」时原样恢复（含移除期间的话）。同时告诉本机中转让出人数上限的名额。
+  // 不保存。注册音频和记忆先留着，「加回」时原样恢复（含移除期间的话）。同时告诉本机中转让出人数上限的名额。
   removeSpeaker(id){
     if(!id||this.removedSpeakers?.has(id))return;
     const person=this.roster.find(s=>s.id===id)||{id};
@@ -560,8 +473,8 @@ class MeetingTranscriber extends Transcriber {
     if(!this.session)return {ok:true};
     try{return await this.request('speaker',{speaker:id,removed});}catch{return {ok:true};}
   }
-  // 本次会议中已注册的人，供人物记忆保存；优先使用会议结束时的最终资料 profiles。
-  // 当前会话里注册好的人，编号已换成本场原编号；被认作本场之前的人时，沿用那人原来的认人结果（已知人物或疑似）。
+  // 当前会话里注册好的人（断线重连时交回新会话）；优先使用会话结束时的最终资料 profiles。
+  // 编号已换成本场原编号；被认作本场之前的人时，沿用那人原来的资料。
   sessionPeople(){
     const rows=this.profiles?this.profiles.filter(p=>p?.audio).map(p=>({speaker:p.speaker,known:p.known,suspect:p.suspect,voiceprint:p.voiceprint,name:p.name,nameEvidence:p.name_evidence,hotwords:p.hotwords,audio:p.audio,speech:p.speech}))
       :this.roster.filter(s=>this.enrollments.get(this.canon(s.id))?.audio).map(s=>{const id=this.canon(s.id),m=this.memories[id]||{},e=this.enrollments.get(id);return {speaker:s.id,known:s.known,suspect:s.suspect,voiceprint:s.voiceprint,name:m.name||s.name,nameEvidence:m.name_evidence,hotwords:m.hotwords,audio:e.audio,speech:e.speech};});
@@ -570,23 +483,6 @@ class MeetingTranscriber extends Transcriber {
       const before=this.pastPeople.get(id);
       return {...p,speaker:id,known:this.isPast(p.known?.id)?before?.known||null:p.known,suspect:this.isPast(p.suspect?.id)?null:this.isPast(p.known?.id)?before?.suspect||null:p.suspect,name:p.name||before?.name,nameEvidence:p.name?p.nameEvidence:before?.nameEvidence||p.nameEvidence};
     });
-  }
-  people(){
-    const all=new Map(this.pastPeople);for(const p of this.sessionPeople())all.set(p.speaker,p);
-    const rows=[...all.values()];
-    const out=[];
-    for(const p of rows){
-      const wrong=this.notKnown.has(p.speaker);
-      // 标记认错的人：注册音频若仍是那位已知的人的（version 以 known- 开头），不保存；去掉来自已知资料的名字和热词。
-      if(wrong&&String(this.enrollments.get(p.speaker)?.version||'').startsWith('known-'))continue;
-      // 会上已回答过的疑似（是或不是）不再带到会后。
-      const hotwords=(p.hotwords||[]).filter(h=>!(wrong&&h?.reason==='已知资料')).map(h=>typeof h==='string'?h:h?.word).filter(Boolean);
-      // 认成了已知的人，但最终的注册音频和他已不像（服务端算的相似度低于 suspect）：多半混进了别人的声音。
-      // 记下来，人物记忆不拿这段做他的注册音频（音频仍存着，录音详情里可以试听）。
-      const vp=p.voiceprint,unlike=!wrong&&p.known?.id&&vp?.id===p.known.id&&Number.isFinite(vp.similarity)&&vp.similarity<(this.thresholds?.suspect??0.3)?{id:vp.id,similarity:vp.similarity}:null;
-      out.push({speaker:p.speaker,label:this.short(p.speaker),answered:[...this.answered].filter(k=>k.startsWith(`${p.speaker}:`)).map(k=>k.slice(p.speaker.length+1)),knownId:wrong?null:p.known?.id||null,suspect:wrong||this.answered.has(`${p.speaker}:${p.suspect?.id}`)?null:p.suspect||null,name:wrong&&p.nameEvidence?.evidence===''?'':(p.name||this.llmNames.get(p.speaker)?.name||''),hotwords,nameEvidence:wrong&&p.nameEvidence?.evidence===''?null:(p.nameEvidence||(p.name?null:this.llmEvidence(p.speaker))),audio:p.audio,speech:p.speech||0,unlike});
-    }
-    return out;
   }
   // 轮询只为自己的会话服务：重连后旧会话的轮询自己退出，不动新会话的状态。
   async poll(session){
@@ -599,7 +495,7 @@ class MeetingTranscriber extends Transcriber {
         await new Promise(resolve=>setTimeout(resolve,200));
       }
     }catch(e){if(this.session!==session)return;if(this.stopping){this.ok=false;this.onStatus(e.message);}else this.lost();}
-    finally{if(this.session===session&&this.stopping){this.active=false;this.renderSuspects();}}
+    finally{if(this.session===session&&this.stopping)this.active=false;}
   }
   // 本场之前会话里注册好的人，作为已知的人交给新会话，认出后并回原编号。注册音频最短为注册门槛（readySeconds）、最长 30 秒，
   // 不合格会整批拒收，按 wav 实际长度筛（本机中转连上后还会按新会话的门槛再筛一次）。
@@ -610,11 +506,8 @@ class MeetingTranscriber extends Transcriber {
       .map(p=>({id:p.speaker,name:p.name||this.name(p.speaker)||null,hotwords:(p.hotwords||[]).map(h=>typeof h==='string'?h:h?.word).filter(Boolean).slice(0,20),audio:p.audio}));
   }
   async openSession(){
-    let known=[];try{known=await window.peopleMemory?.knownSpeakers()||[];}catch(e){if(!this.epoch&&!this.retrying)this.onStatus('人物记忆读取失败，本次按新人识别。');}
-    this.knownAudio=new Map(known.map(k=>[k.id,k.audio]));
-    for(const k of known)this.knownNames.set(k.id,k.name||'未命名说话人');
-    const carried=this.carryOver(),list=[...carried,...known].slice(0,20);
-    // 带已认识的人开会：服务端在后台算他们的声纹，本机中转在音频的空隙里分批发出；这段时间若音频稍有积压，提示的是在带入他们，不是网络慢。
+    const list=this.carryOver().slice(0,20);
+    // 带回本场之前的人：服务端在后台算他们的声纹，本机中转在音频的空隙里分批发出；这段时间若音频稍有积压，提示的是在带回他们，不是网络慢。
     this.knownLoadingUntil=list.length?Date.now()+60000:0;
     // 线上会议服务不带大模型：用「服务与密钥 → 大模型」的设置识别姓名和热词，密钥由本机后端附上。
     const llm={endpoint:document.getElementById('conversationEndpoint')?.value.trim()||'',model:document.getElementById('conversationModel')?.value.trim()||''};
@@ -625,7 +518,7 @@ class MeetingTranscriber extends Transcriber {
     if(started.llm==='none')this.onStatus('未设置大模型，本次会议不识别姓名和热词；可在「我的 → 服务与密钥 → 大模型」填写。');
     else if(started.llm==='unreachable')this.onStatus('姓名识别需要公网可访问的 HTTPS 大模型地址，本机模型无法使用；本次会议不识别姓名和热词。');
     // 全局热词：对整场所有人生效，在送音频之前发。
-    let hotwords=[];try{hotwords=await window.peopleMemory?.meetingHotwords()||[];}catch(e){}
+    let hotwords=[];try{hotwords=window.meetingHotwords?.()||[];}catch(e){}
     if(hotwords.length)await this.request('hotwords',{hotwords}).then(()=>{this.sentHotwords=hotwords;}).catch(()=>this.onStatus('全局热词发送失败，本次会议不使用。'));
     try{
       this.context=new AudioContext();await this.context.audioWorklet.addModule('/recording/pcm-worklet.js');
@@ -668,7 +561,7 @@ class MeetingTranscriber extends Transcriber {
     this.outbox.push({data,pos});this.outboxBytes+=data.byteLength;
     while(this.outboxBytes>MeetingTranscriber.BACKLOG*32000){const lost=this.outbox.shift();this.outboxBytes-=lost.data.byteLength;this.lostSeconds+=lost.data.byteLength/32000;}
     if(this.connected&&!this.stopping&&this.outbox.length>1&&Date.now()-this.progressAt>MeetingTranscriber.STALL){this.lost();return;}
-    if(this.connected&&!this.lagging&&this.outboxBytes>=2*32000){this.lagging=true;this.onStatus(Date.now()<this.knownLoadingUntil?'正在带入已认识的人，转写稍后跟上。':'网络较慢，正在补送音频，转写可能稍有延迟。');}
+    if(this.connected&&!this.lagging&&this.outboxBytes>=2*32000){this.lagging=true;this.onStatus(Date.now()<this.knownLoadingUntil?'正在带回之前已注册的人，转写稍后跟上。':'网络较慢，正在补送音频，转写可能稍有延迟。');}
     this.pump();
   }
   async pump(){
@@ -715,7 +608,7 @@ class MeetingTranscriber extends Transcriber {
     this.pastRoster=[...kept.values()];this.roster=[];this.profiles=null;
     // 旧会话直接丢弃（abort）而不是等它收尾：收尾要等服务端最多 3 分钟，期间一直占着本机最多 4 个的会话名额。
     const old=this.session;this.session=null;if(old)this.request('abort',{},{session:old,timeout:5000}).catch(()=>{});
-    this.renderSuspects();this.retrying=true;
+    this.retrying=true;
     this.onStatus('转写连接中断，正在重新连接；录音不受影响。');
     this.scheduleReconnect();
   }
@@ -748,11 +641,11 @@ class MeetingTranscriber extends Transcriber {
     if(this.context&&this.context.state!=='closed')await this.context.close();
     if(!this.connected){
       // 结束时还没重连上：不再等，已有的文字照常保存。
-      this.active=false;this.renderSuspects();this.finished=true;return false;
+      this.active=false;this.finished=true;return false;
     }
     // 把还没发出去的音频发完（最多等 30 秒），再请服务端收尾。
     for(let waited=0;this.connected&&this.ok&&this.outbox.length&&waited<30000;waited+=50){this.pump();await new Promise(resolve=>setTimeout(resolve,50));}
-    this.active=false;this.renderSuspects();
+    this.active=false;
     try{await this.request('stop');}catch(e){this.ok=false;}
     let timer;const timedOut=await Promise.race([this.polling.then(()=>false),new Promise(resolve=>{timer=setTimeout(()=>resolve(true),190000);})]);clearTimeout(timer);
     if(timedOut)this.ok=false;

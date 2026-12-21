@@ -2,7 +2,6 @@
 #liveText { overflow-anchor: none; padding: 6px 8px 10px; }
 #home .record-card { border-radius: var(--app-radius-control); }
 
-
 /* Idle recording card and the reading-first workspace. */
 body[data-page="home"] #pageTitle { display: none; }
 #home .record-card { padding: 12px 20px 0; border-radius: var(--app-radius-card); background: #fff; }
@@ -137,16 +136,7 @@ body.recording #home .record-name { flex-basis: 185px; }
 #home #liveLanes .lane-bar { background: #edf0f5; }
 #home #liveLanes .lane-bar > i { opacity: .72; }
 #home .card-bottom { margin-top: 8px; }
-#meetingIdentityReview { position: absolute; right: 20px; bottom: 75px; z-index: 5; }
-#meetingIdentityReview:has(#meetingSuspects[hidden]) { display: none; }
-#meetingIdentityReview summary {
-  width: max-content; margin-left: auto; padding: 7px 12px; border: 1px solid #d8e3f4;
-  border-radius: var(--app-radius-card); background: #f6f8fc; color: #57729e; cursor: pointer; list-style: none;
-}
-#meetingIdentityReview #meetingSuspects {
-  width: min(306px, 72vw); max-height: 34vh; margin: 6px 0 0; padding: 12px;
-  border: 1px solid #d8e3f4; border-radius: var(--app-radius-card); background: #fff; box-shadow: 0 10px 28px #263c5c18;
-}
+
 #liveSummaryText .summary-overview { margin: 0 0 16px; color: #71819a; }
 #liveSummaryText .summary-point {
   display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 16px;
@@ -363,7 +353,6 @@ body.recording[data-page="home"] #home .reading-area:has(#recordSpeakerColumns:n
 .discovery-heard { display: flex; align-items: center; gap: 6px; padding: 2px 8px 4px; color: #7a5a14; font-size: 11px; }
 .discovery-heard span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discovery-heard button { min-height: 22px; padding: 0 8px; border: 1px solid #e6d3a3; border-radius: var(--app-radius-control); background: #fffaf0; color: #7a5a14; font: inherit; cursor: pointer; }
-
 
 /* 分栏卡片按可用高度收缩（筛选条换行、窗口矮时第二排不被截掉），卡片里的话在卡片内滚动。 */
 #recordSpeakerColumns .target-column { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

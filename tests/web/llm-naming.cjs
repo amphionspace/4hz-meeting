@@ -33,15 +33,13 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
     meeting.receive({ type: 'transcript', speaker: 'a', segment: 1, start: 0, text: '你好，我是王海，哎说错了，是王凯。' });
     meeting.receive({ type: 'transcript', speaker: 'b', segment: 2, start: 1, text: '好的，我们开始吧。' });
     await new Promise(resolve => setTimeout(resolve, 4000));
-    meeting.enrollments.set('a', { audio: 'UklGRg==' });
-    return { text: renders.at(-1).text, notes, suggested: meeting.suggestedName('a'), people: meeting.people().map(p => ({ label: p.label, name: p.name, source: p.nameEvidence?.source })) };
+    return { text: renders.at(-1).text, notes, suggested: meeting.suggestedName('a') };
   });
   // 「听到名字自动改名」默认开：大模型从自我介绍里认出的名字直接换上（原来是默认名）。
   assert.match(live.text, /王凯：你好/);
   assert.equal(live.suggested, '');
   assert.match(live.text, /说话人 2：好的/);
   assert.ok(live.notes.some(n => n.includes('「王凯」')), live.notes.join('\n'));
-  assert.deepEqual(live.people, [{ label: '1', name: '王凯', source: 'client_llm' }]);
   assert.equal(asked[0].task, 'extract');
 
   // 历史录音：详情里点「识别姓名」，确认后写回本地录音，原音不变。
@@ -55,7 +53,7 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
         { id: 0, text: '你好，我是王海，哎说错了，是王凯。', speaker: '1', final: true },
         { id: 1, text: '好的，我们开始吧。', speaker: '2', final: true },
       ],
-      turns: [], speakers: { 1: { personId: null, from: {} }, 2: { personId: null, from: {} } },
+      turns: [],
     });
     await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
     database.close();
@@ -66,7 +64,7 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
     document.getElementById('conversationModel').value = 'test-model';
   });
   await page.locator('#historyNav').click();
-  await page.locator('.memory-meeting-head').filter({hasText: '姓名识别验收'}).click();
+  await page.locator('#all .item').filter({ hasText: '姓名识别验收' }).locator('.open').click();
   await page.getByRole('button', { name: '识别姓名' }).click();
   await page.getByText('说话人 1 → 王凯').waitFor();
   assert.equal(await page.getByText('说话人 2 → 李雷').count(), 0);
@@ -77,8 +75,8 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
     const database = await new Promise(resolve => { const r = indexedDB.open('fourhz-audio'); r.onsuccess = () => resolve(r.result); });
     return await new Promise(resolve => { const r = database.transaction('recordings').objectStore('recordings').get('llm-naming-check'); r.onsuccess = () => resolve(r.result); });
   });
-  assert.equal(stored.speakers[1].from.name, '王凯');
-  assert.equal(stored.speakers[1].from.nameEvidence.source, 'client_llm');
+  assert.equal(stored.segments[0].speakerName, '王凯');
+  assert.equal(stored.segments[1].speakerName || '', '');
   assert.equal(stored.segments[0].text, '你好，我是王海，哎说错了，是王凯。');
   assert.ok(stored.audio);
   await browser.close();

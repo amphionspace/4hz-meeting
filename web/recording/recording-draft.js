@@ -11,7 +11,7 @@
     if(!db.objectStoreNames.contains('drafts'))db.createObjectStore('drafts',{keyPath:'id'});
     if(!db.objectStoreNames.contains('draftChunks'))db.createObjectStore('draftChunks',{keyPath:['draft','seq']});
   }
-  // Mac 版 WKWebView：从本地库读出的音频原样再写入会坏掉（见 people-memory.js 的 fresh），拼接前先复制成内存里的新副本。
+  // Mac 版 WKWebView：从本地库读出的音频原样再写入会坏掉（见 recording-speakers.js 的 fresh），拼接前先复制成内存里的新副本。
   const webkit=()=>{const ua=root.navigator?.userAgent||'';return /AppleWebKit/.test(ua)&&!/Chrome|Chromium|ArkWeb|HarmonyOS|OpenHarmony/.test(ua);};
   const lockName=id=>`fourhz-draft-${id}`;
   const locks=()=>root.navigator?.locks&&typeof root.navigator.locks.request==='function'?root.navigator.locks:null;
@@ -81,7 +81,7 @@
       const at=Math.max(0,Math.round((d.duration||0)/1000)),clock=`${Math.floor(at/60)} 分 ${at%60} 秒`;
       const item={id:d.id,name:`${d.name||'录音'}（已恢复）`,created:d.created,duration:d.duration||0,audio,speakerNames:d.speakerNames||{},
         transcript:d.transcript||'',segments:d.segments||[],turns:d.turns||[],recovered:true,
-        transcriptStatus:d.transcribing?`录音意外中断，已恢复到 ${clock}；转写到中断时为止，人物记忆未更新。`:`录音意外中断，已恢复到 ${clock}。`};
+        transcriptStatus:d.transcribing?`录音意外中断，已恢复到 ${clock}；转写到中断时为止。`:`录音意外中断，已恢复到 ${clock}。`};
       await commit(db,item,d.id);out.push(item);
     }
     return out;

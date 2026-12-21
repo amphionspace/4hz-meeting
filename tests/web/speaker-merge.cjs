@@ -25,7 +25,6 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
         { id: 2, text: '第三句', speaker: 'S1', final: true },
       ],
       turns: [{ speaker: 'S1', start: 0, end: 1 }, { speaker: 'S2', start: 1, end: 2 }],
-      speakers: { S1: { personId: null, from: {} }, S2: { personId: null, from: {} } },
     });
     await new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
@@ -35,7 +34,7 @@ const url = process.env.APP_URL || 'http://127.0.0.1:18765';
   });
   await page.reload();
   await page.locator('#historyNav').click();
-  await page.locator('.memory-meeting-head').filter({hasText: '说话人合并验收'}).click();
+  await page.locator('#all .item').filter({ hasText: '说话人合并验收' }).locator('.open').click();
   await page.getByRole('button', { name: '合并标签' }).click();
   const rows = page.locator('.detail-speaker-merge');
   await rows.first().waitFor();

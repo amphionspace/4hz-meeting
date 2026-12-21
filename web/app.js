@@ -13,7 +13,7 @@ fetch('/version.json').then(async response => {
 }).catch(error => { $('aboutVersion').textContent = '版本号暂时读不到'; console.warn('无法读取版本', error); });
 let database, recorder, stream, started, clock, chunks = [], draft=null, draftTimer=null, selected, playerUrl, transcriber, saving=false, wave, discardCurrent=false, displayFlow=null;
 const pendingFinishes=new Set(), unsavedBackups=new Set();
-let historySpeaker='all', liveSpeakerNames=Object.create(null), liveSpeakerAssignments=Object.create(null), editingSpeakerKey='', activeDiarization=false;
+let historySpeaker='all', liveSpeakerNames=Object.create(null), editingSpeakerKey='', activeDiarization=false;
 window.isRecordingActive=()=>!!recorder && recorder.state!=='inactive';
 const deferredCredentials=new Map();let deferredCredentialTimer=null,deferredCredentialFlushing=false;
 function scheduleDeferredCredentials(){if(deferredCredentialTimer||!deferredCredentials.size)return;deferredCredentialTimer=setTimeout(async()=>{deferredCredentialTimer=null;if(window.isRecordingActive()||saving||pendingFinishes.size){scheduleDeferredCredentials();return;}if(deferredCredentialFlushing)return;deferredCredentialFlushing=true;let failed=false;for(const [id,entry] of [...deferredCredentials]){try{const response=await fetch(entry.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry.payload)});if(!response.ok)throw new Error();}catch(e){failed=true;}if(deferredCredentials.get(id)===entry)deferredCredentials.delete(id);}deferredCredentialFlushing=false;if(failed)window.showNotice?.('暂存的密钥保存失败，请在设置中重新输入并保存。');else window.showNotice?.('录音处理完成，暂存的密钥已保存，将用于下次录音。');scheduleDeferredCredentials();},300);}
@@ -26,12 +26,9 @@ function speakerDisplay(key,fallback,names=liveSpeakerNames){
   if(names===liveSpeakerNames&&key.startsWith('speaker:')&&fallback&&Object.entries(names).some(([other,name])=>other!==key&&name===fallback))return formatSpeakerLabel(key.slice(8));
   return fallback;
 }
-// 点发言标签：改本场显示的名字；这位是按声音认出的已知的人时，还可以更正「不是他」（docs/live-recognition.md）。
-async function editLiveSpeaker(key,fallback){if(!recorder || recorder.state!=='recording')return;editingSpeakerKey=key;$('speakerRenameTitle').textContent='修改说话人名称';
-  const label=key.startsWith('speaker:')?key.slice(8):'',known=label&&transcriber?.recognized?.(label);
-  $('speakerNotKnown').hidden=!known;$('speakerNotKnown').textContent=known?`不是${known.name}`:'';
-  $('speakerNotKnown').onclick=known?()=>{transcriber?.notHim?.(label);closeSpeakerRename();}:null;
-  $('speakerRenameHint').textContent=known?`按声音认出是「${known.name}」。认错了点「不是${known.name}」，会后另存为新人物；也可以只改本场显示的名字。`:fallback+' · 名称仅用于本次录音。';$('speakerRenameInput').value=liveSpeakerNames[key]||'';let select=$('speakerKnownPerson');if(!select){select=document.createElement('select');select.id='speakerKnownPerson';select.setAttribute('aria-label','归属到已知人物');const label=document.createElement('label');label.textContent='归属到已知人物';label.htmlFor=select.id;$('speakerRenameInput').after(label,select);}select.replaceChildren(new Option('不指定',''));try{for(const person of await window.peopleMemory?.all?.()||[])select.append(new Option(person.name||'未命名说话人',person.id));}catch(e){}select.value=liveSpeakerAssignments[key]||'';$('speakerRenameDialog').hidden=false;$('speakerRenameInput').focus();}
+// 点发言标签：改本场显示的名字。
+function editLiveSpeaker(key,fallback){if(!recorder || recorder.state!=='recording')return;editingSpeakerKey=key;$('speakerRenameTitle').textContent='修改说话人名称';
+  $('speakerRenameHint').textContent=fallback+' · 名称仅用于本次录音。';$('speakerRenameInput').value=liveSpeakerNames[key]||'';$('speakerRenameDialog').hidden=false;$('speakerRenameInput').focus();}
 function closeSpeakerRename(){editingSpeakerKey='';$('speakerRenameDialog').hidden=true;}
 $('speakerRenameCancel').onclick=closeSpeakerRename;
 $('speakerRenameDialog').addEventListener('keydown',event=>{if(event.key==='Escape')closeSpeakerRename();});
@@ -44,7 +41,7 @@ window.autoApplyHeardName=()=>autoHeardName;
 window.applySpeakerName=(id,name)=>{const key=speakerKey(id);if(!name||Object.values(liveSpeakerNames).includes(name))return;liveSpeakerNames[key]=name;if(displayFlow)displayFlow.emit();};
 $('speakerRenameForm').onsubmit=event=>{event.preventDefault();if(!editingSpeakerKey || recorder?.state!=='recording'){closeSpeakerRename();return;}const name=$('speakerRenameInput').value.trim();if(/[\x00-\x1f\x7f]/.test(name)){showMessage('说话人名称请使用单行文字。','error');return;}
   // 一场里不许两个人同名：已经有人叫这个名字，就不改，提示用「合并」或换个名字。
-  if(name&&(window.recordingView?.discovered()||[]).some(speaker=>speakerKey(speaker.id)!==editingSpeakerKey&&speaker.name===name)){$('speakerRenameHint').textContent=`已经有人叫「${name}」：是同一个人请在说话人面板里用「合并」，不是就换个名字。`;$('speakerRenameInput').focus();return;}const person=$('speakerKnownPerson')?.value;if(name)liveSpeakerNames[editingSpeakerKey]=name;else delete liveSpeakerNames[editingSpeakerKey];if(person)liveSpeakerAssignments[editingSpeakerKey]=person;else delete liveSpeakerAssignments[editingSpeakerKey];closeSpeakerRename();if(displayFlow)displayFlow.emit();};
+  if(name&&(window.recordingView?.discovered()||[]).some(speaker=>speakerKey(speaker.id)!==editingSpeakerKey&&speaker.name===name)){$('speakerRenameHint').textContent=`已经有人叫「${name}」：是同一个人请在说话人面板里用「合并」，不是就换个名字。`;$('speakerRenameInput').focus();return;}if(name)liveSpeakerNames[editingSpeakerKey]=name;else delete liveSpeakerNames[editingSpeakerKey];closeSpeakerRename();if(displayFlow)displayFlow.emit();};
 const request = req => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
 const done = tx => new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = tx.onerror = () => reject(tx.error || new Error('保存失败')); });
 async function init() {
@@ -62,7 +59,6 @@ async function recoverDrafts(){
   const minutes=Math.max(1,Math.round(items.reduce((n,r)=>n+(r.duration||0),0)/60000));
   try{await render();}catch(e){}
   showMessage(`上次录音意外中断，已恢复约 ${minutes} 分钟，可在「会议」里查看。`,'warn');
-  window.scheduleMemoryRefresh?.();
 }
 // 录音中每 10 秒把新录的音频和当前转写写进草稿；切到后台时立即写一次。
 const DRAFT_INTERVAL=Number(window.fourhzDraftInterval)||10000;
@@ -108,7 +104,7 @@ $('lanesToggle').onclick=()=>{lanesOpen=!lanesOpen;renderLiveLanes();};
 setInterval(()=>{
   if (liveLaneSegments.length && window.isRecordingActive() && !$('home').hidden && !document.hidden) renderLiveLanes();
 }, 1000);
-function renderDetailLanes(item){if(!window.speakerLanes)return;const player=$('player'),nameOf=part=>window.peopleMemory?window.peopleMemory.nameIn(item,part):speakerDisplay(speakerKey(part.speaker),part.speakerName||formatSpeakerLabel(part.speaker),item.speakerNames||{});speakerLanes.render($('detailLanes'),speakerLanes.lanes(item.turns,t=>nameOf((item.segments||[]).find(s=>s.speaker===t.speaker)||{speaker:t.speaker})),{span:(player.duration&&Number.isFinite(player.duration)?player.duration:(item.duration||0)/1000)||undefined,head:player.src?player.currentTime:null,onSeek:player.src?t=>{player.currentTime=t;}:null});}
+function renderDetailLanes(item){if(!window.speakerLanes)return;const player=$('player'),nameOf=part=>recordingSpeakers.nameIn(item,part);speakerLanes.render($('detailLanes'),speakerLanes.lanes(item.turns,t=>nameOf((item.segments||[]).find(s=>s.speaker===t.speaker)||{speaker:t.speaker})),{span:(player.duration&&Number.isFinite(player.duration)?player.duration:(item.duration||0)/1000)||undefined,head:player.src?player.currentTime:null,onSeek:player.src?t=>{player.currentTime=t;}:null});}
 ['timeupdate','loadedmetadata','seeked'].forEach(type=>$('player').addEventListener(type,()=>{if(selected&&!$('detail').hidden)renderDetailLanes(selected);}));
 function liveParagraphs(parts){
   const groups=[];
@@ -349,16 +345,14 @@ window.selectMic = async mic => {
 const closeMicMenu = micDevices.mount($('micButton'), $('micMenu'), window.selectMic, showMessage);
 function notifyNativeRecording(active,elapsed='00:00'){try{window.webkit?.messageHandlers?.recordingStatus?.postMessage({active,elapsed,recordingPageVisible:!$('home').hidden});}catch(e){}}
 const pageTitles = {
-  home: '开始会议', history: '会议', settingsPage: '我的',
-  personPage: '人物详情', detail: '会议详情',
+  home: '开始会议', history: '会议', settingsPage: '我的', detail: '会议详情',
 };
 const pageTabs = {
-  home: 'homeNav', history: 'historyNav', settingsPage: 'settingsNav',
-  personPage: 'historyNav', detail: 'historyNav',
+  home: 'homeNav', history: 'historyNav', settingsPage: 'settingsNav', detail: 'historyNav',
 };
-// 系统返回键 / 返回手势：进入子页面（录音详情、人物）时记一条浏览历史，返回时回到记忆列表，
+// 系统返回键 / 返回手势：进入子页面（会议详情）时记一条浏览历史，返回时回到会议列表，
 // 而不是直接离开网页（手机上最常用的返回方式）。回到一级页面时把这条历史退掉，免得之后要多按一次返回。
-const SUB_PAGES = { detail: 'back', personPage: 'personBack' };
+const SUB_PAGES = { detail: 'back' };
 let subPageEntry = false, skipNextPop = false;
 window.addEventListener('popstate', () => {
   if (skipNextPop) { skipNextPop = false; return; }
@@ -396,11 +390,11 @@ function makeList(target, items, emptyText) {
     const info=document.createElement('div'); info.className='item-info';
     const title=document.createElement('div'); title.className='item-title'; title.textContent=item.name;
     const meta=document.createElement('div'); meta.className='item-meta'; meta.textContent=`${date(item.created)}  ·  ${duration(item.duration)}`;
-    const open=document.createElement('button'); open.className='open'; open.textContent='查看  →'; open.setAttribute('aria-label',`查看 ${item.name}`); open.onclick=async()=>{try{const latest=await request(database.transaction('recordings').objectStore('recordings').get(item.id));if(latest){window.activeMemoryTopic=null;openDetail(latest);}else {await render();showMessage('该录音已不存在。','warn');}}catch(e){showMessage('无法打开录音，请重试。','error');}};
+    const open=document.createElement('button'); open.className='open'; open.textContent='查看  →'; open.setAttribute('aria-label',`查看 ${item.name}`); open.onclick=async()=>{try{const latest=await request(database.transaction('recordings').objectStore('recordings').get(item.id));if(latest)openDetail(latest);else {await render();showMessage('该录音已不存在。','warn');}}catch(e){showMessage('无法打开录音，请重试。','error');}};
     info.append(title,meta); row.append(icon,info,open); target.append(row);
   }
 }
-async function render() { const items=await records(); if(window.renderMemories) window.renderMemories(items); else makeList($('all'),items,'还没有录音'); }
+async function render() { makeList($('all'),await records(),'还没有会议。开始一场会议，或导入已有的录音。'); }
 function renderDetailTranscript(item) {
   const container=$('detailTranscript'), filters=$('speakerFilters');
   renderDetailLanes(item);
@@ -413,37 +407,37 @@ function renderDetailTranscript(item) {
   container.replaceChildren();
   if(!segments.length){container.textContent=(item.transcript || '').replace(/(^|\n)说话人 (UNKNOWN(?:\s*#\s*|\s*[_-]\s*|\s+)?\d*)：/gi,(_,prefix,label)=>prefix+formatSpeakerLabel(label)+'：') || '暂无转写文字';return;}
   let previousSpeaker=null;
-  for(const part of segments){if(historySpeaker!=='all' && (part.speaker || 'unknown')!==historySpeaker)continue;const row=document.createElement('div');row.className='history-segment';if(part.speaker&&part.speaker===previousSpeaker&&!segmentEditing)row.classList.add('continued');previousSpeaker=part.speaker||null;if(part.speaker){const tag=document.createElement('span');tag.className='speaker-tag';const person=window.peopleMemory?.personAt(item.id,part);tag.textContent=window.peopleMemory?window.peopleMemory.nameIn(item,part):speakerDisplay(speakerKey(part.speaker),part.speakerName||formatSpeakerLabel(part.speaker),item.speakerNames||{});tag.title=tag.textContent;if(person){tag.classList.add('speaker-link');tag.classList.toggle('speaker-focus',person.id===window.detailFocusPerson);tag.tabIndex=0;tag.setAttribute('role','button');tag.title=`查看「${person.name||'未命名说话人'}」的人物记忆`;tag.onclick=()=>window.peopleMemory.open(person.id);tag.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tag.click();}};}row.append(tag);}const body=document.createElement('span');body.className='history-text';body.textContent=part.text;row.append(body);if(segmentEditing&&item.speakers&&part.speaker)row.append(segmentMover(item,part));container.append(row);}
+  for(const part of segments){if(historySpeaker!=='all' && (part.speaker || 'unknown')!==historySpeaker)continue;const row=document.createElement('div');row.className='history-segment';if(part.speaker&&part.speaker===previousSpeaker&&!segmentEditing)row.classList.add('continued');previousSpeaker=part.speaker||null;if(part.speaker){const tag=document.createElement('span');tag.className='speaker-tag';tag.textContent=recordingSpeakers.nameIn(item,part);tag.title=tag.textContent;row.append(tag);}const body=document.createElement('span');body.className='history-text';body.textContent=part.text;row.append(body);if(segmentEditing&&part.speaker)row.append(segmentMover(item,part));container.append(row);}
 }
 // 逐句调整归属：分人把两个人混在一起时，把某几句改到别的说话人或新开一个说话人。
 let segmentEditing=false;
 let speakerMergeMode=false;
 function segmentMover(item,part){
   const select=document.createElement('select');select.className='segment-mover';select.setAttribute('aria-label','这句话的说话人');
-  for(const label of Object.keys(item.speakers).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){const o=document.createElement('option');o.value=label;o.textContent=window.peopleMemory.nameIn(item,{...part,speaker:label,speakerName:item.speakers[label].from?.name||''});select.append(o);}
+  const labels=[...new Set((item.segments||[]).map(s=>s?.speaker).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  for(const label of labels){const o=document.createElement('option');o.value=label;o.textContent=recordingSpeakers.nameIn(item,(item.segments||[]).find(s=>s?.speaker===label&&s.speakerName)||{speaker:label});select.append(o);}
   const fresh=document.createElement('option');fresh.value='new';fresh.textContent='新说话人';select.append(fresh);select.value=part.speaker;
-  select.onchange=async()=>{select.disabled=true;$('detailSpeakerStatus').textContent='正在调整…';try{await window.peopleMemory.moveSegment(item.id,item.segments.indexOf(part),select.value);await refreshDetail(item.id);$('detailSpeakerStatus').textContent='已调整这句话的说话人。';}catch(e){select.disabled=false;$('detailSpeakerStatus').textContent='调整失败，请重试。';}};
+  select.onchange=async()=>{select.disabled=true;$('detailSpeakerStatus').textContent='正在调整…';try{await recordingSpeakers.moveSegment(item.id,item.segments.indexOf(part),select.value);await refreshDetail(item.id);$('detailSpeakerStatus').textContent='已调整这句话的说话人。';}catch(e){select.disabled=false;$('detailSpeakerStatus').textContent='调整失败，请重试。';}};
   return select;
 }
 $('segmentEditToggle').onclick=()=>{segmentEditing=!segmentEditing;$('segmentEditToggle').setAttribute('aria-pressed',String(segmentEditing));if(selected)renderDetailTranscript(selected);};
-async function refreshDetail(id){const latest=await request(database.transaction('recordings').objectStore('recordings').get(id));if(latest&&selected?.id===id&&!$('detail').hidden){selected=latest;renderDetailTranscript(latest);window.renderMemoryDetail?.(latest);await renderDetailSpeakers(latest);}}
+async function refreshDetail(id){const latest=await request(database.transaction('recordings').objectStore('recordings').get(id));if(latest&&selected?.id===id&&!$('detail').hidden){selected=latest;renderDetailTranscript(latest);renderDetailSpeakers(latest);}}
 // 用配置的大模型从转写里认出还没有名字的说话人（name-finder.js）：会后自动补一次，录音详情里也可手动重新识别。
 async function recordingNameTargets(item){
   const first=new Map();for(const s of item.segments||[])if(s?.speaker&&s.text&&!first.has(s.speaker))first.set(s.speaker,s);
-  return [...first].filter(([label,s])=>(window.peopleMemory?window.peopleMemory.nameIn(item,s):s.speakerName||formatSpeakerLabel(label))===formatSpeakerLabel(label)).map(([label])=>label);
+  return [...first].filter(([label,s])=>recordingSpeakers.nameIn(item,s)===formatSpeakerLabel(label)).map(([label])=>label);
 }
 async function findRecordingNames(item,min=0.7){
   const targets=await recordingNameTargets(item);if(!targets.length)return {targets,found:[]};
   const lines=(item.segments||[]).filter(s=>s?.text&&s.speaker).map((s,i)=>({n:i+1,speaker:String(s.speaker),text:s.text}));
-  let known=[];try{known=[...new Set((await window.peopleMemory.all()).map(p=>p.name).filter(Boolean))].slice(0,60);}catch(e){}
-  return {targets,found:await window.nameFinder.find(lines,{targets,known,min})};
+  return {targets,found:await window.nameFinder.find(lines,{targets,min})};
 }
 async function autoNameRecording(id){
-  if(!window.nameFinder?.settings()||!window.peopleMemory)return;
+  if(!window.nameFinder?.settings())return;
   try{
     const item=await request(database.transaction('recordings').objectStore('recordings').get(id));if(!item)return;
     const {found}=await findRecordingNames(item,0.8);
-    const applied=await window.peopleMemory.nameRecordingSpeakers(id,found);
+    const applied=await recordingSpeakers.applyNames(id,found);
     if(applied.length)showMessage(`已从发言认出 ${applied.map(p=>`「${p.name}」`).join('、')}，可在录音详情「整理说话人」中修改。`);
   }catch(e){}
 }
@@ -451,16 +445,16 @@ let speakerNameProposals=null;
 function renderNameProposals(item){
   const box=$('speakerNameProposals');if(!box)return;box.replaceChildren();
   const state=speakerNameProposals?.id===item.id?speakerNameProposals:null;box.hidden=!state;if(!state)return;
-  if(!state.found.length){const p=document.createElement('p');p.className='detail-speaker-lines';p.textContent=state.targets.length?'没有找到能确定的姓名依据。可以请对方做个自我介绍，或在下方手动选择人物。':'所有说话人都已有名字。';box.append(p);return;}
+  if(!state.found.length){const p=document.createElement('p');p.className='detail-speaker-lines';p.textContent=state.targets.length?'没有找到能确定的姓名依据。可以请对方做个自我介绍，或在会议中点名字手动修改。':'所有说话人都已有名字。';box.append(p);return;}
   const list=document.createElement('div');list.className='name-proposal-list';
   for(const p of state.found){
     const row=document.createElement('label');row.className='name-proposal';
     const check=document.createElement('input');check.type='checkbox';check.checked=true;check.value=p.speaker;
     const text=document.createElement('span');const title=document.createElement('strong');title.textContent=`${formatSpeakerLabel(p.speaker)} → ${p.name}`;
-    const why=document.createElement('small');why.textContent=`${p.basis==='self'?'自我介绍':p.basis==='addressed'?'被点名后接话':'与已知人物读音相近'}：「${p.evidence}」`;
+    const why=document.createElement('small');why.textContent=`${p.basis==='self'?'自我介绍':'被点名后接话'}：「${p.evidence}」`;
     text.append(title,why);row.append(check,text);list.append(row);
   }
-  const actions=document.createElement('div');actions.className='memory-summary-actions';
+  const actions=document.createElement('div');actions.className='speaker-actions';
   const apply=document.createElement('button');apply.type='button';apply.className='primary';apply.textContent='采用所选';
   const cancel=document.createElement('button');cancel.type='button';cancel.className='quiet';cancel.textContent='不采用';
   cancel.onclick=()=>{speakerNameProposals=null;renderNameProposals(item);};
@@ -468,30 +462,24 @@ function renderNameProposals(item){
     const chosen=new Set([...list.querySelectorAll('input:checked')].map(x=>x.value)),picked=state.found.filter(p=>chosen.has(p.speaker));
     if(!picked.length){$('detailSpeakerStatus').textContent='请至少选择一项。';return;}
     apply.disabled=cancel.disabled=true;$('detailSpeakerStatus').textContent='正在保存姓名…';
-    try{const applied=await window.peopleMemory.nameRecordingSpeakers(item.id,picked);speakerNameProposals=null;await refreshDetail(item.id);renderNameProposals(selected);$('detailSpeakerStatus').textContent=applied.length?`已更新 ${applied.length} 位说话人的名字。`:'这些说话人已有名字，未改动。';}
+    try{const applied=await recordingSpeakers.applyNames(item.id,picked);speakerNameProposals=null;await refreshDetail(item.id);renderNameProposals(selected);$('detailSpeakerStatus').textContent=applied.length?`已更新 ${applied.length} 位说话人的名字。`:'这些说话人已有名字，未改动。';}
     catch(e){apply.disabled=cancel.disabled=false;$('detailSpeakerStatus').textContent='保存失败，请重试。';}
   };
   actions.append(apply,cancel);box.append(list,actions);
 }
-// 核对说话人：会议录音里每个说话人链到哪位人物，可改为已有人物、新建人物或不保存；人物记忆随之重新推导。
-let speakerSampleUrls=[];
+// 整理说话人：合并同一个人的多个标签、逐句调整归属、用大模型从发言里识别姓名。原声不变，只改本地这条录音。
 async function renderDetailSpeakers(item){
   const panel=$('detailSpeakers'),rows=$('detailSpeakerRows');
-  const labels=[...new Set((item.segments||[]).map(part=>part?.speaker).filter(Boolean))];
-  const stored={...(item.speakers||{})};
-  for(const label of labels)if(!stored[label])stored[label]={personId:null,from:{}};
-  const speakers=Object.entries(stored);
-  speakerSampleUrls.forEach(url=>URL.revokeObjectURL(url));speakerSampleUrls=[];rows.replaceChildren();panel.hidden=!speakers.length||!window.peopleMemory;
+  const labels=[...new Set((item.segments||[]).map(part=>part?.speaker).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const nameOf=label=>recordingSpeakers.nameIn(item,(item.segments||[]).find(s=>s?.speaker===label&&s.speakerName)||{speaker:label});
+  rows.replaceChildren();panel.hidden=!labels.length;
   if(panel.hidden)return;
-  panel.querySelector('h3').textContent='整理说话人';
-  const hint=panel.querySelector('.detail-speakers-hint');
-  if(hint)hint.textContent='合并同一个人的多个标签，或逐句调整归属。原声不变，整理结果只更新本地这条录音。';
   const segmentButton=$('segmentEditToggle');
-  let actions=panel.querySelector('.memory-summary-actions');
-  if(!actions){actions=document.createElement('div');actions.className='memory-summary-actions';segmentButton.parentNode.insertBefore(actions,segmentButton);actions.append(segmentButton);}
+  let actions=panel.querySelector('.speaker-actions');
+  if(!actions){actions=document.createElement('div');actions.className='speaker-actions';segmentButton.parentNode.insertBefore(actions,segmentButton);actions.append(segmentButton);}
   let mergeButton=$('speakerMergeToggle');
-  if(!mergeButton){mergeButton=document.createElement('button');mergeButton.id='speakerMergeToggle';mergeButton.type='button';mergeButton.className='secondary';mergeButton.textContent='合并标签';mergeButton.onclick=()=>{speakerMergeMode=!speakerMergeMode;mergeButton.setAttribute('aria-pressed',String(speakerMergeMode));renderDetailSpeakers(item);};actions.prepend(mergeButton);}
-  mergeButton.hidden=speakers.length<2;
+  if(!mergeButton){mergeButton=document.createElement('button');mergeButton.id='speakerMergeToggle';mergeButton.type='button';mergeButton.className='secondary';mergeButton.textContent='合并标签';mergeButton.onclick=()=>{speakerMergeMode=!speakerMergeMode;mergeButton.setAttribute('aria-pressed',String(speakerMergeMode));renderDetailSpeakers(selected);};actions.prepend(mergeButton);}
+  mergeButton.hidden=labels.length<2;
   let nameButton=$('speakerNameFind');
   if(!nameButton){nameButton=document.createElement('button');nameButton.id='speakerNameFind';nameButton.type='button';nameButton.className='secondary';nameButton.textContent='识别姓名';actions.prepend(nameButton);
     const box=document.createElement('div');box.id='speakerNameProposals';box.className='name-proposals';box.hidden=true;actions.after(box);}
@@ -505,41 +493,29 @@ async function renderDetailSpeakers(item){
   };
   renderNameProposals(item);
   mergeButton.setAttribute('aria-pressed',String(speakerMergeMode));
-  let people=[];try{people=await window.peopleMemory.all();}catch(e){$('detailSpeakerStatus').textContent='人物记忆读取失败。';return;}
-  if(selected?.id!==item.id)return;
-  for(const [label,link] of speakers.sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}))){
+  for(const label of labels){
     const row=document.createElement('div');row.className='detail-speaker';
-    const head=document.createElement('strong');head.textContent=formatSpeakerLabel(label)+(link.from?.name?` · 识别为「${link.from.name}」`:'');
+    const head=document.createElement('strong');head.textContent=nameOf(label);
     const lines=document.createElement('p');lines.className='detail-speaker-lines';lines.textContent=(item.segments||[]).filter(s=>s.speaker===label&&s.text).slice(0,2).map(s=>s.text).join(' / ')||'无发言';
-    const select=document.createElement('select');select.setAttribute('aria-label',`${formatSpeakerLabel(label)} 对应的人物`);
-    const option=(value,text)=>{const o=document.createElement('option');o.value=value;o.textContent=text;select.append(o);};
-    option('','不保存到人物记忆');for(const person of people)option(person.id,person.name||'未命名说话人');option('new','新建人物');
-    select.value=link.personId&&people.some(p=>p.id===link.personId)?link.personId:'';
-    select.onchange=async()=>{select.disabled=true;$('detailSpeakerStatus').textContent='正在更新人物记忆…';try{await window.peopleMemory.relink(item.id,label,select.value||null);await refreshDetail(item.id);$('detailSpeakerStatus').textContent='已更新人物记忆。';}catch(e){select.disabled=false;$('detailSpeakerStatus').textContent='更新失败，请重试。';}};
     row.append(head,lines);
-    if(link.from?.audio instanceof Blob){const audio=document.createElement('audio');audio.controls=true;audio.preload='none';const url=URL.createObjectURL(link.from.audio);speakerSampleUrls.push(url);audio.src=url;row.append(audio);}
-    row.append(select);
     if(speakerMergeMode){
       const mergeBox=document.createElement('div');mergeBox.className='detail-speaker-merge';
       const mergeLabel=document.createElement('span');mergeLabel.textContent='合并到';
       const mergeSelect=document.createElement('select');mergeSelect.setAttribute('aria-label',`${formatSpeakerLabel(label)} 合并到`);
-      for(const [otherLabel,otherLink] of speakers){
+      for(const otherLabel of labels){
         if(otherLabel===label)continue;
-        const other=document.createElement('option');other.value=otherLabel;
-        const otherName=window.peopleMemory.nameIn(item,{speaker:otherLabel,speakerName:otherLink.from?.name||''});
-        other.textContent=otherName||formatSpeakerLabel(otherLabel);mergeSelect.append(other);
+        const other=document.createElement('option');other.value=otherLabel;other.textContent=nameOf(otherLabel);mergeSelect.append(other);
       }
       const mergeButton=document.createElement('button');mergeButton.type='button';mergeButton.className='quiet';mergeButton.textContent='合并';
       mergeButton.onclick=async()=>{
         const target=mergeSelect.value;if(!target)return;
-        const targetName=window.peopleMemory.nameIn(item,{speaker:target,speakerName:stored[target]?.from?.name||''});
-        const sourceName=window.peopleMemory.nameIn(item,{speaker:label,speakerName:link.from?.name||''});
-        if(!await confirmRecordingAction('合并说话人',`将「${sourceName||formatSpeakerLabel(label)}」的全部发言并入「${targetName||formatSpeakerLabel(target)}」，原音不会改变。`,'合并'))return;
+        const targetName=nameOf(target),sourceName=nameOf(label);
+        if(!await confirmRecordingAction('合并说话人',`将「${sourceName}」的全部发言并入「${targetName}」，原音不会改变。`,'合并'))return;
         mergeButton.disabled=true;mergeSelect.disabled=true;$('detailSpeakerStatus').textContent='正在合并说话人…';
         try{
-          const changed=await window.peopleMemory.mergeRecordingSpeakers(item.id,label,target);
+          const changed=await recordingSpeakers.mergeSpeakers(item.id,label,target);
           if(!changed)throw new Error('没有可合并的发言');
-          await refreshDetail(item.id);$('detailSpeakerStatus').textContent=`已将「${sourceName||formatSpeakerLabel(label)}」合并到「${targetName||formatSpeakerLabel(target)}」。`;
+          await refreshDetail(item.id);$('detailSpeakerStatus').textContent=`已将「${sourceName}」合并到「${targetName}」。`;
         }catch(error){mergeButton.disabled=false;mergeSelect.disabled=false;$('detailSpeakerStatus').textContent=error.message||'合并失败，请重试。';}
       };
       mergeBox.append(mergeLabel,mergeSelect,mergeButton);row.append(mergeBox);
@@ -547,7 +523,7 @@ async function renderDetailSpeakers(item){
     rows.append(row);
   }
 }
-function openDetail(item, memoryTopic=null, focusPerson=null) { window.detailFocusPerson=focusPerson; window.activeMemoryTopic=memoryTopic; selected=item; historySpeaker='all'; if(playerUrl) URL.revokeObjectURL(playerUrl); playerUrl=item.audio instanceof Blob?URL.createObjectURL(item.audio):null; $('player').hidden=!playerUrl; $('download').hidden=!playerUrl;if(playerUrl)$('player').src=playerUrl;else $('player').removeAttribute('src'); $('detailTitle').textContent=item.name; $('detailMeta').textContent=`${date(item.created)}  ·  ${duration(item.duration)}`; segmentEditing=false;speakerMergeMode=false;speakerNameProposals=null;$('segmentEditToggle').setAttribute('aria-pressed','false');renderDetailTranscript(item);$('detailSpeakerStatus').textContent='';renderDetailSpeakers(item); window.renderMemoryDetail?.(item); $('detailStatus').textContent=item.transcriptStatus || '本次录音未开启实时转写'; showPage('detail'); }
+function openDetail(item) { selected=item; historySpeaker='all'; if(playerUrl) URL.revokeObjectURL(playerUrl); playerUrl=item.audio instanceof Blob?URL.createObjectURL(item.audio):null; $('player').hidden=!playerUrl; $('download').hidden=!playerUrl;if(playerUrl)$('player').src=playerUrl;else $('player').removeAttribute('src'); $('detailTitle').textContent=item.name; $('detailMeta').textContent=`${date(item.created)}  ·  ${duration(item.duration)}`; segmentEditing=false;speakerMergeMode=false;speakerNameProposals=null;$('segmentEditToggle').setAttribute('aria-pressed','false');renderDetailTranscript(item);$('detailSpeakerStatus').textContent='';renderDetailSpeakers(item); $('detailStatus').textContent=item.transcriptStatus || '本次录音未开启实时转写'; showPage('detail'); }
 async function begin(file=null) {
   if (saving || document.body.classList.contains('starting') || (recorder && recorder.state !== 'inactive')) return;
   // 「不限制」（0）时不给会议服务设上限。
@@ -557,7 +533,7 @@ async function begin(file=null) {
   $('recordState').textContent=file?'正在读取导入的录音':'正在打开麦克风';
   try {
     if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('当前浏览器不支持录音，请使用最新版 Chrome 或 Edge。');
-    stream=file?await startImportStream(file):await startRecordingMic(await window.openMic()); if(file&&!$('recordName').value.trim())$('recordName').value=file.name.replace(/\.[^.]+$/,''); activeDiarization=$('transcribe').checked; liveSpeakerNames=Object.create(null); liveSpeakerAssignments=Object.create(null); chunks=[]; transcriber=null; $('liveText').replaceChildren();
+    stream=file?await startImportStream(file):await startRecordingMic(await window.openMic()); if(file&&!$('recordName').value.trim())$('recordName').value=file.name.replace(/\.[^.]+$/,''); activeDiarization=$('transcribe').checked; liveSpeakerNames=Object.create(null); chunks=[]; transcriber=null; $('liveText').replaceChildren();
     if($('transcribe').checked){ $('recordState').textContent='连接转写服务中'; displayFlow=new TextFlow(segments=>{if(transcriber===instance)updateLiveText('',segments);},{mode:displayMode,interval:displayInterval}); const onText=(text,segments)=>{if(transcriber===instance)displayFlow.update(segments);}, onStatus=text=>{if(transcriber===instance)showMessage(text,statusLevel(text));}; const instance=new MeetingTranscriber(onText,onStatus,speakerLimit); transcriber=instance; instance.onSpeakers=()=>{if(transcriber===instance)window.recordingView.update(liveLaneSegments, instance);};await instance.start(stream); }
     recorder=new MediaRecorder(stream); started=Date.now(); recordingPausedAt=0; recordingPausedTime=0; discardCurrent=false;
     // 草稿建不起来（本地库不可用）时退回到内存里攒、结束时一次写入。
@@ -642,18 +618,13 @@ async function saveRecording(currentTranscriber,currentDraft) {
     try {
       const complete=await currentTranscriber.finishPromise;
       if(saved) {
-        // 人物和说话人证据先算好，跟转写一起写进同一条记录：含音频的记录在 WebKit 下重复读出再写回会损坏，所以这里不另开一次读改写。
-        const people=currentTranscriber.people?currentTranscriber.people().map(person=>({...person,portrait:null,...(liveSpeakerAssignments[person.label]?{knownId:liveSpeakerAssignments[person.label],suspect:null}:{})})):null;
-        const unlike=people?people.filter(p=>p.unlike).map(p=>`「${window.peopleMemory?.nameOf(p.knownId)||p.name||formatSpeakerLabel(p.label)}」`):[];
-        const speakerEvidence=people?people.filter(p=>p.audio||p.suspect||p.knownId).map(p=>({speaker:p.label,personId:p.knownId||null,registrationAudio:p.audio||null,inferenceAudio:p.audio||null,similarity:p.suspect?.similarity??null,similarText:(currentTranscriber.segments()||[]).filter(s=>String(s.speaker)===String(p.label)).map(s=>s.text).filter(Boolean).join(' ')})):null;
-        if(speakerEvidence)item.speakerEvidence=speakerEvidence;
         const tx=database.transaction('recordings','readwrite'), store=tx.objectStore('recordings');
         const existing=await request(store.get(item.id));
-        if(existing){existing.transcript=currentTranscriber.text();existing.segments=currentTranscriber.segments();existing.turns=currentTranscriber.laneTurns?.()||[];const voiceprints=currentTranscriber.voiceprints?.();if(voiceprints)existing.voiceprints=voiceprints;const gaps=currentTranscriber.gapNote?.()||'';existing.transcriptStatus=complete?(gaps?`转写完成；${gaps}`:'转写完成'):(gaps||'转写未完成，文字可能不完整');if(speakerEvidence)existing.speakerEvidence=speakerEvidence;store.put(existing);}
+        if(existing){existing.transcript=currentTranscriber.text();existing.segments=currentTranscriber.segments();existing.turns=currentTranscriber.laneTurns?.()||[];const gaps=currentTranscriber.gapNote?.()||'';existing.transcriptStatus=complete?(gaps?`转写完成；${gaps}`:'转写完成'):(gaps||'转写未完成，文字可能不完整');store.put(existing);}
         await done(tx);
-        if(complete&&existing)window.peopleMemory?.noteHotwords?.(currentTranscriber.sentHotwords,existing.transcript);
-        if(people){window.peopleMemory?.saveFromMeeting(people,item).then(async count=>{if(count)showMessage(`已在人物记忆中更新 ${count} 人，分人有误可在录音详情中「整理说话人」。`+(unlike.length?`${unlike.join('、')}这次的声音和以前存的不像，没有拿来更新注册音频。`:''));await autoNameRecording(item.id);if(selected?.id===item.id)refreshDetail(item.id);}).catch(()=>showMessage('录音已保存，但人物记忆保存失败。','error'));}
-        if(existing && selected?.id===item.id && !$('detail').hidden){selected=existing;renderDetailTranscript(existing);$('detailStatus').textContent=existing.transcriptStatus;} if(existing)window.scheduleMemoryRefresh?.();
+        // 会议服务没认出名字的人，用配置的大模型从发言里补认一次（name-finder.js）。
+        if(existing)autoNameRecording(item.id).then(()=>{if(selected?.id===item.id)refreshDetail(item.id);});
+        if(existing && selected?.id===item.id && !$('detail').hidden){selected=existing;renderDetailTranscript(existing);$('detailStatus').textContent=existing.transcriptStatus;}
       }
     } catch(e) { if(saved)showMessage('音频已保存，但转写更新失败。','error'); }
     finally { pendingFinishes.delete(currentTranscriber); }

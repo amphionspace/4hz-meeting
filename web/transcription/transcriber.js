@@ -14,7 +14,7 @@ function formatSpeakerLabel(value) {
   if(poeticSpeakerNames&&Number.isInteger(number)&&number>=1){const round=Math.floor((number-1)/SPEAKER_NAMES.length);return SPEAKER_NAMES[(number-1)%SPEAKER_NAMES.length]+(round?` ${round+1}`:'');}
   return `说话人 ${numbered ? numbered[1] : label}`;
 }
-// 是不是还没起名时的默认叫法（意象名、「说话人 X」或「待识别」）：认人、起名的逻辑据此判断要不要用别处的名字。
+// 是不是还没起名时的默认叫法（意象名、「说话人 X」或「待识别」）：起名的逻辑据此判断要不要用别处的名字。
 function isDefaultSpeakerName(name){
   const text=String(name||'').trim();
   return !text||/^(?:待识别|说话人[\s#_-]*\w*|未知说话人(?:\s*\d+)?)$/u.test(text)||new RegExp(`^(?:${SPEAKER_NAMES.join('|')})(?: \\d+)?$`,'u').test(text);

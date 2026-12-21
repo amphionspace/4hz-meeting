@@ -129,7 +129,7 @@ async function verify(browser, width, mobile) {
     await page.reload();
     // 历史页现在是「记忆」列表：按录音标题打开。
     await page.locator('#historyNav').click();
-    await page.locator('.memory-meeting-head').filter({ hasText: '界面验证录音' }).first().click();
+    await page.locator('#all .item').filter({ hasText: '界面验证录音' }).first().locator('.open').click();
     await page.locator('#detailTranscript').getByText('移动录音布局验证。').waitFor();
     await page.waitForFunction(() => document.querySelector('#player').readyState >= 1);
     assert.equal(await page.locator('#historyNav').getAttribute('aria-current'), 'page');
