@@ -85,6 +85,8 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
     val templates = remember { s.templates }
     var title by remember { mutableStateOf(fileName) }
     var seconds by remember { mutableStateOf<Double?>(null) }
+    /** 读不到时长（文件头缺信息等）：不再一直写「正在读取」，仍可导入。 */
+    var durationUnknown by remember { mutableStateOf(false) }
     var summarize by remember { mutableStateOf(models.isNotEmpty() && (s.summaryAuto || retranscribe.not())) }
     var template by remember { mutableStateOf(templates.firstOrNull { it.id == s.summaryTemplateId } ?: templates.first()) }
     var model by remember { mutableStateOf(models.firstOrNull { it.id == s.summaryModelId } ?: models.firstOrNull()) }
@@ -93,6 +95,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
         seconds = withContext(Dispatchers.IO) {
             try { MediaMetadataRetriever().run { setDataSource(context, uri); val ms = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(); release(); ms?.div(1000.0) } } catch (e: Exception) { null }
         }
+        durationUnknown = seconds == null
     }
     val tooLong = s.realtime && (seconds ?: 0.0) > 10800
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -106,7 +109,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    Hint(seconds?.let { "时长 ${MeetingReducer.clock(it)} · 转写约需 ${durationLabel(it)}" } ?: "正在读取时长…")
+                    Hint(seconds?.let { "时长 ${MeetingReducer.clock(it)} · 转写约需 ${durationLabel(it)}" } ?: if (durationUnknown) "时长未知，仍可导入；转写用时和录音一样长" else "正在读取时长…")
                 }
             }
             OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("会议名称") }, singleLine = true)
@@ -114,7 +117,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
             else Hint("转写按录音原速进行，期间可以锁屏或切到其他应用，完成后会通知你。")
 
             Card(padding = 14) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("转写完成后生成总结")
                         Hint(if (models.isEmpty()) "还没有配置大模型" else "会议文字会发给所选的大模型")
@@ -186,7 +189,7 @@ fun ImportScreen(live: LiveState) {
                     else -> "预计还要约 $left 分钟 · 可以锁屏或切到后台"
                 })
             }
-            transcribingIssue(live)?.let { Card(padding = 12) { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.danger) } }
+            transcribingIssue(live)?.let { Banner(it, tone = transcribingTone(live), inset = 0) }
 
             Card {
                 Step("转写录音", if (finishing) "已完成" else "按原速转写，已识别 ${speakers.count { it.enrolled }} 位说话人", if (finishing) StepState.DONE else StepState.ACTIVE)
@@ -247,6 +250,6 @@ fun transcribingIssue(live: LiveState): String? = when (live.transcribing) {
     Transcribing.CONNECTING, Transcribing.ON -> null
     Transcribing.PAUSED_NETWORK -> "网络不稳，转写已暂停，录音继续保存"
     Transcribing.SERVICE_DOWN -> "转写中断（网络或服务问题），录音继续保存；之后可以重新转写"
-    Transcribing.AUTH_FAILED -> "API Key 无效，这场只录音；到设置里修改后可以重新转写"
+    Transcribing.AUTH_FAILED -> "服务密钥无效，这场只录音；到设置里修改后可以重新转写"
     Transcribing.AUDIO_ONLY -> "没连上转写服务，这场只录音；之后可以重新转写"
 }

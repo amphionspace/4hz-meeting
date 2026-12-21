@@ -168,7 +168,7 @@ fun plainPreview(markdown: String): String {
  * 同一区域的提示一律用它，不混用纯文字。
  */
 @Composable
-fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}, ok: Boolean = false, icon: ImageVector? = null, tone: Tone? = null, modifier: Modifier = Modifier) {
+fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}, ok: Boolean = false, icon: ImageVector? = null, tone: Tone? = null, modifier: Modifier = Modifier, inset: Int = 16) {
     val level = tone ?: when { ok -> Tone.OK; icon != null -> Tone.BRAND; else -> Tone.WARN }
     val (bg, fg) = when (level) {
         Tone.OK -> Palette.okSoft to Palette.ok
@@ -182,7 +182,7 @@ fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}, ok: 
         Tone.WARN -> Icons.Outlined.WarningAmber
         else -> Icons.Outlined.Info
     }
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(ControlShape).background(bg)
+    Row(modifier.fillMaxWidth().padding(horizontal = inset.dp, vertical = 4.dp).clip(ControlShape).background(bg)
         .heightIn(min = 48.dp).padding(start = 12.dp, end = if (action != null) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(glyph, null, Modifier.size(18.dp), tint = fg)
