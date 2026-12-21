@@ -142,15 +142,20 @@ function setupBluetooth(root, importFile) {
     // 首包去掉前 3 字节、后续包去掉前 4 字节累加，等于总长时收完，最后 2 字节是校尾。
     let total = null;
     let received = 0;
+    // 校尾可能跨在两个通知之间，整份收完后再从末尾去掉 2 字节。
+    let trailer = 0;
     const invalid = '录音列表接收不完整，请重新读取';
     function finish() {
-      if (count == null) throw Error(invalid);
-      const data = new Uint8Array(length);
+      if (count == null || length < trailer) throw Error(invalid);
+      const full = new Uint8Array(length);
       let offset = 0;
       for (const chunk of chunks) {
-        data.set(chunk, offset);
+        full.set(chunk, offset);
         offset += chunk.length;
       }
+      length -= trailer;
+      trailer = 0;
+      const data = full.slice(0, length);
       const view = new DataView(data.buffer);
       const files = [];
       offset = 0;
@@ -181,7 +186,7 @@ function setupBluetooth(root, importFile) {
           else if (size !== total) throw Error(invalid);
           received += bytes.length - (first ? 3 : 4);
           if (received > total) throw Error(invalid);
-          if (received === total) { end -= 2; complete = true; }
+          if (received === total) { trailer = 2; complete = true; }
         }
         if (first) {
           if (type !== 0x13 || end < 6) throw Error(invalid);
@@ -189,7 +194,7 @@ function setupBluetooth(root, importFile) {
         } else if (![0x1d, 0x2d].includes(type) || end < 4) throw Error(invalid);
         const chunk = bytes.slice(first ? 6 : 4, end);
         length += chunk.length;
-        if (length > count * 272) throw Error(invalid);
+        if (length > count * 272 + 2) throw Error(invalid);
         chunks.push(chunk);
         if (complete) return finish();
       }, finish);

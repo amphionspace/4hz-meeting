@@ -71,7 +71,9 @@ class AiPenCodecTest {
         assertThrows(IllegalArgumentException::class.java) { truncated.files() }
         // 总长比包本身还短：不是合法列表。
         assertFalse(AiPenCodec.isList(hex("ff 00 01 13 00 00")))
-        assertThrows(IllegalArgumentException::class.java) { PenDirectory().append(hex("ff 00 03 13 00 00")) }
+        val short = PenDirectory()
+        short.append(hex("ff 00 03 13 00 00"))
+        assertThrows(IllegalArgumentException::class.java) { short.files() }
         assertFalse(AiPenCodec.isList(hex("ff ff ff 13 00 00 00 00")))
     }
 
@@ -138,5 +140,40 @@ class AiPenCodecTest {
         assertEquals(8L, files.last().seconds)
         // 音频包（FF FF FF 开头）不能被当成列表。
         assertFalse(AiPenCodec.isList(hex("ff ff ff 13 00 00 00 00")))
+    }
+
+    /** 按真机规则合成多包列表：每包最多 [mtu] 字节，首包 FF+总长+内容，续包 FF+总长+1D/2D+内容。 */
+    private fun packets(count: Int, mtu: Int = 250): List<ByteArray> {
+        val entries = (0 until count).flatMap { i ->
+            val name = "Note_FE3EEFEF363B_2026122117%04d.mp3".format(i).toByteArray()
+            listOf(name.size.toByte()) + name.toList() + hex("00 00 6b 29 63 e0 00 00 82 00 00 00 00 08 ff ff").toList()
+        }
+        val content = listOf(0x13.toByte(), (count shr 8).toByte(), count.toByte()) + entries + listOf(5.toByte(), 0x33.toByte())
+        val total = content.size
+        val head = byteArrayOf(-1, (total shr 8).toByte(), total.toByte())
+        val out = mutableListOf(head + content.take(mtu - 3).toByteArray())
+        var rest = content.drop(mtu - 3)
+        while (rest.isNotEmpty()) {
+            val part = rest.take(mtu - 4)
+            rest = rest.drop(mtu - 4)
+            out += head + byteArrayOf(if (rest.isEmpty()) 0x2d else 0x1d) + part.toByteArray()
+        }
+        return out
+    }
+
+    @Test
+    fun longListsAcrossManyNotifications() {
+        for (count in listOf(0, 1, 4, 5, 10, 20, 50, 51, 52, 200)) {
+            val list = PenDirectory()
+            val parts = packets(count)
+            parts.forEachIndexed { i, p -> assertEquals("count=$count part=$i", i == parts.lastIndex, list.append(p)) }
+            assertEquals("count=$count", count, list.files().size)
+        }
+        // 校尾跨包：让末包只剩 1 字节载荷。
+        for (mtu in 60..250) {
+            val list = PenDirectory()
+            packets(7, mtu).forEach { list.append(it) }
+            assertEquals("mtu=$mtu", 7, list.files().size)
+        }
     }
 }

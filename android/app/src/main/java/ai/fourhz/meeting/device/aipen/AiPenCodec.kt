@@ -176,6 +176,8 @@ internal class PenDirectory {
     private var count = -1
     private var total = -1
     private var received = 0
+    /** 校尾可能跨在两个通知之间，所以整份收完后再从末尾去掉 2 字节。 */
+    private var trailer = 0
 
     /** 追加一个列表通知；返回列表是否已收完整。 */
     fun append(bytes: ByteArray): Boolean {
@@ -183,29 +185,30 @@ internal class PenDirectory {
         val type = bytes[3].unsigned()
         val first = count < 0
         val legacy = AiPenCodec.isLegacyList(bytes)
-        var end = bytes.size
         var complete = type == 0x2d
         if (!legacy) {
             val length = AiPenCodec.listLength(bytes)
             if (first) total = length else require(length == total)
             received += bytes.size - if (first) 3 else 4
             require(received <= total)
-            if (received == total) { end -= 2; complete = true }
+            if (received == total) { trailer = 2; complete = true }
         }
         if (first) {
-            require(type == 0x13 && end >= 6)
+            require(type == 0x13 && bytes.size >= 6)
             count = (bytes[4].unsigned() shl 8) + bytes[5].unsigned()
-            content.write(bytes, 6, end - 6)
+            content.write(bytes, 6, bytes.size - 6)
         } else {
-            require((type == 0x1d || type == 0x2d) && end >= 4)
-            content.write(bytes, 4, end - 4)
+            require(type == 0x1d || type == 0x2d)
+            content.write(bytes, 4, bytes.size - 4)
         }
-        require(content.size() <= count * (255 + 17))
+        require(content.size() <= count * (255 + 17) + 2)
         return complete
     }
 
     fun files(): List<PenFile> {
-        val bytes = ByteBuffer.wrap(content.toByteArray())
+        val all = content.toByteArray()
+        require(all.size >= trailer)
+        val bytes = ByteBuffer.wrap(all, 0, all.size - trailer)
         fun uint() = bytes.int.toLong() and 0xffffffffL
         require(count >= 0 && bytes.remaining() >= count * 18)
         val files = List(count) {
