@@ -106,7 +106,7 @@ private fun reasonText(m: Meeting): String? = when (m.status) {
 /** 会议详情：回放（点一句从这句开始播）、按人筛选、改句子归属、导出、重新转写、删除。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boolean, line: Int?, summaryId: String?, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
+fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
     // 会议在 IO 线程读，读的时候显示加载态；读不到（已被删除或文件损坏）给出说明和返回
     var meeting by remember(id) { mutableStateOf<Meeting?>(null) }
     var hasSummaries by remember(id) { mutableStateOf(false) }
@@ -132,7 +132,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
     var opError by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     // 查看方式：对话（按时间）/ 分人（竖屏一人一页，宽屏一人一栏），和会中共用一个设置
-    var byPerson by remember { mutableStateOf(line == null && app.settings.transcriptByPerson) }
+    var byPerson by remember { mutableStateOf(app.settings.transcriptByPerson) }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -144,7 +144,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
     var pickingVoice by remember { mutableStateOf(false) }
     var registering by remember { mutableStateOf<ai.fourhz.meeting.data.SavedSpeaker?>(null) }
     // 0 文字，1 总结：有总结或正在生成时先看总结
-    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(if (line != null) 0 else if (summaryId != null || summaryTab || hasSummaries) 1 else 0) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(if (summaryTab || hasSummaries) 1 else 0) }
     val summaryJob = ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle().value[id]
 
     // 播放器在 IO 线程 prepare；分开「文件丢失」和「文件在但放不了」两种情况
@@ -172,14 +172,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
 
     val lines = m.lines
     val current = lines.indexOfLast { it.start <= position }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = line ?: 0)
-    var selected by remember { mutableStateOf(line) }
-    LaunchedEffect(player, line) {
-        val target = line?.let { lines.getOrNull(it) } ?: return@LaunchedEffect
-        position = target.start.toFloat()
-        player?.seekTo((target.start * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
-    }
-    LaunchedEffect(playing) { if (playing) selected = null }
+    val list = rememberLazyListState()
     LaunchedEffect(current, playing, byPerson) { if (playing && current >= 0 && !byPerson) list.animateScrollToItem(current) }
     // 分人：按句子在 m.lines 里的位置分组，位置也当列表的 key
     val unclaimedColor = MaterialTheme.colorScheme.outlineVariant
@@ -204,10 +197,8 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (m.imported) StatusTag("导入")
         }
-        var rememberedShown by remember { mutableStateOf(remembered > 0) }
         opError?.let { Banner(it, "知道了", { opError = null }, tone = Tone.ERROR) }
         namedNote?.let { Banner(it, "知道了", { namedNote = null }, ok = true) }
-        if (rememberedShown) Banner("已记住 $remembered 位有名字的人，下次开会自动认出", "知道了", { rememberedShown = false }, ok = true)
         reasonText(m)?.let { Banner(it + if (audioState != AudioState.MISSING) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
         Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.TabRow(page, Modifier.weight(1f), containerColor = MaterialTheme.colorScheme.surface) {
@@ -221,10 +212,9 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
         }
         if (compact && page == 0 && showSwitch) Box(Modifier.padding(horizontal = 12.dp)) { ViewSwitch(byPerson) { byPerson = it; app.settings.transcriptByPerson = it } }
         }
-        if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings, summaryId); return@Column }
-        val peopleNote = if (app.settings.peopleReady) "起了名字的人下次开会会自动认出" else ""
+        if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
         if (m.speakers.isNotEmpty() && !compact) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text((if (byPerson && showSwitch) "长按名字可以起名字" else "长按一句话可以复制、改说话人、起名字") + if (peopleNote.isNotEmpty()) "，$peopleNote" else "",
+            Text(if (byPerson && showSwitch) "长按名字可以改名字" else "长按一句话可以复制、改说话人、改名字",
                 Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
             if (showSwitch) ViewSwitch(byPerson) { byPerson = it; app.settings.transcriptByPerson = it }
         }
@@ -241,7 +231,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             if (lines.isEmpty()) Text(if (m.status == MeetingStatus.COMPLETE) "没有识别到说话" else "这场没有文字", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(lines) { i, l ->
-                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, (i == current && playing) || i == selected, showName = true, onClick = { seek(l.start) }, onLongClick = { lineAction = l })
+                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, i == current && playing, showName = true, onClick = { seek(l.start) }, onLongClick = { lineAction = l })
                 }
             }
         }
@@ -249,7 +239,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             androidx.compose.material3.FilledIconButton({ if (playing) { player.pause(); playing = false } else { player.start(); playing = true } }) {
                 Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "暂停" else "播放")
             }
-            Slider(position, { selected = null; position = it; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f).padding(horizontal = 4.dp), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
+            Slider(position, { position = it; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f).padding(horizontal = 4.dp), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
             Text(MeetingReducer.clock(position.toDouble()) + " / " + MeetingReducer.clock(player.duration / 1000.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; runCatching { player.playbackParams = player.playbackParams.setSpeed(speed); if (!playing) player.pause() } }) { Text("${speed}x".replace(".0x", "x")) }
         } else when (audioState) {
@@ -272,7 +262,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
         RegisterVoice(app.settings, sp.name.takeUnless { it == "说话人${sp.label}" }.orEmpty(), sample = {
             val pieces = VoiceSample.meeting(audio, m.lines, sp.id, maxSeconds = 18)?.let(VoiceSample::split).orEmpty()
             pieces.ifEmpty {
-                val reference = app.people.enrollmentsOf(app.store.dir(id))[sp.id]?.first
+                val reference = app.store.enrollments(id)[sp.id]
                 listOfNotNull(reference?.let { VoiceSample.reference(it, 5) })
             }
         }, onDismiss = { registering = null }) { voice ->
@@ -283,21 +273,12 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             namedNote = "已注册「${voice.name}」的声纹"
         }
     }
+    // 说话人改名：只改这场会议里的名字
     naming?.let { sp -> RenameDialog(sp.name, onDismiss = { naming = null }) { newName ->
         naming = null
-        val personId = m.personIds[sp.id]
-        var linked = m.personIds
-        val remember = app.settings.peopleReady
-        // 人物识别关着时只改这场会议里的名字，不记住他
-        if (personId != null && app.people.all().any { it.id == personId }) app.people.rename(personId, newName)
-        else if (remember) linked = linked + app.people.remember(mapOf(sp.id to newName), emptyMap(), app.people.enrollmentsOf(app.store.dir(m.id)))
-        val next = m.copy(speakers = m.speakers.map { if (it.id == sp.id) it.copy(name = newName) else it }, personIds = linked)
+        val next = m.copy(speakers = m.speakers.map { if (it.id == sp.id) it.copy(name = newName) else it })
         app.store.save(next); meeting = next
-        namedNote = when {
-            linked[sp.id] != null -> "已记住「$newName」，下次开会自动认出"
-            remember -> "已改名（这场没有他足够清晰的声音，没法记住）"
-            else -> "已改名"
-        }
+        namedNote = "已改名"
     } }
     if (renaming) RenameDialog(m.title, onDismiss = { renaming = false }) { title ->
         renaming = false
@@ -324,7 +305,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             SheetAction(Icons.Outlined.ContentCopy, "复制这句话") { clipboard.setText(AnnotatedString(l.text)); lineAction = null }
             if (m.speakers.size > 1) SheetAction(Icons.Outlined.SwapHoriz, "改成其他人说的") { moving = l; lineAction = null }
             m.speakers.firstOrNull { it.id == l.speakerId }?.let { sp ->
-                SheetAction(Icons.Outlined.Edit, "给「${sp.name}」起名字") { naming = sp; lineAction = null }
+                SheetAction(Icons.Outlined.Edit, "给「${sp.name}」改名字") { naming = sp; lineAction = null }
                 if (voicesEnabled) SheetAction(Icons.Outlined.RecordVoiceOver, "注册「${sp.name}」的声纹") { registering = sp; lineAction = null }
             }
         }

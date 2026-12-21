@@ -114,7 +114,6 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
         live.inputNotice?.let { Banner(it, "知道了", MeetingController::clearInputNotice) }
         snap?.notices?.let { n ->
             if (Notice.SERVICE_ERROR in n) Banner("说话人信息更新失败，请核对姓名和发言归属")
-            if (Notice.LLM_UNAVAILABLE in n) Banner("自动认名字暂时不可用，转写不受影响", tone = Tone.BRAND)
         }
         if (live.voiceError) Banner("部分声纹比对失败，可在会后核对姓名", tone = Tone.BRAND)
         if (speakers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).padding(vertical = 6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,7 +162,7 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
             TextButton({ leaving = false; confirmEnd = true }) { Text(if (live.imported) "停止" else "结束会议") }
             TextButton({ leaving = false }) { Text("取消") }
         } })
-    sheet?.let { id -> speakers.firstOrNull { it.id == id }?.let { s -> SpeakerSheet(s, name(s), speakers.filter { it.id != id }, ::name, readySeconds, s.suspectId?.let { live.knownNames[it] }, settings) { sheet = null } } ?: run { sheet = null } }
+    sheet?.let { id -> speakers.firstOrNull { it.id == id }?.let { s -> SpeakerSheet(s, name(s), speakers.filter { it.id != id }, ::name, readySeconds, settings) { sheet = null } } ?: run { sheet = null } }
 }
 
 private fun transcribingNote(live: LiveState): String? = when (live.transcribing) {
@@ -215,8 +214,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
 @Composable
 private fun SpeakerChip(s: Speaker, name: String, readySeconds: Double, selected: Boolean = false, onClick: () -> Unit) {
     val color = Palette.speaker(s.label)
-    val suspect = s.suspectId != null && s.knownId == null
-    Row(Modifier.clip(PillShape).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, PillShape)
+    Row(Modifier.clip(PillShape).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(1.dp, MaterialTheme.colorScheme.outlineVariant, PillShape)
         .clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
@@ -227,7 +225,6 @@ private fun SpeakerChip(s: Speaker, name: String, readySeconds: Double, selected
                 CircularProgressIndicator(progress = { (s.progress / readySeconds).toFloat().coerceIn(0f, 1f) }, Modifier.size(14.dp), strokeWidth = 2.dp)
                 Text(" %.1f/%d 秒".format(s.progress.coerceAtMost(readySeconds), readySeconds.toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            suspect -> Text("? 待确认", style = MaterialTheme.typography.bodySmall, color = color)
             else -> Text("✓", color = Palette.ok)
         }
     }
@@ -264,10 +261,10 @@ fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String, showName: 
     }
 }
 
-/** 说话人面板：改名（只在本机）、疑似确认、合并到别人。 */
+/** 说话人面板：改名（只在本机）、注册声纹、合并到别人。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, name: (Speaker) -> String, readySeconds: Double, suspectName: String?, settings: ai.fourhz.meeting.data.Settings, onDismiss: () -> Unit) {
+private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, name: (Speaker) -> String, readySeconds: Double, settings: ai.fourhz.meeting.data.Settings, onDismiss: () -> Unit) {
     var registering by remember(s.id) { mutableStateOf(false) }
     if (registering) RegisterVoice(settings, current.takeUnless { it == "说话人${s.label}" }.orEmpty(), sample = {
         MeetingController.registrationSamples(s.id)
@@ -277,7 +274,6 @@ private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, nam
     }
     var newName by remember(s.id) { mutableStateOf(current) }
     var mergeInto by remember { mutableStateOf<Speaker?>(null) }
-    var answered by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -292,13 +288,6 @@ private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, nam
                 return@Column
             }
             if (settings.supportsVoices && settings.configured) TextButton({ registering = true }) { Text("注册声纹") }
-            if (s.suspectId != null && s.knownId == null) {
-                Text(if (suspectName != null) "这是不是「$suspectName」？" else "这可能是你之前记住的某个人，是同一个人吗？")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !answered, onClick = { answered = true; MeetingController.confirmKnown(s.id, s.suspectId, true) }) { Text(if (answered) "正在确认…" else "是，就是他") }
-                    OutlinedButton(enabled = !answered, onClick = { answered = true; MeetingController.confirmKnown(s.id, s.suspectId, false) }) { Text("不是") }
-                }
-            }
             OutlinedTextField(newName, { newName = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("名字") }, singleLine = true,
                 trailingIcon = { TextButton(enabled = newName.isNotBlank() && newName != current, onClick = { MeetingController.rename(s.id, newName); onDismiss() }) { Text("保存") } })
             if (others.any { it.enrolled }) {

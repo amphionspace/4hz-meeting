@@ -77,7 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** 设置的子页面。 */
-private enum class SettingsPage(val title: String) { RECORDING("录音"), PEN("设备管理"), VOICES("声纹管理"), MODELS("大模型"), SUMMARY("会议总结"), TEMPLATE("模板"), PEOPLE("人物识别"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
+private enum class SettingsPage(val title: String) { RECORDING("录音"), PEN("设备管理"), VOICES("声纹管理"), MODELS("大模型"), SUMMARY("会议总结"), TEMPLATE("模板"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
 
 /**
  * 设置首页：分组列表，每行写清当前状态，点进去是子页面。
@@ -133,7 +133,6 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onB
                 SettingsPage.MODELS -> ModelsPage(s)
                 SettingsPage.SUMMARY -> SummaryPage(s, onOpenModels = { open(SettingsPage.MODELS) }, onOpenTemplate = ::openTemplate)
                 SettingsPage.TEMPLATE -> TemplatePage(s, templateKey, onGuard = { leaveGuard = it }, onDone = ::leave, onCopy = { openTemplate("copy:$it") })
-                SettingsPage.PEOPLE -> PeoplePage(app) { open(SettingsPage.MODELS) }
                 SettingsPage.PRIVACY -> PrivacyPage(app) { pageName = null; onCleared() }
                 SettingsPage.ABOUT -> AboutPage { open(SettingsPage.CHANGELOG) }
                 SettingsPage.CHANGELOG -> ChangelogPage()
@@ -173,12 +172,9 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         RowDivider()
         SettingRow(Icons.Outlined.Summarize, "会议总结", "模板与自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
-        // 人物识别是可选能力，放在智能分组最后，只写状态，不做醒目提示
         // 声纹管理常驻；服务不支持时行内说明原因，不隐藏入口
         SettingRow(Icons.Outlined.Badge, "声纹管理", if (s.supportsVoices) "注册声纹、选择下次识别的人" else "当前转写服务不支持声纹",
             enabled = s.supportsVoices) { open(SettingsPage.VOICES) }
-        RowDivider()
-        SettingRow(Icons.Outlined.Badge, "人物识别", if (s.realtime) "通过声音识别本机记住的人" else "认出以前开过会的人；可选用大模型认名字", value = remember(version) { when { !s.peopleReady -> "未开启"; s.llmReady -> "认人 · 认名字"; else -> "认人" } }) { open(SettingsPage.PEOPLE) }
     }
     SettingsGroup("其他") {
         SettingRow(Icons.Outlined.PrivacyTip, "数据与隐私", "数据去向、清除本机数据") { open(SettingsPage.PRIVACY) }
@@ -226,14 +222,16 @@ private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
     var clearing by remember { mutableStateOf(false) }
     SettingsGroup("数据去向") { Column(Modifier.padding(16.dp)) { PrivacyText() } }
     SettingsGroup {
-        SettingRow(Icons.Outlined.DeleteForever, "清除所有本机数据", "会议、录音、总结、记住的人、大模型和 Key", titleTone = Tone.ERROR) { clearing = true }
+        SettingRow(Icons.Outlined.DeleteForever, "清除所有本机数据", "会议、录音、总结、大模型和 Key", titleTone = Tone.ERROR) { clearing = true }
     }
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清除所有本机数据？") },
-        text = { Text("所有会议录音、文字、总结、记住的人、大模型和 Key 都会删除，不能恢复。") },
+        text = { Text("所有会议录音、文字、总结、大模型和 Key 都会删除，不能恢复。") },
         confirmButton = { TextButton({
             val s = app.settings
-            app.store.list().forEach { app.store.delete(it.id) }; app.people.clear()
-            s.clearConnection(); s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false; s.llmEnabled = false
+            app.store.list().forEach { app.store.delete(it.id) }
+            // 老版本「人物识别」存下的声音（people/），功能已下线，一并删掉
+            java.io.File(app.filesDir, "people").deleteRecursively()
+            s.clearConnection(); s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false
             clearing = false; onCleared()
         }) { Text("清除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ clearing = false }) { Text("取消") } })

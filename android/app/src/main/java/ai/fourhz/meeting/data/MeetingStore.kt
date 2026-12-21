@@ -25,8 +25,6 @@ data class Meeting(
     val imported: Boolean,
     val speakers: List<SavedSpeaker>,
     val lines: List<SavedLine>,
-    /** 本场说话人编号 → 记住的人（人物 id）。 */
-    val personIds: Map<String, String> = emptyMap(),
 ) {
     fun speakerName(id: String) = speakers.firstOrNull { it.id == id }?.name ?: "未确认说话人"
 }
@@ -41,6 +39,12 @@ class MeetingStore(context: Context) {
     fun dir(id: String) = File(root, id)
     fun audio(id: String) = File(dir(id), "audio.wav")
     fun pcm(id: String) = File(dir(id), "audio.pcm")
+
+    /** 会议存下的各说话人注册音频（speakers.json 里的 enrollments）：编号 → base64 wav。注册声纹时录音里切不出样本就用它兜底。 */
+    fun enrollments(id: String): Map<String, String> = try {
+        val e = JSONObject(File(dir(id), "speakers.json").readText()).getJSONObject("enrollments")
+        e.keys().asSequence().mapNotNull { k -> e.getJSONObject(k).optString("audio").takeIf { it.isNotEmpty() }?.let { k to it } }.toMap()
+    } catch (ex: Exception) { emptyMap() }
 
     fun list(): List<Meeting> = root.listFiles().orEmpty().mapNotNull { load(it.name) }.sortedByDescending { it.createdAt }
 
@@ -117,15 +121,14 @@ class MeetingStore(context: Context) {
             .put("status", m.status.name).put("reason", m.reason?.name).put("imported", m.imported)
             .put("speakers", JSONArray(m.speakers.map { JSONObject().put("id", it.id).put("label", it.label).put("name", it.name) }))
             .put("lines", JSONArray(m.lines.map { JSONObject().put("speaker", it.speakerId).put("start", it.start).put("end", it.end).put("text", it.text) }))
-            .put("people", JSONObject(m.personIds as Map<*, *>))
 
         fun parse(j: JSONObject): Meeting {
             val speakers = j.getJSONArray("speakers").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { SavedSpeaker(it.getString("id"), it.getInt("label"), it.getString("name")) } }
             val lines = j.getJSONArray("lines").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { SavedLine(it.getString("speaker"), it.getDouble("start"), it.getDouble("end"), it.getString("text")) } }
             return Meeting(j.getString("id"), j.getString("title"), j.getLong("created_at"), j.getDouble("duration"),
                 MeetingStatus.valueOf(j.getString("status")), j.optString("reason").takeIf { it.isNotEmpty() && it != "null" }?.let { IncompleteReason.valueOf(it) },
-                j.optBoolean("imported"), speakers, lines,
-                j.optJSONObject("people")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } } ?: emptyMap())
+                j.optBoolean("imported"), speakers, lines)
+            // 老版本存过的 "people"（说话人 → 记住的人）等字段已下线，读取时忽略
         }
     }
 }

@@ -112,7 +112,7 @@ fun Step(title: String, detail: String?, state: StepState, last: Boolean = false
  * 全 App 唯一的日期格式入口：
  * - [dayLabel]：今天 / 昨天 / 12月1日 周一（不是今年时带年份），用于列表分组；
  * - [timeOfDay]：14:05；
- * - [dateTimeLabel]：今天 14:05 / 12月1日 周一 14:05，用于详情、总结、搜索结果。
+ * - [dateTimeLabel]：今天 14:05 / 12月1日 周一 14:05，用于详情、总结。
  */
 fun dayLabel(time: Long): String {
     val cal = java.util.Calendar.getInstance()

@@ -1,7 +1,6 @@
 package ai.fourhz.meeting.ui
 
 import ai.fourhz.meeting.MeetingApp
-import ai.fourhz.meeting.data.MemoryQuery
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ai.fourhz.meeting.service.MeetingController
 import ai.fourhz.meeting.service.MeetingService
@@ -43,7 +42,7 @@ sealed interface Route {
     data class Connect(val fromSettings: Boolean) : Route
     data object Home : Route
     data object Settings : Route
-    data class Detail(val id: String, val remembered: Int = 0, val summaryTab: Boolean = false, val line: Int? = null, val summaryId: String? = null) : Route
+    data class Detail(val id: String, val summaryTab: Boolean = false) : Route
 }
 
 @Composable
@@ -51,8 +50,6 @@ fun AppRoot(app: MeetingApp) {
     val context = LocalContext.current
     val live by MeetingController.state.collectAsStateWithLifecycle()
     var route by remember { mutableStateOf(if (!app.settings.privacyAccepted) Route.Welcome else Route.Home as Route) }
-    var search by remember { mutableStateOf<MemoryQuery?>(null) }
-    val results = rememberLazyListState()
     val history = rememberLazyListState()
     var refresh by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf<Ask?>(null) }
@@ -66,7 +63,7 @@ fun AppRoot(app: MeetingApp) {
     }
     // 保存好了：跳到这场会议的详情
     LaunchedEffect(live.savedId) {
-        live.savedId?.let { route = Route.Detail(it, live.remembered, summaryTab = ai.fourhz.meeting.summary.SummaryJobs.running(it)); refresh++; MeetingController.consumeSaved() }
+        live.savedId?.let { route = Route.Detail(it, summaryTab = ai.fourhz.meeting.summary.SummaryJobs.running(it)); refresh++; MeetingController.consumeSaved() }
     }
 
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -117,12 +114,11 @@ fun AppRoot(app: MeetingApp) {
             val parent = if (r.fromSettings) Route.Settings else Route.Home
             ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = parent }, onDone = { route = parent })
         }
-        is Route.Detail -> DetailScreen(app, r.id, r.remembered, r.summaryTab, r.line, r.summaryId, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
+        is Route.Detail -> DetailScreen(app, r.id, r.summaryTab, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
             ask = Ask.ConfirmImport(uri, title, retranscribe = true)
         }, onOpenSettings = { route = Route.Settings })
         Route.Home -> MeetingListScreen(app, refresh, Modifier.navigationBarsPadding(), error = live.error, onDismissError = MeetingController::clearError,
-            query = search, results = results, history = history, onQuery = { search = it },
-            onResult = { route = Route.Detail(it.meeting.id, line = it.lineIndex, summaryId = it.summary?.id) },
+            history = history,
             onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) }, onSettings = { route = Route.Settings },
             onConnect = { route = Route.Connect(fromSettings = false) })
         Route.Settings -> SettingsScreen(app, Modifier.navigationBarsPadding(), onStart = ::startMeeting, onBack = { route = Route.Home; refresh++ },

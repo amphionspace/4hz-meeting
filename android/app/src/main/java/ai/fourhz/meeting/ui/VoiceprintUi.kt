@@ -82,7 +82,7 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
         }
     }
     LaunchedEffect(Unit) { refresh() }
-    Hint("勾选后，下一场会议或导入只比对所选声纹，最多 8 人。未勾选时沿用本机人物识别设置。")
+    Hint("勾选后，下一场会议或导入只比对所选声纹，最多 8 人。")
     if (manage) Button({ registering = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text("注册声纹") }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("已选 ${selected.size} 人", Modifier.weight(1f))

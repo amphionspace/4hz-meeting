@@ -59,7 +59,7 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putBoolean("privacy_accepted", value).apply()
 
     /**
-     * 大模型列表（OpenAI 兼容接口），自动认名字和会议总结都从这里选。每个的 Key 单独加密。
+     * 大模型列表（OpenAI 兼容接口），会议总结从这里选。每个的 Key 单独加密。
      * 老版本只有一组 llm_base_url / llm_model / llm_key，第一次读取时迁移成列表里的「默认模型」。
      */
     var models: List<LlmModel>
@@ -78,28 +78,10 @@ class Settings(context: Context) {
         val url = prefs.getString("llm_base_url", "") ?: ""
         val list = if (url.isBlank()) emptyList() else listOf(LlmModel("default", "默认模型", url, prefs.getString("llm_model", "") ?: "", decrypt(prefs.getString("llm_key", null))))
         models = list
-        if (list.isNotEmpty()) namingModelId = list[0].id
         prefs.edit().remove("llm_base_url").remove("llm_model").remove("llm_key").apply()
         return list
     }
 
-    /**
-     * 人物识别分两部分：
-     * - 认人（[rememberPeople]，默认开）：开会时带上记住的人的声音让转写服务比对声音认出来，会后记住起了名字的说话人。不需要大模型。
-     * - 认名字（[llmEnabled]，默认关）：把选中的大模型交给转写服务，从对话里认出名字、修正错字。开启前要用所选大模型实际测试通过。
-     * 认名字的存储键沿用老版本「自动认名字」的 llm_enabled。
-     */
-    var rememberPeople: Boolean
-        get() = prefs.getBoolean("remember_people", true)
-        set(value) = prefs.edit().putBoolean("remember_people", value).apply()
-    var llmEnabled: Boolean
-        get() = prefs.getBoolean("llm_enabled", false)
-        set(value) = prefs.edit().putBoolean("llm_enabled", value).apply()
-    var namingModelId: String
-        get() = prefs.getString("naming_model", "") ?: ""
-        set(value) = prefs.edit().putString("naming_model", value).apply()
-    val namingModel: LlmModel? get() = models.let { list -> list.firstOrNull { it.id == namingModelId } ?: list.firstOrNull() }
-    val llmReady get() = !realtime && llmEnabled && namingModel?.valid == true
     /** 文字的查看方式：false 对话（按时间），true 分人（每人单独一页 / 一栏）。会中和会后共用，记住上次的选择。 */
     var transcriptByPerson: Boolean
         get() = prefs.getBoolean("transcript_by_person", false)
@@ -112,9 +94,6 @@ class Settings(context: Context) {
     var updateSeen: String
         get() = prefs.getString("update_seen", "") ?: ""
         set(value) = prefs.edit().putString("update_seen", value).apply()
-
-    /** 认人是否生效（只看声音，和大模型无关）。 */
-    val peopleReady get() = rememberPeople
 
     /** 会议总结：模板（内置 + 自建）、默认模板和模型、会后是否自动总结。 */
     var customTemplates: List<SummaryTemplate>

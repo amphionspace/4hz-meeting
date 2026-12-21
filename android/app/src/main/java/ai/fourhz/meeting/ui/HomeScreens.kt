@@ -4,9 +4,6 @@ import ai.fourhz.meeting.BuildConfig
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.data.StreamEndpoint
-import ai.fourhz.meeting.data.MeetingMemory
-import ai.fourhz.meeting.data.MemoryQuery
-import ai.fourhz.meeting.data.MemoryHit
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
@@ -124,7 +121,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "认人开启时，会把已记住的声音发给转写服务比对。请先取得与会者同意", "会议记录保存在本机，搜索在本机完成"))
+        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字会发给你选的大模型", "会议记录保存在本机"))
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -241,28 +238,20 @@ fun statusLabel(m: Meeting): String? = when (m.status) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: String?, onDismissError: () -> Unit,
-                      query: MemoryQuery?, results: LazyListState, history: LazyListState,
-                      onQuery: (MemoryQuery?) -> Unit, onResult: (MemoryHit) -> Unit,
+                      history: LazyListState,
                       onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit, onSettings: () -> Unit, onConnect: () -> Unit = onSettings) {
     var version by remember { mutableStateOf(0) }
     val jobs by ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle()
     // 总结跑完后刷新预览
     val finished = jobs.count { it.value.running }
-    var memories by remember { mutableStateOf<List<MeetingMemory>?>(null) }
+    var meetings by remember { mutableStateOf<List<Pair<Meeting, List<ai.fourhz.meeting.summary.MeetingSummary>>>?>(null) }
     // 读取失败时列表显示错误态和「重试」，不再一直转圈
     var loadFailed by remember { mutableStateOf(false) }
     LaunchedEffect(refresh, version, finished) {
         loadFailed = false
-        runCatching { withContext(Dispatchers.IO) { app.store.list().map { MeetingMemory(it, app.store.summaries(it.id)) } } }
-            .onSuccess { memories = it }
-            .onFailure { if (memories == null) loadFailed = true }
-    }
-    if (query != null) {
-        MemorySearchScreen(memories, results, query, onChange = {
-            results.requestScrollToItem(0)
-            onQuery(it)
-        }, onBack = { onQuery(null) }, onOpen = onResult)
-        return
+        runCatching { withContext(Dispatchers.IO) { app.store.list().map { it to app.store.summaries(it.id) } } }
+            .onSuccess { meetings = it }
+            .onFailure { if (meetings == null) loadFailed = true }
     }
     var renaming by remember { mutableStateOf<Meeting?>(null) }
     var deleting by remember { mutableStateOf<Meeting?>(null) }
@@ -297,7 +286,6 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
                 Text("导入")
             }
         }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        MemorySearchBar { onQuery(MemoryQuery()) }
         if (!app.settings.configured) Banner("还没有连接转写服务，连接后才能开会转写", "去连接", onConnect, tone = Tone.BRAND)
         error?.let { Banner(it, "知道了", onDismissError, tone = Tone.ERROR) }
         opError?.let { (text, retry) -> Banner(text, "重试", retry, tone = Tone.ERROR) }
@@ -311,15 +299,15 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
             if (loadFailed) EmptyState(Icons.Outlined.WarningAmber, "会议列表没有读出来", "可能是手机存储暂时不可用，稍后再试。", tone = Tone.ERROR) {
                 Button({ loadFailed = false; version++ }, Modifier.heightIn(min = 48.dp)) { Text("重试") }
             }
-            else if (memories == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            else if (memories.isNullOrEmpty()) EmptyState(Icons.Outlined.Forum, "还没有会议", "开始一场会议，或导入已有的录音。每个人说满约 2 秒清晰的话后，就会按人出文字。") {
+            else if (meetings == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (meetings.isNullOrEmpty()) EmptyState(Icons.Outlined.Forum, "还没有会议", "开始一场会议，或导入已有的录音。每个人说满约 2 秒清晰的话后，就会按人出文字。") {
                 // 底栏已有「开始会议」主按钮，这里用次按钮，一屏只留一个主按钮
                 androidx.compose.material3.FilledTonalButton(onStart, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("开始会议") }
                 Gap(8)
                 TextButton(onImport, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("导入录音") }
             } else LazyColumn(state = history, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 var lastDay = ""
-                for ((m, summaries) in memories.orEmpty()) {
+                for ((m, summaries) in meetings.orEmpty()) {
                     val day = dayLabel(m.createdAt)
                     if (day != lastDay) { lastDay = day; item(key = "d$day") { Text(day, Modifier.padding(top = 12.dp, start = 4.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     item(key = m.id) {

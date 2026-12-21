@@ -54,7 +54,7 @@ class MeetingService : Service() {
         val plan = chosen ?: auto
         Thread({
             try {
-                val id = MeetingController.run(s, app.store, app.people, importUri != null, title, plan?.first?.name) {
+                val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name) {
                     if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, s.inputDevice)
                 }
                 if (plan != null && app.store.load(id)?.lines?.any { it.text.isNotBlank() } == true)

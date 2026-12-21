@@ -52,6 +52,7 @@ class StreamClient(
                 if (realtime) {
                     val start = JSONObject().put("type", "start").put("api_key", key)
                         .put("sample_rate", 16000).put("latency", "low").put("long_session", true)
+                        // known_speakers 打开的是服务端的说话人指令（会中合并要用），本机不再发已知的人
                         .put("continue_on_target_error", true).put("known_speakers", true)
                     if (hotwords.isNotEmpty()) start.put("hotwords", JSONArray(hotwords.take(30)))
                     webSocket.send(start.toString())
@@ -95,7 +96,7 @@ class StreamClient(
     }
 
     // 发送队列记账：OkHttp 按顺序发，queueSize 是还没写出去的字节（文字帧和音频帧都算）。
-    // 记下每帧在队列里的结束位置，就能算出其中还有多少是音频，「积压」只看音频，不被大的已知的人消息误判。
+    // 记下每帧在队列里的结束位置，就能算出其中还有多少是音频，「积压」只看音频，不被文字帧误判。
     private var enqueued = 0L
     private val frames = ArrayDeque<Pair<Long, Int>>() // (结束位置, 音频字节数；文字帧为 0)
 
@@ -108,29 +109,17 @@ class StreamClient(
     }
     /** 还没发出去的音频字节。 */
     fun audioBacklog(): Long = backlog().first
-    /** 还没发出去的文字帧字节（如已知的人）。 */
-    fun textBacklog(): Long = backlog().second
 
     @Synchronized private fun sendJson(json: JSONObject) {
         if (realtime) when (json.optString("type")) {
-            "llm", "hotwords" -> return
-            "known_speakers", "confirm_known", "reject_known", "merge_speakers" -> if (!commands) return
+            "hotwords" -> return
+            "merge_speakers" -> if (!commands) return
         }
         val text = json.toString()
         if (socket?.send(text) == true) { enqueued += text.toByteArray().size; frames.addLast(enqueued to 0) }
     }
 
-    /** 大模型设置：必须在第一帧音频之前发。 */
-    fun sendLlm(baseUrl: String, model: String, apiKey: String) =
-        sendJson(JSONObject().put("type", "llm").put("base_url", baseUrl).apply { if (model.isNotBlank()) put("model", model) }.put("api_key", apiKey).put("extra_body", JSONObject()))
-
-    /** 已知的人（一条消息里的若干位）。服务端支持分几条、开会中也可以发（ready.known_batches）。 */
-    fun sendKnown(speakers: JSONArray) { if (speakers.length() > 0) sendJson(JSONObject().put("type", "known_speakers").put("speakers", speakers)) }
-
     fun sendHotwords(words: List<String>) = sendJson(JSONObject().put("type", "hotwords").put("hotwords", JSONArray(words.take(30))))
-
-    fun confirmKnown(speaker: String, known: String, yes: Boolean) =
-        sendJson(JSONObject().put("type", if (yes) "confirm_known" else "reject_known").put("speaker", speaker).put("known", known))
 
     fun merge(from: String, into: String) = sendJson(JSONObject().put("type", "merge_speakers").put("from_speaker", from).put("into_speaker", into))
 

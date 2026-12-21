@@ -76,14 +76,13 @@ fun ModelsPage(s: Settings) {
     if (adding || editing != null) ModelDialog(editing, onDismiss = { adding = false; editing = null }, onSave = { m ->
         val list = s.models
         s.models = if (list.any { it.id == m.id }) list.map { if (it.id == m.id) m else it } else list + m
-        if (list.isEmpty()) { s.summaryModelId = m.id; s.namingModelId = m.id }
+        if (list.isEmpty()) s.summaryModelId = m.id
         adding = false; editing = null; st.changed()
     }, onDelete = { m ->
         val rest = s.models.filter { it.id != m.id }
         s.models = rest
         if (s.summaryModelId == m.id) s.summaryModelId = rest.firstOrNull()?.id ?: ""
-        if (s.namingModelId == m.id) s.namingModelId = rest.firstOrNull()?.id ?: ""
-        if (rest.isEmpty()) { s.summaryAuto = false; s.llmEnabled = false }
+        if (rest.isEmpty()) s.summaryAuto = false
         editing = null; st.changed()
     })
 }

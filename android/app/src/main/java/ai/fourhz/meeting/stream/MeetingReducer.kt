@@ -10,11 +10,6 @@ data class Speaker(
     val enrolled: Boolean,
     val progress: Double,
     val name: String?,
-    /** 认出的已知的人（客户端自己的人物 id），以及是自动认出还是用户确认的。 */
-    val knownId: String?,
-    val knownConfirmed: Boolean,
-    /** 疑似的已知的人，等用户确认。 */
-    val suspectId: String?,
 ) {
     fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: "说话人$label"
 }
@@ -39,7 +34,7 @@ data class Line(
 data class Enrollment(val speakerId: String, val version: String, val audioBase64: String, val speech: Double)
 
 /** 会话里需要告诉用户的事，同一原因只出现一次。 */
-enum class Notice { LLM_UNAVAILABLE, SERVICE_ERROR, SPEAKER_LIMIT }
+enum class Notice { SERVICE_ERROR, SPEAKER_LIMIT }
 
 data class MeetingSnapshot(
     val sessionId: String?,
@@ -148,10 +143,8 @@ object Coverage {
     fun remainder(text: String, covered: String): String = remainder(text, listOf(covered))
 }
 
-class MeetingReducer(initialReadySeconds: Double = 2.0) {
-    // 非空时使用实时分离协议。姓名只从本次送出的已知人物中查找。
-    var solutionNames: Map<String, String>? = null
-    private val realtime get() = solutionNames != null
+/** [realtime]：使用实时分离协议（StreamEndpoint.realtime）。 */
+class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Boolean = false) {
     private val pending = mutableSetOf<Pair<String, String>>()
     private val provisional = mutableMapOf<String, Line>()
     private var sessionId: String? = null
@@ -169,7 +162,6 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
     private var done = false
     private var gatewayClosed = false
     val enrollments = LinkedHashMap<String, Enrollment>()
-    val memories = LinkedHashMap<String, JSONObject>()
     var profiles: JSONArray? = null
         private set
     /** 发言时间轴：每个 MOSS turn 的说话人和起止时间。 */
@@ -324,24 +316,19 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 for (i in 0 until list.length()) {
                     val s = list.getJSONObject(i)
                     val id = s.getString("id")
-                    val known = s.optJSONObject("known")
-                    val suspect = s.optJSONObject("suspect")
                     next[id] = Speaker(
                         id = id,
                         label = label(id),
                         enrolled = if (realtime) s.optJSONObject("enroll") != null else s.optBoolean("enrolled"),
                         progress = s.optDouble(if (realtime) "speech" else "progress", 0.0).let { if (it.isNaN()) 0.0 else it },
-                        name = known?.optString("id")?.let { solutionNames?.get(it) } ?: s.optString("name").takeIf { it.isNotBlank() && it != "null" },
-                        knownId = known?.optString("id")?.ifEmpty { null },
-                        knownConfirmed = known?.optString("match") == "confirmed",
-                        suspectId = suspect?.optString("id")?.ifEmpty { null },
+                        name = s.optString("name").takeIf { it.isNotBlank() && it != "null" },
                     )
                 }
                 val removed = roster.keys - next.keys
                 roster.clear(); roster.putAll(next)
                 if (!realtime) {
                     rows.entries.removeIf { it.value.speakerId in removed }
-                    removed.forEach { enrollments.remove(it); memories.remove(it) }
+                    removed.forEach { enrollments.remove(it) }
                 }
             }
             "merge" -> {
@@ -377,10 +364,6 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
             "enrollment" -> {
                 val audio = event.optString(if (realtime) "wav_b64" else "audio")
                 if (speaker != null && audio.isNotEmpty()) enrollments[speaker] = Enrollment(speaker, event.optString("version"), audio, event.optDouble("speech", 0.0))
-                return false
-            }
-            "memory" -> {
-                if (speaker != null) memories[speaker] = event.optJSONObject("memory") ?: JSONObject()
                 return false
             }
             "profiles" -> { profiles = event.optJSONArray("profiles"); return false }
@@ -453,9 +436,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0) {
                 rows[key] = Line(key, speaker, segment, s, event.optDouble("end", s), "", partial = false, preliminary = false, failed = true)
             }
             "transcript_pending" -> return true
-            "known_speakers_error", "speaker_command_error" -> notices.add(Notice.SERVICE_ERROR)
+            "speaker_command_error" -> notices.add(Notice.SERVICE_ERROR)
             "target_progress" -> pendingTargets = event.optInt("pending", 0)
-            "llm_error" -> if (!notices.add(Notice.LLM_UNAVAILABLE)) return false
             "speaker_limit" -> if (!notices.add(Notice.SPEAKER_LIMIT)) return false
             "error" -> {
                 if (event.optString("code") == "gateway_closed" || event.optBoolean("fatal")) gatewayClosed = true

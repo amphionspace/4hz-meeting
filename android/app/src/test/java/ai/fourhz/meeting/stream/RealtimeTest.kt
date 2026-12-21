@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RealtimeTest {
-    private val reducer = MeetingReducer().apply { solutionNames = mapOf("person" to "小周") }
+    private val reducer = MeetingReducer(realtime = true)
 
     @Test fun keepsShortResidualUntilExplicitWithdrawal() {
         reducer.receive("""{"type":"transcript","segment_id":"x","speaker_id":null,"text":"OK","final":true,"enrollment_used":false}""")
@@ -22,12 +22,12 @@ class RealtimeTest {
         assertTrue(reducer.snapshot(true).lines.isEmpty())
     }
 
-    @Test fun associatesKnownVoiceAndMergesHistory() {
-        reducer.receive("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{},"known":{"id":"person"}},{"id":"b"}]}""")
+    @Test fun mergesHistory() {
+        reducer.receive("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}},{"id":"b"}]}""")
         reducer.receive("""{"type":"transcript","speaker_id":"b","segment_id":"s","text":"你好","final":true,"enrollment_used":true}""")
         reducer.receive("""{"type":"merge","gone":["b"],"keep":"a"}""")
         val result = reducer.snapshot(true)
-        assertEquals("小周", result.speakers.single().name)
+        assertEquals("a", result.speakers.single().id)
         assertEquals("a", result.lines.single().speakerId)
     }
 

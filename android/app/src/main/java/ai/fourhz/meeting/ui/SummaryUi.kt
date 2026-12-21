@@ -63,15 +63,13 @@ import java.util.Locale
 
 /** 会议详情的「总结」页：生成中 / 失败 / 已有的几份总结；可以换模板、换模型再生成。 */
 @Composable
-fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings: () -> Unit, summaryId: String?) {
+fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings: () -> Unit) {
     val jobs by SummaryJobs.jobs.collectAsStateWithLifecycle()
     val job = jobs[m.id]
     var version by remember { mutableIntStateOf(0) }
     LaunchedEffect(job?.running) { version++ } // 跑完（成功或失败）都重新读一次
     val summaries = remember(m.id, version) { app.store.summaries(m.id) }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState(
-        initialFirstVisibleItemIndex = summaries.indexOfFirst { it.id == summaryId }.coerceAtLeast(0)
-    )
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var generating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MeetingSummary?>(null) }
     val hasText = m.lines.any { it.text.isNotBlank() }

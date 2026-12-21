@@ -7,7 +7,6 @@ import ai.fourhz.meeting.data.IncompleteReason
 import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.data.MeetingStatus
 import ai.fourhz.meeting.data.MeetingStore
-import ai.fourhz.meeting.data.People
 import ai.fourhz.meeting.data.SavedLine
 import ai.fourhz.meeting.data.SavedSpeaker
 import ai.fourhz.meeting.data.Settings
@@ -47,10 +46,6 @@ data class LiveState(
     val names: Map<String, String> = emptyMap(),
     val matchedNames: Map<String, String> = emptyMap(),
     val voiceError: Boolean = false,
-    /** 开会时带上的已知的人：人物 id → 名字（疑似确认时显示）。 */
-    val knownNames: Map<String, String> = emptyMap(),
-    /** 刚保存的这场记住/更新了几位，详情页提示一次。 */
-    val remembered: Int = 0,
     /** 实际在用的收音设备（麦克风会议才有）。 */
     val input: String? = null,
     /** 收音设备变化要告诉用户的话（断开、切回），常驻到用户关掉。 */
@@ -95,7 +90,6 @@ object MeetingController {
         publish { LiveState(error = message) }
     }
 
-    fun confirmKnown(speaker: String, known: String, yes: Boolean) = client?.confirmKnown(speaker, known, yes)
     fun merge(from: String, into: String) = client?.merge(from, into)
     fun rename(speaker: String, name: String) = publish { it.copy(names = it.names + (speaker to name.trim().take(20))) }
     @Volatile private var recordingFile: java.io.File? = null
@@ -115,20 +109,15 @@ object MeetingController {
     fun publishSaved() { saved?.let { s -> saved = null; publish { s } } }
 
     /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
-    fun run(settings: Settings, store: MeetingStore, people: People, imported: Boolean, title: String, summaryPlan: String?, openSource: () -> AudioSource): String {
+    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, openSource: () -> AudioSource): String {
         stopRequested = false; skipWait = false
-        reducer = MeetingReducer(settings.readySeconds)
+        reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
         val id = UUID.randomUUID().toString()
         val createdAt = System.currentTimeMillis()
         val source = openSource()
-        // 人物识别关着时不带记住的人的声音，也不会认出谁
         val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
         settings.voiceSelection = emptyMap()
-        val peopleOn = settings.peopleReady && selected.isEmpty()
-        val known = if (peopleOn) people.knownSpeakers(settings.readySeconds) else org.json.JSONArray()
-        val knownNames = (0 until known.length()).associate { known.getJSONObject(it).getString("id") to known.getJSONObject(it).getString("name") }
-        if (settings.realtime) reducer.solutionNames = knownNames
-        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, knownNames = knownNames, summaryPlan = summaryPlan) }
+        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
             mic = m
             m.watch { label, notice -> publish { if (it.phase != Phase.LIVE) it else it.copy(input = label, inputNotice = notice ?: it.inputNotice) } }
@@ -153,8 +142,7 @@ object MeetingController {
                     if (speaker.isNotBlank()) matcher.offer(speaker, event.optString("wav_b64"))
                 }
                 if (!audioAllowed.get() && event.optString("type") == "ready") {
-                    // 大模型、已知的人、热词都要在第一帧音频之前发。
-                    if (settings.llmReady) settings.namingModel?.let { m -> client?.sendLlm(m.baseUrl, m.model, m.key) }
+                    // 热词要在第一帧音频之前发。
                     settings.hotwords.takeIf { it.isNotEmpty() }?.let { client?.sendHotwords(it) }
                     snapshot().readySeconds.let { settings.readySeconds = it }
                     audioAllowed.set(true)
@@ -187,7 +175,6 @@ object MeetingController {
         var frames = 0L
         val started = System.nanoTime()
         var sourceEnded = false
-        var knownSent = 0
         recordingFile = store.pcm(id)
         FileOutputStream(store.pcm(id)).use { pcm ->
             while (!stopRequested) {
@@ -200,8 +187,6 @@ object MeetingController {
                     if (audioAllowed.get()) {
                         while (pending.isNotEmpty()) stream.sendAudio(pending.removeFirst())
                         stream.sendAudio(copy)
-                        // 已知的人一位一条，在音频帧之间、前一条发完后再发，不挡住实时音频
-                        if (knownSent < known.length() && stream.textBacklog() == 0L) stream.sendKnown(org.json.JSONArray().put(known.getJSONObject(knownSent++)))
                         if (stream.stalled) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
                     } else if (pending.size < 20) pending.addLast(copy)
                 }
@@ -249,22 +234,13 @@ object MeetingController {
         }
         val meeting = Meeting(id, title.ifBlank { MeetingStore.defaultTitle(createdAt) }, createdAt, duration, status, reason, imported, speakers, lines)
         store.save(meeting)
-        // 会后要写人物记忆的原始资料（注册音频、记忆、profiles）先原样存一份，P3 的「核对说话人」用。
+        // 服务端给的注册音频和 profiles 原样存一份：会后注册声纹时录音里切不出样本就用它兜底（MeetingStore.enrollments）。
         synchronized(reducer) {
             val raw = JSONObject().put("profiles", reducer.profiles)
-                .put("memories", JSONObject(reducer.memories as Map<*, *>))
                 .put("enrollments", JSONObject(reducer.enrollments.mapValues { JSONObject().put("version", it.value.version).put("speech", it.value.speech).put("audio", it.value.audioBase64) }))
             java.io.File(dir, "speakers.json").writeText(raw.toString())
         }
-        // 人物记忆：有名字的说话人记住（或更新认出的那位），下次开会直接认出。人物识别关着时不记。
-        val linked = if (!peopleOn) emptyMap() else try {
-            val named = snap.speakers.mapNotNull { s -> (names[s.id]?.takeIf { it.isNotBlank() } ?: s.name)?.let { s.id to it } }.toMap()
-            val knownIds = snap.speakers.mapNotNull { s -> s.knownId?.let { s.id to it } }.toMap()
-            val audio = synchronized(reducer) { reducer.enrollments.filterValues { !it.version.startsWith("known-") }.mapValues { it.value.audioBase64 to it.value.speech } }
-            people.remember(named, knownIds, audio)
-        } catch (e: Exception) { emptyMap() }
-        if (linked.isNotEmpty()) store.save(meeting.copy(personIds = linked))
-        saved = LiveState(savedId = id, remembered = linked.size)
+        saved = LiveState(savedId = id)
         return id
     }
 }
