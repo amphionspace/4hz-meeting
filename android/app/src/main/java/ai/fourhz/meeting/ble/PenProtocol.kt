@@ -14,7 +14,7 @@ internal data class PenFile(val name: String, val format: Int, val timestamp: Lo
     }
 }
 
-internal data class PenStatus(val mode: Int, val seconds: Int, val source: Int)
+internal data class PenStatus(val mode: Int, val seconds: Int, val source: Int, val file: String? = null)
 internal data class PenReply(val code: Int, val data: ByteArray)
 
 internal object PenProtocol {
@@ -54,7 +54,10 @@ internal object PenProtocol {
     fun status(data: ByteArray): PenStatus? {
         val mode = data.firstOrNull()?.unsigned() ?: return null
         if (mode !in 0..2 || data.size < 4) return null
-        return PenStatus(mode, (data[2].unsigned() shl 8) + data[3].unsigned(), data[1].unsigned())
+        // 录音中 data[4..] 是当前录音文件名（ASCII，真机 36 字符，之后是 1 字节高亮标记）。
+        val name = data.drop(4).takeWhile { it.unsigned() in 33..126 }.toByteArray().toString(Charsets.US_ASCII)
+        return PenStatus(mode, (data[2].unsigned() shl 8) + data[3].unsigned(), data[1].unsigned(),
+            name.takeIf { mode != 0 && it.length >= 3 })
     }
 
     /** 0x73 应答首字节是 USB 开关，后面依次是灯效、马达、降噪等参数。 */

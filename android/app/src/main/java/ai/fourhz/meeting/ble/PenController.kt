@@ -74,6 +74,16 @@ internal class PenController(private val context: Context, private val scope: Co
     var switching by mutableStateOf<Int?>(null)
         private set
     private var heartbeat: Job? = null
+    /** 正在等背贴唤醒（系统 autoConnect 挂起中）。 */
+    var waiting by mutableStateOf(false)
+        private set
+    /** 和背贴录音绑定的实时会议 id：会议开始时让背贴同步录音，结束时同步停止并取回原音。 */
+    var linkedMeeting: String? = null
+    /** 背贴开始录音（非 App 会议触发）时回调，参数为文件名。 */
+    var onRecordingStarted: ((String?) -> Unit)? = null
+    /** 背贴一段录音结束时回调：文件名、绑定的会议 id（没有则为 null）。 */
+    var onRecordingFinished: ((String, String?) -> Unit)? = null
+    private var currentFile: String? = null
     private val trace = PenTrace(context.getExternalFilesDir("pen"))
     var usb by mutableStateOf<Boolean?>(null)
     var files by mutableStateOf<List<PenFile>?>(null)
@@ -142,6 +152,7 @@ internal class PenController(private val context: Context, private val scope: Co
     fun disconnect(message: String = "") {
         stopScan()
         job?.cancel()
+        waiting = false
         heartbeat?.cancel()
         heartbeat = null
         // 断开不影响背贴本身，正在进行的录音会在背贴上继续。
@@ -199,15 +210,26 @@ internal class PenController(private val context: Context, private val scope: Co
         }
     }
 
-    fun connect(candidate: PenCandidate) {
+    /** 已保存的背贴不在线时挂起等待：用户按一下背贴按键，系统扫到广播就自动连上。 */
+    fun awaitKnown() {
+        if (link != null || saving || known.isEmpty()) return
+        val (address, label) = known.entries.first()
+        val remote = runCatching { adapter?.takeIf { it.isEnabled }?.getRemoteDevice(address) }.getOrNull() ?: return
+        connect(PenCandidate(label, remote, true), waitForWake = true)
+    }
+
+    fun connect(candidate: PenCandidate, waitForWake: Boolean = false) {
         if (link != null || saving) return
         stopScan()
         device = candidate.label
-        val pen = PenLink({ disconnect("连接已断开，请唤醒背贴后重连") }, ::applyStatus, trace)
+        val pen = PenLink({ code -> dropped(code) }, ::applyStatus, trace)
         link = pen
-        trace.event("connect ${candidate.label}")
-        runAction("正在连接背贴") {
-            open(context, candidate.device)
+        trace.event("connect ${candidate.label} wait=$waitForWake")
+        waiting = waitForWake
+        runAction(if (waitForWake) "等待背贴唤醒" else "正在连接背贴") {
+            open(context, candidate.device, waitForWake)
+            waiting = false
+            busy = "正在连接背贴"
             // 已建立 GATT 即视为连接成功；录音状态读不到（如录音中固件帧与文档不符）也保留连接，由心跳继续补查。
             connected = true
             readInfo()
@@ -219,6 +241,18 @@ internal class PenController(private val context: Context, private val scope: Co
         }
     }
 
+    /** 意外断开：背贴空闲约 5 分钟会自动休眠（断开码 8，链路超时）。断开后转入等待唤醒，按键即自动重连。 */
+    private fun dropped(code: Int) {
+        trace.event("dropped code=$code")
+        val hadDevice = known.isNotEmpty()
+        val reason = if (code == 8) "背贴已休眠或离开范围" else "连接已断开"
+        disconnect(reason)
+        if (hadDevice) {
+            awaitKnown()
+            error = "$reason。按一下背贴按键会自动重新连接"
+        }
+    }
+
     /** 主动上报、查询应答和心跳都走这里，保证只用最新的一份状态。 */
     private fun applyStatus(next: PenStatus) {
         val before = status
@@ -226,9 +260,36 @@ internal class PenController(private val context: Context, private val scope: Co
         statusAt = System.currentTimeMillis()
         responsive = true
         if (switching == next.mode) switching = null
-        // 在背贴上按键停止录音后，自动刷新列表把新录音带出来。
-        if (before != null && before.mode != 0 && next.mode == 0 && busy.isEmpty() && !saving) {
-            scope.launch { delay(600); if (status?.mode == 0) listFiles() }
+        if (next.file != null) currentFile = next.file
+        if (before == null) return
+        if (before.mode == 0 && next.mode != 0 && linkedMeeting == null) onRecordingStarted?.invoke(next.file)
+        if (before.mode != 0 && next.mode == 0) {
+            val name = before.file ?: currentFile
+            val meeting = linkedMeeting
+            linkedMeeting = null
+            currentFile = null
+            val handler = onRecordingFinished
+            if (name != null && handler != null) handler(name, meeting)
+            // 在背贴上按键停止录音后，自动刷新列表把新录音带出来。
+            else if (busy.isEmpty() && !saving) scope.launch { delay(600); if (status?.mode == 0) listFiles() }
+        }
+    }
+
+    /** 等当前操作结束后，按文件名取回一段背贴录音（录音刚停止时列表可能稍晚出现，最多重试 3 次）。 */
+    fun syncRecording(name: String, done: (Download?) -> Unit) {
+        scope.launch {
+            while (link != null && (busy.isNotEmpty() || saving)) delay(300)
+            if (link == null) return@launch done(null)
+            runAction("正在同步背贴录音") {
+                var item: PenFile? = null
+                for (attempt in 0 until 3) {
+                    requestFiles()
+                    item = files?.find { it.name == name }
+                    if (item != null) break
+                    delay(1200)
+                }
+                done(item?.let { fetchItem(it) })
+            }
         }
     }
 
@@ -351,15 +412,17 @@ internal class PenController(private val context: Context, private val scope: Co
         if (files == null) error = "录音列表接收不完整，请重新读取"
     }
 
-    fun fetch(item: PenFile) = runAction("正在下载录音") {
-        val source = device ?: return@runAction
+    fun fetch(item: PenFile) = runAction("正在下载录音") { fetchItem(item) }
+
+    private suspend fun PenLink.fetchItem(item: PenFile): Download? {
+        val source = device ?: return null
         error = when {
             mtu < 488 -> "蓝牙传输包太小，请重新连接后再下载"
             item.name.length > 233 || item.size <= 0 -> "文件名过长或录音为空，请换一条录音"
             context.cacheDir.usableSpace < item.size -> "手机剩余空间不足，请清理空间后重试"
             else -> ""
         }
-        if (error.isNotEmpty()) return@runAction
+        if (error.isNotEmpty()) return null
         val temp = File.createTempFile("pen-", ".part", context.cacheDir)
         try {
             transfer = item
@@ -394,7 +457,7 @@ internal class PenController(private val context: Context, private val scope: Co
                 transfer = null
                 progress = null
                 error = "背贴没有开始传输，请稍后重试"
-                return@runAction
+                return null
             }
             transfer = null
             progress = null
@@ -406,6 +469,7 @@ internal class PenController(private val context: Context, private val scope: Co
             command(0xb1, byteArrayOf(1), reply = false)
             if (wifi?.contentEquals(byteArrayOf(0, 1)) != true) error = "文件已下载，背贴未确认关闭热点"
             requestFiles()
+            return result
         } finally {
             if (download?.file != temp) temp.delete()
         }

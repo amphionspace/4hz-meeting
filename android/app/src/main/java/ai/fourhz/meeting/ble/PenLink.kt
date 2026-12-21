@@ -27,7 +27,7 @@ internal fun penUuid(id: Int): UUID = UUID.fromString("0000${id.toString(16)}-00
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 internal class PenLink(
-    private val disconnected: () -> Unit,
+    private val disconnected: (Int) -> Unit,
     private val onStatus: (PenStatus) -> Unit,
     private val trace: PenTrace? = null
 ) : BluetoothGattCallback() {
@@ -49,11 +49,15 @@ internal class PenLink(
         private set
     val dual get() = secondary != null
 
-    suspend fun open(context: Context, device: BluetoothDevice) = withTimeout(20000L) {
-        gatt = device.connectGatt(context, false, this@PenLink, BluetoothDevice.TRANSPORT_LE,
+    /** [waitForWake] 用系统 autoConnect：背贴休眠不广播时挂起等待，按键唤醒后由系统自动连上，不设连接超时。 */
+    suspend fun open(context: Context, device: BluetoothDevice, waitForWake: Boolean = false) {
+        gatt = device.connectGatt(context, waitForWake, this@PenLink, BluetoothDevice.TRANSPORT_LE,
             BluetoothDevice.PHY_LE_1M_MASK, Handler(Looper.getMainLooper()))
-        val client = checkNotNull(gatt)
-        connected.await()
+        if (waitForWake) connected.await() else withTimeout(20000L) { connected.await() }
+        withTimeout(20000L) { setup(checkNotNull(gatt)) }
+    }
+
+    private suspend fun setup(client: BluetoothGatt) {
         if (client.requestMtu(512)) mtu = negotiated.await()
         check(client.discoverServices() && discovered.await() == BluetoothGatt.GATT_SUCCESS)
         primary = checkNotNull(subscribe(client, 0xfff0))
@@ -138,7 +142,7 @@ internal class PenLink(
         if (client !== gatt) return
         Log.d(TAG, "connection status=$status state=$newState")
         trace?.event("connection status=$status state=$newState")
-        if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) disconnected()
+        if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) disconnected(status)
         else if (newState == BluetoothProfile.STATE_CONNECTED) connected.complete(Unit)
     }
 

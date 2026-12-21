@@ -32,6 +32,9 @@ class PenProtocolTest {
         assertEquals(PenStatus(2, 258, 1), PenProtocol.status(paused.copyOf(5)))
         assertEquals(PenStatus(1, 9, 0), PenProtocol.status(hex("01 00 00 09") + ByteArray(40)))
         assertNull(PenProtocol.status(hex("02 01 01")))
+        // 真机录音中帧（data 41 字节）：模式、来源、时长、文件名、高亮标记。
+        val live = hex("01 01 00 0c") + "Note_FE3EEFEF363B_20261221162139.mp3".toByteArray() + byteArrayOf(0)
+        assertEquals(PenStatus(1, 12, 1, "Note_FE3EEFEF363B_20261221162139.mp3"), PenProtocol.status(live))
         assertNull(PenProtocol.status(hex("03 00 00 00 00")))
         assertEquals(100, PenProtocol.battery(byteArrayOf(10)))
         assertEquals(11, PenProtocol.battery(byteArrayOf(11)))

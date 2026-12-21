@@ -55,7 +55,7 @@ private fun PenController.pageState(denied: Boolean, configured: Boolean): Strin
     page.put("error", if (denied) "请在应用设置中允许访问$permission" else error)
     if (Build.VERSION.SDK_INT < 31) page.put("help", "请开启定位，唤醒背贴并靠近手机。")
     usb?.let { page.put("usb", it) }
-    page.put("responsive", responsive)
+    page.put("responsive", responsive).put("waiting", waiting)
     switching?.let { page.put("switching", it) }
     status?.let {
         page.put("status", JSONObject().put("mode", it.mode).put("seconds", it.seconds).put("source", it.source)
@@ -100,11 +100,18 @@ internal fun PenPage(app: MeetingApp, onConnect: () -> Unit, onOpenSettings: () 
     val context = LocalContext.current
     val pen = app.pen
     DisposableEffect(pen) { onDispose { pen.stopScan() } }
+    // 打开设备页时，已保存的背贴若未连接就进入等待唤醒：按一下背贴按键即自动连上。
+    androidx.compose.runtime.LaunchedEffect(pen) {
+        val granted = (if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)).all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        if (granted && pen.device == null) pen.awaitKnown()
+    }
     val permissions = if (Build.VERSION.SDK_INT >= 31)
         arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
     else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
     var denied by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
+    var penButton by remember { mutableStateOf(app.settings.penButton) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         denied = permissions.any { result[it] != true }
         if (!denied) pending?.let(pen::reconnect) ?: pen.scan()
@@ -132,12 +139,13 @@ internal fun PenPage(app: MeetingApp, onConnect: () -> Unit, onOpenSettings: () 
     val handle by rememberUpdatedState<(String, String) -> Unit> { action, id ->
         if (action == "disconnect") pen.disconnect()
         else if (action == "cancel") pen.cancelDownload()
+        else if (action == "penButton" && id in listOf("import", "ask", "none")) { app.settings.penButton = id; penButton = id }
         else if (pen.busy.isEmpty() && !pen.saving) when (action) {
             "scan" -> start(null)
             "settings" -> context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
             "reconnect" -> start(id)
             "forget" -> pen.forget(id)
-            "connect" -> pen.candidates.find { it.device.address == id }?.let(pen::connect)
+            "connect" -> pen.candidates.find { it.device.address == id }?.let { pen.connect(it) }
             "refresh" -> pen.refresh()
             "usb" -> pen.setUsb(id == "1")
             "control" -> id.toIntOrNull()?.takeIf { it in 0..3 }?.let(pen::control)
@@ -148,7 +156,7 @@ internal fun PenPage(app: MeetingApp, onConnect: () -> Unit, onOpenSettings: () 
         }
     }
     var ready by remember { mutableStateOf(false) }
-    val state = pen.pageState(denied, app.settings.configured)
+    val state = JSONObject(pen.pageState(denied, app.settings.configured)).put("penButton", penButton).toString()
     AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
         WebView(ctx).apply {
             settings.javaScriptEnabled = true

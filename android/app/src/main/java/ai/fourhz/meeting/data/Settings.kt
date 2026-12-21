@@ -105,6 +105,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("transcript_by_person", false)
         set(value) = prefs.edit().putBoolean("transcript_by_person", value).apply()
 
+    /** 在背贴上按键录音（不是 App 会议触发）时怎么处理："import" 录完自动下载并转写（默认），"ask" 开始时问是否实时转写，"none" 不处理。 */
+    var penButton: String
+        get() = prefs.getString("pen_button", "import")?.takeIf { it in listOf("import", "ask", "none") } ?: "import"
+        set(value) = prefs.edit().putString("pen_button", value).apply()
+
     /** 检查更新：上次自动检查的时间；首页提示过、用户点开看过的版本不再提示。 */
     var updateCheckedAt: Long
         get() = prefs.getLong("update_checked_at", 0)
