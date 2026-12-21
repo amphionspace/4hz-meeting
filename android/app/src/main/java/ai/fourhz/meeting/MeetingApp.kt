@@ -10,6 +10,7 @@ import kotlinx.coroutines.MainScope
 
 class MeetingApp : Application() {
     internal val devices by lazy { DeviceManager(this, MainScope()) }
+    internal val penMeetings by lazy { ai.fourhz.meeting.service.PenMeetings(this, MainScope()) }
     lateinit var settings: Settings
         private set
     lateinit var store: MeetingStore
@@ -25,5 +26,7 @@ class MeetingApp : Application() {
         store = MeetingStore(this)
         people = People(this)
         if (!MeetingController.busy) recovered = store.recoverInterrupted().size
+        devices.start()
+        penMeetings.start()
     }
 }

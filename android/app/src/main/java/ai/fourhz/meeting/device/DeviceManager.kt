@@ -34,6 +34,9 @@ internal class DeviceManager(private val context: Context, private val scope: Co
     private val scanner = AiPenScanner(context)
     private val _state = MutableStateFlow(DeviceState(known = store.devices()))
     val state: StateFlow<DeviceState> = _state.asStateFlow()
+    private val _level = MutableStateFlow(0f)
+    /** 录音电平 0..1（单独一路，避免每秒 11 次刷新整份状态）。 */
+    val level: StateFlow<Float> = _level.asStateFlow()
     private val _events = MutableSharedFlow<DeviceEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<DeviceEvent> = _events
 
@@ -44,6 +47,38 @@ internal class DeviceManager(private val context: Context, private val scope: Co
 
     private inline fun update(change: (DeviceState) -> DeviceState) = _state.update(change)
     private fun notify(problem: Problem?) = update { it.copy(notice = problem?.let(::Notice)) }
+
+    // ---------- 生命周期 ----------
+
+    private val hasPermission get() = (if (android.os.Build.VERSION.SDK_INT >= 31)
+        listOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
+    else listOf(android.Manifest.permission.ACCESS_FINE_LOCATION))
+        .all { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+
+    /**
+     * App 启动时调用：有已保存的设备就挂起等待唤醒，这样首页「开始会议」能直接用背贴；
+     * 手机蓝牙关闭时断开，重新打开后再次等待。
+     */
+    fun start() {
+        val filter = android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: android.content.Intent) {
+                when (intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1)) {
+                    android.bluetooth.BluetoothAdapter.STATE_ON -> resume()
+                    android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF, android.bluetooth.BluetoothAdapter.STATE_OFF ->
+                        if (state.value.link != Link.Idle) disconnect(Problem.BLUETOOTH_OFF)
+                }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(receiver, filter)
+        resume()
+    }
+
+    /** 有权限、蓝牙开着、没在连接时，进入等待唤醒。 */
+    fun resume() {
+        if (hasPermission && scanner.available) awaitKnown()
+    }
 
     // ---------- 扫描与连接 ----------
 
@@ -120,6 +155,7 @@ internal class DeviceManager(private val context: Context, private val scope: Co
         operationJob?.cancel()
         session?.close()
         session = null
+        _level.value = 0f
         update {
             val recording = it.recorder?.mode?.let { mode -> mode != RecorderMode.IDLE } == true
             it.copy(link = Link.Idle, candidates = emptyList(), recorder = null, info = null, files = null,
@@ -139,6 +175,7 @@ internal class DeviceManager(private val context: Context, private val scope: Co
     override fun onStatus(status: PenStatus) {
         val before = state.value.recorder
         val mode = status.recorderMode
+        if (mode != RecorderMode.RECORDING) _level.value = 0f
         val next = Recorder(mode, status.seconds, status.source, System.currentTimeMillis(),
             file = status.file ?: before?.file?.takeIf { mode != RecorderMode.IDLE },
             switchingTo = before?.switchingTo?.takeIf { it != mode })
@@ -160,6 +197,8 @@ internal class DeviceManager(private val context: Context, private val scope: Co
         update { s -> (s.link as? Link.Connected)?.let { s.copy(link = it.copy(responsive = responsive)) } ?: s }
 
     override fun onUnresponsive() = disconnect(Problem.UNRESPONSIVE)
+
+    override fun onLevel(level: Float) { _level.value = level }
 
     /** 意外断开：设备空闲约 5 分钟会自动休眠（断开码 8）。断开后转入等待唤醒，按键即自动重连。 */
     override fun onDropped(code: Int) {

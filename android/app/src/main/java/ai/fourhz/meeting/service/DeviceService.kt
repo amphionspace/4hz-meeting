@@ -1,0 +1,85 @@
+package ai.fourhz.meeting.service
+
+import ai.fourhz.meeting.MainActivity
+import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.R
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/**
+ * 前台服务：背贴录音进行中、或正在从背贴取回录音时保持进程存活（类型 connectedDevice，不占用手机麦克风）。
+ * 没有需要保活的事情时自行结束。
+ */
+class DeviceService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var started = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val app = application as MeetingApp
+        if (!started) {
+            started = true
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(NotificationChannel(CHANNEL, "录音背贴", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            val first = notification("录音背贴")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            else startForeground(NOTIFICATION, first)
+            scope.launch {
+                app.penMeetings.state.combine(app.devices.state) { pen, device -> pen to device }.collect { (pen, device) ->
+                    if (!pen.active) { stopSelf(); return@collect }
+                    val downloading = pen.syncs.firstOrNull { it.phase == SyncPhase.DOWNLOADING }
+                    val text = when {
+                        pen.live != null && device.recorder?.mode?.name == "PAUSED" -> "背贴录音已暂停"
+                        pen.live != null -> "背贴录音中"
+                        downloading != null -> "正在从背贴取回录音 ${((downloading.progress ?: 0f) * 100).toInt()}%"
+                        else -> "等待从背贴取回录音"
+                    }
+                    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION, notification(text))
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun notification(text: String): Notification {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_mic)
+            .setContentTitle(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL = "device"
+        private const val NOTIFICATION = 2
+
+        /** 有需要保活的事情时启动；在后台被系统拒绝启动前台服务时忽略（回到前台后会再次启动）。 */
+        internal fun sync(context: Context) {
+            if (!(context.applicationContext as MeetingApp).penMeetings.state.value.active) return
+            runCatching { context.startForegroundService(Intent(context, DeviceService::class.java)) }
+        }
+    }
+}

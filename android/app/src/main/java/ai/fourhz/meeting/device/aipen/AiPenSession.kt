@@ -38,6 +38,7 @@ internal class AiPenSession(
         /** 连续多次无应答，应主动断开。 */
         fun onUnresponsive()
         fun onDropped(code: Int)
+        fun onLevel(level: Float) {}
     }
 
     sealed interface Download {
@@ -61,6 +62,8 @@ internal class AiPenSession(
     }
 
     override fun onDisconnected(code: Int) = listener.onDropped(code)
+
+    override fun onLevel(level: Float) = listener.onLevel(level)
 
     suspend fun open(waitForWake: Boolean) {
         log.event("connect ${device.address} wait=$waitForWake")

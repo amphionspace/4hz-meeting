@@ -35,6 +35,8 @@ internal class AiPenTransport(
         fun onStatus(status: PenStatus)
         /** 链路断开；[code] 是系统断开码（8 = 链路超时，设备休眠或离开范围）。 */
         fun onDisconnected(code: Int)
+        /** 录音中设备约每秒 11 次推送的电平（0..1）。 */
+        fun onLevel(level: Float) {}
     }
 
     /** 最近一次收到任何通知的时刻（elapsedRealtime 毫秒），看门狗据此判断是否需要查询。 */
@@ -188,6 +190,7 @@ internal class AiPenTransport(
         }
         val frame = AiPenCodec.reply(value) ?: return
         if (frame.code == AiPenCodec.Cmd.STATUS) AiPenCodec.status(frame.data)?.let(listener::onStatus)
+        if (frame.code == AiPenCodec.Cmd.LEVEL) AiPenCodec.level(frame.data)?.let(listener::onLevel)
         if (frame.code == expected) {
             Log.d(TAG, "rx ${expected.toString(16)} bytes=${frame.data.size}")
             response.complete(frame.data)

@@ -44,8 +44,8 @@ android {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.4.9"
+        versionCode = 20
+        versionName = "0.5.0"
         buildConfigField("String", "DEFAULT_STREAM_URL", "\"$streamUrl\"")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")

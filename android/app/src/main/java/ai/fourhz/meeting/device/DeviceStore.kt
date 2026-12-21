@@ -28,6 +28,26 @@ internal class DeviceStore(context: Context) {
 
     fun forget(address: String) = devices.edit().remove(address).apply()
 
+    /**
+     * 已同步（已取回并交给转写）的设备录音。背贴上的文件不删，这个集合是唯一的去重手段。
+     * 键为 地址|文件名|大小；首次连接某台设备时把它上面已有的录音记为已见，不自动转写历史录音。
+     */
+    private val synced = context.getSharedPreferences("device_synced", Context.MODE_PRIVATE)
+
+    private fun key(address: String, file: RecordingFile) = "$address|${file.name}|${file.size}"
+
+    fun isSynced(address: String, file: RecordingFile) = synced.contains(key(address, file))
+
+    fun markSynced(address: String, file: RecordingFile) = synced.edit().putBoolean(key(address, file), true).apply()
+
+    /** 第一次读到这台设备的列表时调用：已有录音全部记为已见。返回是否是第一次。 */
+    fun baseline(address: String, files: List<RecordingFile>): Boolean {
+        val flag = "baseline|$address"
+        if (synced.contains(flag)) return false
+        synced.edit().apply { files.forEach { putBoolean(key(address, it), true) } }.putBoolean(flag, true).apply()
+        return true
+    }
+
     var penButton: PenButtonPolicy
         get() = PenButtonPolicy.of(prefs.getString("pen_button", null))
         set(value) = prefs.edit().putString("pen_button", value.key).apply()

@@ -139,7 +139,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onB
                 SettingsPage.CHANGELOG -> ChangelogPage()
             }
         }
-        if (page == null) MeetingBar(true, onStart, onBack)
+        if (page == null) MeetingBar(true, onStart, onBack, ai.fourhz.meeting.ui.device.recordingSource(app))
     }
 }
 

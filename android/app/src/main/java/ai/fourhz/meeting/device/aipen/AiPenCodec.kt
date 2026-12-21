@@ -44,6 +44,15 @@ internal object AiPenCodec {
         const val CLOCK = 0x91
         const val USB = 0xa5
         const val SYNC_RECEIPT = 0xb1
+        const val LEVEL = 0xa8
+    }
+
+    /** 0xA8 录音电平：4 字节小端 float，单位 dBFS（实测安静约 -35，说话最高约 -4）。映射到 0..1。 */
+    fun level(data: ByteArray): Float? {
+        if (data.size != 4) return null
+        val db = ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN).float
+        if (db.isNaN()) return null
+        return ((db + 60f) / 60f).coerceIn(0f, 1f)
     }
 
     /** 录音控制、热点走 FFE0 服务（FFE1 写 / FFE2 通知），其余命令走 FFF0。 */

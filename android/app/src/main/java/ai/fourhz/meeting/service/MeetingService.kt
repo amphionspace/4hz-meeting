@@ -116,9 +116,10 @@ class MeetingService : Service() {
         private const val EXTRA_SUMMARY = "summary"
 
         fun startMeeting(context: Context) = context.startForegroundService(Intent(context, MeetingService::class.java))
-        /** [summary]："off" 不总结；"模板id|模型id" 转写完用它们总结。 */
-        fun startImport(context: Context, uri: Uri, title: String, summary: String) =
-            context.startForegroundService(Intent(context, MeetingService::class.java).putExtra(EXTRA_IMPORT, uri.toString()).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SUMMARY, summary))
+        /** [summary]："off" 不总结；"模板id|模型id" 转写完用它们总结；null 按设置里的「会后自动总结」。 */
+        fun startImport(context: Context, uri: Uri, title: String, summary: String?) =
+            context.startForegroundService(Intent(context, MeetingService::class.java).putExtra(EXTRA_IMPORT, uri.toString()).putExtra(EXTRA_TITLE, title)
+                .apply { if (summary != null) putExtra(EXTRA_SUMMARY, summary) })
         fun stop(context: Context) = context.startService(Intent(context, MeetingService::class.java).setAction(ACTION_STOP))
     }
 }

@@ -306,6 +306,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.pageUrl)))
         }, icon = Icons.Outlined.NewReleases) }
         if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })
+        ai.fourhz.meeting.ui.device.PenSyncBanners(app)
         Box(Modifier.weight(1f)) {
             if (loadFailed) EmptyState(Icons.Outlined.WarningAmber, "会议列表没有读出来", "可能是手机存储暂时不可用，稍后再试。", tone = Tone.ERROR) {
                 Button({ loadFailed = false; version++ }, Modifier.heightIn(min = 48.dp)) { Text("重试") }
@@ -329,7 +330,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
                 }
             }
         }
-        MeetingBar(false, onStart, onSettings)
+        MeetingBar(false, onStart, onSettings, ai.fourhz.meeting.ui.device.recordingSource(app))
     }
 
     renaming?.let { m -> RenameDialog(m.title, onDismiss = { renaming = null }) { title ->
@@ -348,7 +349,10 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
 
 /** 会议卡片：标题和时间、时长人数、总结或发言的预览、状态标签；点开详情，右侧「⋯」是更多操作。 */
 @Composable
-internal fun MeetingBar(myPage: Boolean, onStart: () -> Unit, onSwitch: () -> Unit) {
+internal fun MeetingBar(myPage: Boolean, onStart: () -> Unit, onSwitch: () -> Unit, source: String? = null) {
+    // 写明这次「开始会议」用什么录：背贴连着用背贴，否则用手机。
+    if (source != null) Text(source, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(top = 8.dp),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         @Composable

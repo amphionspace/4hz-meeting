@@ -176,4 +176,13 @@ class AiPenCodecTest {
             assertEquals("mtu=$mtu", 7, list.files().size)
         }
     }
+
+    @Test
+    fun levelIsLittleEndianDbfs() {
+        fun db(v: Float) = java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(v).array()
+        assertEquals(0.5f, AiPenCodec.level(db(-30f))!!, 0.001f)
+        assertEquals(0f, AiPenCodec.level(db(-90f))!!, 0f)
+        assertEquals(1f, AiPenCodec.level(db(3f))!!, 0f)
+        assertNull(AiPenCodec.level(ByteArray(3)))
+    }
 }

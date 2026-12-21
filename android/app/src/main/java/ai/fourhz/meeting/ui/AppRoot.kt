@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,12 +78,29 @@ fun AppRoot(app: MeetingApp) {
         if (uri != null) ask = Ask.ConfirmImport(uri, displayName(context, uri), retranscribe = false)
     }
 
-    fun startMeeting() {
+    val pen by app.penMeetings.state.collectAsState()
+    val device by app.devices.state.collectAsState()
+
+    /** 用手机麦克风开会（原来的流程）。 */
+    fun startPhoneMeeting() {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         if (!app.settings.configured) { route = Route.Connect(fromSettings = false); return }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) mic.launch(Manifest.permission.RECORD_AUDIO)
         else beginMeeting(app, context, onAsk = { ask = it })
+    }
+
+    /** 开始会议：背贴连着就用背贴录（不需要麦克风权限、联网或已配置转写）；背贴在等唤醒就提示按键；否则用手机。 */
+    fun startMeeting() {
+        when (device.link) {
+            is ai.fourhz.meeting.device.Link.Connected -> {
+                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                app.penMeetings.begin()
+            }
+            is ai.fourhz.meeting.device.Link.Waiting, is ai.fourhz.meeting.device.Link.Connecting -> ask = Ask.PenAsleep
+            else -> startPhoneMeeting()
+        }
     }
     fun startImport() {
         if (!app.settings.configured) { route = Route.Connect(fromSettings = false); return }
@@ -91,6 +109,8 @@ fun AppRoot(app: MeetingApp) {
 
     if (live.phase != Phase.IDLE) {
         if (live.imported) ImportScreen(live) else LiveScreen(live, app.settings.readySeconds, app.settings)
+    } else if (pen.live != null || pen.handoff != null) {
+        ai.fourhz.meeting.ui.device.PenMeetingScreen(app)
     } else when (val r = route) {
         Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }
         is Route.Connect -> {
@@ -119,6 +139,14 @@ fun AppRoot(app: MeetingApp) {
             title = { Text("现在连不上转写服务") }, text = { Text("可以先只录音，之后可以在会议详情里用「重新转写」补上文字（需要和录音一样长的时间）。") },
             confirmButton = { TextButton({ ask = null; MeetingService.startMeeting(context) }) { Text("只录音") } },
             dismissButton = { TextButton({ ask = null }) { Text("取消") } })
+        Ask.PenAsleep -> {
+            // 背贴连上就直接开始，不用再点一次。
+            LaunchedEffect(device.link) { if (device.connected) { ask = null; app.penMeetings.begin() } }
+            AlertDialog(onDismissRequest = { ask = null },
+                title = { Text("按一下背贴按键") }, text = { Text("背贴已休眠。按一下背贴上的按键唤醒，连上后会自动开始用背贴录音。") },
+                confirmButton = { TextButton({ ask = null; startPhoneMeeting() }) { Text("改用手机录音") } },
+                dismissButton = { TextButton({ ask = null }) { Text("取消") } })
+        }
         is Ask.ConfirmImport -> ImportSheet(app, a.uri, a.title, a.retranscribe, onDismiss = { ask = null }, onOpenSettings = { ask = null; route = Route.Settings })
     }
 }
@@ -126,6 +154,7 @@ fun AppRoot(app: MeetingApp) {
 sealed interface Ask {
     data object MicDenied : Ask
     data object Offline : Ask
+    data object PenAsleep : Ask
     data class ConfirmImport(val uri: Uri, val title: String, val retranscribe: Boolean) : Ask
 }
 
