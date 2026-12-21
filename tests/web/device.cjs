@@ -21,10 +21,18 @@ function fakePen() {
     async writeValueWithoutResponse(frame) {
       const code = frame[2];
       if (code === 0x13) {
-        // 固件 1.2.5 的两字节长度，单包列表没有独立的 2D 尾包。
-        const name = new TextEncoder().encode('demo.mp3');
-        const entry = [name.length, ...name, 0, 0, 0, 0, 0, 1, 0, 0, 2, 1, 0, 0, 0, 8, 0, 0];
-        notify(Uint8Array.of(255, 0, entry.length + 5, code, 0, 1, ...entry, 0, 0));
+        // 按真机 1.2.5：FF + 两字节「整份列表总长」+ 类型。6 条录音超过一个通知（295 字节），拆成 13 首包和 2D 末包，
+        // 末包同样带总长；最后 2 字节是校尾。
+        const entry = (text, time) => {
+          const name = new TextEncoder().encode(text);
+          return [name.length, ...name, 0, 0, 0, 0, 0, time, 0, 0, 2, 1, 0, 0, 0, 8, 255, 255];
+        };
+        const names = ['demo.mp3', ...[1, 2, 3, 4, 5].map(i => `Note_FE3EEFEF363B_2026122117000${i}.mp3`)];
+        const content = [code, 0, names.length, ...names.flatMap((n, i) => entry(n, i ? 0 : 1)), 5, 51];
+        const total = content.length;
+        const head = content.slice(0, 247);
+        notify(Uint8Array.of(255, total >> 8, total & 255, ...head));
+        notify(Uint8Array.of(255, total >> 8, total & 255, 0x2d, ...content.slice(247)));
         return;
       }
       if (code === 0x84) {
@@ -117,7 +125,8 @@ function fakePen() {
     await panel.getByText('录音中', {exact: true}).waitFor();
     await page.evaluate(() => globalThis.penPress(0));
     await panel.getByText('待机', {exact: true}).waitFor();
-    await click('下载');
+    assert.equal(await panel.getByText('背贴录音 6', {exact: true}).count(), 1);
+    await panel.getByRole('button', {name: '下载', exact: true}).first().click();
     await panel.getByText('录音已下载', {exact: true}).waitFor();
     await panel.getByText('已下载', {exact: true}).waitFor();
     const download = page.waitForEvent('download');

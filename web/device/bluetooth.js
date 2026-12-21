@@ -138,6 +138,10 @@ function setupBluetooth(root, importFile) {
     const chunks = [];
     let count = null;
     let length = 0;
+    // 固件 1.2.5：每个通知以 FF + 两字节大端「总长」+ 类型开头，总长是整份列表的长度。
+    // 首包去掉前 3 字节、后续包去掉前 4 字节累加，等于总长时收完，最后 2 字节是校尾。
+    let total = null;
+    let received = 0;
     const invalid = '录音列表接收不完整，请重新读取';
     function finish() {
       if (count == null) throw Error(invalid);
@@ -168,9 +172,17 @@ function setupBluetooth(root, importFile) {
       const files = await current.receive(0x13, [], bytes => {
         const first = count == null;
         const type = bytes[3];
-        const trailer = bytes[1] * 256 + bytes[2] === bytes.length - 3;
-        if (!trailer && (bytes[1] !== 3 || bytes[2] !== 0x55)) throw Error(invalid);
-        const end = bytes.length - (trailer ? 2 : 0);
+        const legacy = bytes[1] === 3 && bytes[2] === 0x55;
+        let end = bytes.length;
+        let complete = type === 0x2d;
+        if (!legacy) {
+          const size = bytes[1] * 256 + bytes[2];
+          if (first) total = size;
+          else if (size !== total) throw Error(invalid);
+          received += bytes.length - (first ? 3 : 4);
+          if (received > total) throw Error(invalid);
+          if (received === total) { end -= 2; complete = true; }
+        }
         if (first) {
           if (type !== 0x13 || end < 6) throw Error(invalid);
           count = bytes[4] * 256 + bytes[5];
@@ -179,7 +191,7 @@ function setupBluetooth(root, importFile) {
         length += chunk.length;
         if (length > count * 272) throw Error(invalid);
         chunks.push(chunk);
-        if (type === 0x2d) return finish();
+        if (complete) return finish();
       }, finish);
       if (current === link) state.files = files;
     } catch (error) {
@@ -355,7 +367,8 @@ class PenConnection {
     const notify = event => {
       const view = event.target.value;
       const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
-      if (bytes[0] === 255 && id === 0xfff0) return this.packet?.(bytes);
+      // 列表和音频数据包以 FF 开头；文档说走 FFF2，真机 1.2.5 的音频走 FFE2，两路都收。
+      if (bytes[0] === 255) return this.packet?.(bytes);
       if (bytes.length < 5 || bytes.length > 242 || bytes[0] !== 0x5a || bytes[1] !== bytes.length - 2) return;
       const code = bytes[2];
       const data = bytes.slice(3, -2);

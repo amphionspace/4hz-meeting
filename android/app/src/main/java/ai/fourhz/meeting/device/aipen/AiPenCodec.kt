@@ -142,20 +142,23 @@ internal object AiPenCodec {
         return amount() to total
     }
 
-    // 固件 1.2.5 的 FF 后是两字节大端包长（含尾部两字节），文档版固定为 03 55。
-    fun hasListTrailer(bytes: ByteArray) =
-        (bytes[1].unsigned() shl 8) + bytes[2].unsigned() == bytes.size - 3
+    /** 列表通知是否是文档旧格式（FF 03 55，无总长、无校尾）。 */
+    fun isLegacyList(bytes: ByteArray) = bytes.size >= 4 && bytes[1].unsigned() == 3 && bytes[2].unsigned() == 0x55
+
+    /**
+     * 固件 1.2.5 的列表：每个通知都以 FF + 两字节大端「总长」+ 类型（13 首包 / 1D 中间 / 2D 末包）开头。
+     * 总长是整份列表的长度，不是单个通知的长度：首包去掉前 3 字节、后续包去掉前 4 字节，累加后等于总长；
+     * 最后 2 字节是校尾。录音少时一个通知装得下（总长 = 包长 - 3），多了就分包（实测 5 条录音分成 250 + 27 字节）。
+     */
+    fun listLength(bytes: ByteArray) = (bytes[1].unsigned() shl 8) + bytes[2].unsigned()
 
     fun isList(bytes: ByteArray): Boolean {
-        if (bytes.size < 4 || bytes[0].unsigned() != 255) return false
-        if (bytes[1].unsigned() == 3 && bytes[2].unsigned() == 0x55) return true
-        if (bytes.size < 6 || !hasListTrailer(bytes)) return false
-        return when (bytes[3].unsigned()) {
-            0x13 -> bytes.size >= 8
-            0x1d, 0x2d -> true
-            else -> false
-        }
+        if (bytes.size < 4 || bytes[0].unsigned() != 255 || isAudio(bytes)) return false
+        if (isLegacyList(bytes)) return true
+        return bytes[3].unsigned() in LIST_TYPES && listLength(bytes) >= bytes.size - 4
     }
+
+    private val LIST_TYPES = setOf(0x13, 0x1d, 0x2d)
 
     fun isAudio(bytes: ByteArray) = bytes.size >= 3 && bytes[0].unsigned() == 255 &&
         bytes[1].unsigned() == 255 && bytes[2].unsigned() == 255
@@ -167,25 +170,38 @@ internal object AiPenCodec {
     }
 }
 
-/** 列表项可跨通知，收到 2D 或等待尾包超时才按文件数量校验整个列表。 */
+/** 按总长拼接分包的列表；收满总长或收到 2D 末包即完成，再按文件数量校验整个列表。 */
 internal class PenDirectory {
     private val content = ByteArrayOutputStream()
     private var count = -1
+    private var total = -1
+    private var received = 0
 
+    /** 追加一个列表通知；返回列表是否已收完整。 */
     fun append(bytes: ByteArray): Boolean {
         require(AiPenCodec.isList(bytes))
         val type = bytes[3].unsigned()
-        val end = if (AiPenCodec.hasListTrailer(bytes)) bytes.size - 2 else bytes.size
-        if (count < 0) {
+        val first = count < 0
+        val legacy = AiPenCodec.isLegacyList(bytes)
+        var end = bytes.size
+        var complete = type == 0x2d
+        if (!legacy) {
+            val length = AiPenCodec.listLength(bytes)
+            if (first) total = length else require(length == total)
+            received += bytes.size - if (first) 3 else 4
+            require(received <= total)
+            if (received == total) { end -= 2; complete = true }
+        }
+        if (first) {
             require(type == 0x13 && end >= 6)
             count = (bytes[4].unsigned() shl 8) + bytes[5].unsigned()
             content.write(bytes, 6, end - 6)
         } else {
-            require(type == 0x1d || type == 0x2d)
+            require((type == 0x1d || type == 0x2d) && end >= 4)
             content.write(bytes, 4, end - 4)
         }
         require(content.size() <= count * (255 + 17))
-        return type == 0x2d
+        return complete
     }
 
     fun files(): List<PenFile> {

@@ -62,10 +62,16 @@ class AiPenCodecTest {
         val frame = hex("ff 00 3a 13 00 01 24") + name.toByteArray() +
             hex("00 00 6b 25 52 38 00 00 82 00 00 00 00 08 ff ff 73 00")
         val list = PenDirectory()
-        assertFalse(list.append(frame))
+        // 总长 = 包长 - 3：一个通知就收完整。
+        assertTrue(list.append(frame))
         assertEquals(listOf(PenFile(name, 0, 0x6b255238, 33280, 8)), list.files())
-        assertFalse(AiPenCodec.isList(frame.copyOf(frame.size - 1)))
-        assertFalse(AiPenCodec.isList(hex("ff 00 03 13 00 00")))
+        // 截断的包是「未收完」，后面没有续包时拼不出完整列表。
+        val truncated = PenDirectory()
+        assertFalse(truncated.append(frame.copyOf(frame.size - 1)))
+        assertThrows(IllegalArgumentException::class.java) { truncated.files() }
+        // 总长比包本身还短：不是合法列表。
+        assertFalse(AiPenCodec.isList(hex("ff 00 01 13 00 00")))
+        assertThrows(IllegalArgumentException::class.java) { PenDirectory().append(hex("ff 00 03 13 00 00")) }
         assertFalse(AiPenCodec.isList(hex("ff ff ff 13 00 00 00 00")))
     }
 
@@ -108,5 +114,29 @@ class AiPenCodecTest {
         assertEquals(0L, AiPenCodec.wallClock(1000L, shanghai))
         assertEquals("1.2.5", AiPenCodec.firmware(hex("31 32 35")))
         assertNull(AiPenCodec.firmware(hex("31 32")))
+    }
+
+    // 真机 2026-12-21：4 条录音一个通知装下；5 条时拆成 250 + 27 字节，头部长度是整份列表总长。
+    @Test
+    fun listSpanningTwoNotificationsFollowsTotalLength() {
+        val single = hex("ff 00 d9 13 00 04 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 31 38 31 35 33 33 31 32 2e 6d 70 33 00 00 6b 25 52 38 00 00 82 00 00 00 00 08 ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 36 30 30 30 33 2e 6d 70 33 00 00 6b 29 4d 02 00 0b f2 00 00 00 00 c3 ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 36 32 31 33 39 2e 6d 70 33 00 00 6b 29 52 12 00 03 42 00 00 00 00 35 ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 37 30 39 32 31 2e 6d 70 33 00 00 6b 29 5d 40 00 02 92 00 00 00 00 2a ff ff a2 05")
+        val one = PenDirectory()
+        assertTrue(one.append(single))
+        assertEquals(4, one.files().size)
+
+        val first = hex("ff 01 0e 13 00 05 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 31 38 31 35 33 33 31 32 2e 6d 70 33 00 00 6b 25 52 38 00 00 82 00 00 00 00 08 ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 36 30 30 30 33 2e 6d 70 33 00 00 6b 29 4d 02 00 0b f2 00 00 00 00 c3 ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 36 32 31 33 39 2e 6d 70 33 00 00 6b 29 52 12 00 03 42 00 00 00 00 35 ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 37 30 39 32 31 2e 6d 70 33 00 00 6b 29 5d 40 00 02 92 00 00 00 00 2a ff ff 24 4e 6f 74 65 5f 46 45 33 45 45 46 45 46 33 36 33 42 5f 32 30 32 36 31 32 32 31 31 37 33 37 33")
+        val last = hex("ff 01 0e 2d 36 2e 6d 70 33 00 00 6b 29 63 e0 00 00 82 00 00 00 00 08 ff ff 05 33")
+        assertTrue(AiPenCodec.isList(first))
+        assertTrue(AiPenCodec.isList(last))
+        val two = PenDirectory()
+        assertFalse(two.append(first))
+        assertTrue(two.append(last))
+        val files = two.files()
+        assertEquals(5, files.size)
+        assertEquals("Note_FE3EEFEF363B_20261221173736.mp3", files.last().name)
+        assertEquals(33280L, files.last().size)
+        assertEquals(8L, files.last().seconds)
+        // 音频包（FF FF FF 开头）不能被当成列表。
+        assertFalse(AiPenCodec.isList(hex("ff ff ff 13 00 00 00 00")))
     }
 }
