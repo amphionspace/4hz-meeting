@@ -183,7 +183,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not key:
                 self.send_error(503, 'Configure speaker-enroll API key')
                 return
-            # 转写服务本身不带大模型：页面开启了「自动认名字」时，把用户自己的大模型交给它（失败不影响转写）。
+            # 转写服务本身不带大模型：页面配了大模型时，把用户自己的大模型交给它用来识别姓名（失败不影响转写）。
             llm, llm_state, settings = None, 'none', payload.get('llm')
             if not speaker_stream.REALTIME and isinstance(settings, dict) and settings.get('endpoint') and settings.get('model'):
                 try:
@@ -202,8 +202,6 @@ class Handler(SimpleHTTPRequestHandler):
             except speaker_stream.queue.Full:
                 self.send_error(429, 'Audio queue busy')
                 return
-        elif action in ('confirm_known', 'reject_known'):
-            session.answer(action, payload.get('speaker'), payload.get('known'))
         elif action == 'hotwords':
             session.hotwords(payload.get('hotwords'))
         elif action == 'merge':  # 页面上把两个人合并成一个

@@ -316,12 +316,6 @@ class KnownSpeakersTest(unittest.TestCase):
         for bad in ([{'id': 'a', 'audio': ''}], [{'id': 'a', 'audio': 'x'}, {'id': 'a', 'audio': 'x'}], [{'id': 'a', 'audio': 'x'}] * 21, 'x'):
             with self.assertRaises(ValueError):
                 speaker_stream.known_message(bad)
-    def test_answer_forwards_confirmation(self):
-        session = speaker_stream.Session('secret', lambda key: None, start_worker=False)
-        session.answer('confirm_known', 'spk_03', 'u-1')
-        self.assertEqual(json.loads(session.input.get_nowait()), {'type': 'confirm_known', 'speaker': 'spk_03', 'known': 'u-1'})
-        with self.assertRaises(ValueError):
-            session.answer('delete', 'spk_03', 'u-1')
     def test_hotwords_forwarded(self):
         session = speaker_stream.Session('secret', lambda key: None, start_worker=False)
         session.hotwords([' 古蜀文明 ', '成都平原'])

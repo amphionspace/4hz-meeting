@@ -116,14 +116,15 @@ def known_echo(encoded):
     soundfile.write(buf, samples[:KNOWN_ECHO_SECONDS * rate], rate, format='WAV', subtype='PCM_16')
     return base64.b64encode(buf.getvalue()).decode()
 
-# Voiceprint similarity to a known person: from 0.5 it is used without asking, 0.3–0.5 is shown as a suspect for the
-# user to confirm (service defaults are 0.6 / 0.45). The service's AliMeeting simulation (2026-11-17, 20 known people
-# sent): someone absent was auto-matched to another known person 8.5% of the time at 0.45 and 1.6% at 0.5, while the
-# person present was still auto-matched 98.3% of the time.
+# Voiceprint similarity to a known person: from 0.5 it is used without asking (service defaults are 0.6 / 0.45). The
+# page only sends this meeting's earlier speakers when it reconnects and no longer asks about suspects (0.3–0.5).
+# The service's AliMeeting simulation (2026-11-17, 20 known people sent): someone absent was auto-matched to another
+# known person 8.5% of the time at 0.45 and 1.6% at 0.5, while the person present was still auto-matched 98.3% of
+# the time.
 KNOWN_THRESHOLDS = {'match': 0.5, 'suspect': 0.3}
 
 def known_message(speakers):
-    """Validate locally stored people and build the `known_speakers` frame (sent before any audio)."""
+    """Validate this meeting's earlier speakers (re-sent on reconnect); build the `known_speakers` frame (before audio)."""
     if not isinstance(speakers, list) or len(speakers) > 20:
         raise ValueError('invalid known speakers')
     rows, seen = [], set()
@@ -352,18 +353,6 @@ class Session(BaseSession):
         """The page gave up on this session (it reconnects with a new one): close at once and free the slot."""
         self.aborted.set()
         self.stopping.set()
-
-    def answer(self, action, speaker, known):
-        """Forward the user's answer for a suspected known speaker."""
-        if action not in ('confirm_known', 'reject_known') or not all(isinstance(v, str) and 0 < len(v) <= 128 for v in (speaker, known)):
-            raise ValueError('invalid answer')
-        if self.stopping.is_set() or self.finished.is_set():
-            raise ValueError('session ended')
-        try:
-            self.input.put_nowait(json.dumps({'type': action, 'speaker': speaker, 'known': known}))
-        except queue.Full:
-            raise ValueError('connection is too slow')
-        self.last_use = time.monotonic()
 
     def merge(self, source, target):
         """The user says two listed speakers are one person: forward the service's merge_speakers (source goes into target)."""
