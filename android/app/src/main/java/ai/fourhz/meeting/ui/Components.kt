@@ -1,6 +1,23 @@
 package ai.fourhz.meeting.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-val CardShape = RoundedCornerShape(16.dp)
-
 /** 白底卡片：列表、设置分组、导入进度都用它，保持同一种圆角和描边。 */
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable ColumnScope.() -> Unit) {
@@ -44,10 +59,10 @@ fun StatusTag(text: String, tone: Tone = Tone.NEUTRAL, busy: Boolean = false) {
         Tone.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainer to MaterialTheme.colorScheme.onSurfaceVariant
         Tone.BRAND -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         Tone.OK -> Palette.okSoft to Palette.ok
-        Tone.WARN -> Palette.recordingSoft to Color(0xFF8A5600)
-        Tone.ERROR -> Color(0xFFFBE9E9) to Palette.danger
+        Tone.WARN -> Palette.recordingSoft to Palette.recordingInk
+        Tone.ERROR -> Palette.dangerSoft to Palette.danger
     }
-    Row(Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(PillShape).background(bg).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         if (busy) { CircularProgressIndicator(Modifier.size(10.dp), color = fg, strokeWidth = 1.5.dp); Spacer(Modifier.width(5.dp)) }
         Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
     }
@@ -76,8 +91,8 @@ fun Step(title: String, detail: String?, state: StepState, last: Boolean = false
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                 when (state) {
                     StepState.ACTIVE -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    StepState.DONE -> Box(Modifier.size(18.dp).clip(CircleShape).background(Palette.ok), contentAlignment = Alignment.Center) { Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall) }
-                    StepState.FAILED -> Box(Modifier.size(18.dp).clip(CircleShape).background(Palette.danger), contentAlignment = Alignment.Center) { Text("!", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                    StepState.DONE -> Box(Modifier.size(18.dp).clip(CircleShape).background(Palette.ok), contentAlignment = Alignment.Center) { Text("✓", color = Palette.paper, style = MaterialTheme.typography.labelSmall) }
+                    StepState.FAILED -> Box(Modifier.size(18.dp).clip(CircleShape).background(Palette.danger), contentAlignment = Alignment.Center) { Text("!", color = Palette.paper, style = MaterialTheme.typography.labelSmall) }
                     else -> Box(Modifier.size(12.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
                 }
             }
@@ -93,17 +108,28 @@ fun Step(title: String, detail: String?, state: StepState, last: Boolean = false
     }
 }
 
-/** 中文友好的日期分组：今天 / 昨天 / 12月1日 周一。 */
+/**
+ * 全 App 唯一的日期格式入口：
+ * - [dayLabel]：今天 / 昨天 / 12月1日 周一（不是今年时带年份），用于列表分组；
+ * - [timeOfDay]：14:05；
+ * - [dateTimeLabel]：今天 14:05 / 12月1日 周一 14:05，用于详情、总结、搜索结果。
+ */
 fun dayLabel(time: Long): String {
     val cal = java.util.Calendar.getInstance()
+    val year = cal.get(java.util.Calendar.YEAR)
     val today = cal.apply { timeInMillis = System.currentTimeMillis(); set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
     val day = 24 * 3600 * 1000L
+    val sameYear = java.util.Calendar.getInstance().apply { timeInMillis = time }.get(java.util.Calendar.YEAR) == year
     return when {
-        time >= today -> "今天"
-        time >= today - day -> "昨天"
-        else -> java.text.SimpleDateFormat("M月d日 EEE", java.util.Locale.CHINA).format(java.util.Date(time))
+        time >= today && time < today + day -> "今天"
+        time >= today - day && time < today -> "昨天"
+        else -> java.text.SimpleDateFormat(if (sameYear) "M月d日 EEE" else "yyyy年M月d日", java.util.Locale.CHINA).format(java.util.Date(time))
     }
 }
+
+fun timeOfDay(time: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(java.util.Date(time))
+
+fun dateTimeLabel(time: Long): String = dayLabel(time) + " " + timeOfDay(time)
 
 /** 时长：「1 分 51 秒」「42 分钟」「1 小时 5 分」。 */
 fun durationLabel(seconds: Double): String {
@@ -135,6 +161,67 @@ fun plainPreview(markdown: String): String {
     val todos = blocks.filterIsInstance<Block.Todo>()
     if (todos.isNotEmpty()) return "待办：" + todos.take(3).joinToString("；") { t -> clean(t.task) + (t.owner?.let { "（$it）" } ?: "") } + if (todos.size > 3) " 等 ${todos.size} 项" else ""
     return ""
+}
+
+/**
+ * 提示条，三级：信息（品牌浅底）、警告（琥珀浅底）、错误（红色浅底，常驻，带恢复按钮）；完成用 [Tone.OK]。
+ * 同一区域的提示一律用它，不混用纯文字。
+ */
+@Composable
+fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}, ok: Boolean = false, icon: ImageVector? = null, tone: Tone? = null, modifier: Modifier = Modifier, inset: Int = 16) {
+    val level = tone ?: when { ok -> Tone.OK; icon != null -> Tone.BRAND; else -> Tone.WARN }
+    val (bg, fg) = when (level) {
+        Tone.OK -> Palette.okSoft to Palette.ok
+        Tone.ERROR -> Palette.dangerSoft to Palette.danger
+        Tone.WARN -> Palette.recordingSoft to Palette.recordingInk
+        else -> Palette.brandSoft to Palette.brand
+    }
+    val glyph = icon ?: when (level) {
+        Tone.OK -> Icons.Outlined.CheckCircle
+        Tone.ERROR -> Icons.Outlined.ErrorOutline
+        Tone.WARN -> Icons.Outlined.WarningAmber
+        else -> Icons.Outlined.Info
+    }
+    Row(modifier.fillMaxWidth().padding(horizontal = inset.dp, vertical = 4.dp).clip(ControlShape).background(bg)
+        .heightIn(min = 48.dp).padding(start = 12.dp, end = if (action != null) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(glyph, null, Modifier.size(18.dp), tint = fg)
+        Spacer(Modifier.width(8.dp))
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (action != null) TextButton(onAction, Modifier.heightIn(min = 48.dp)) { Text(action, color = fg) }
+    }
+}
+
+/** 单选行：单选框 + 标题 + 可选说明，整行可点，行高不小于 48 dp。设置、导入、生成总结共用。 */
+@Composable
+fun Choice(title: String, hint: String?, checked: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).selectable(checked, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(checked, null, enabled = enabled)
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+/** 选一个：对话框里一列 [Choice]，点了就生效。 */
+@Composable
+fun ChoiceDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
+    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
+}
+
+/** 「标签 …… 当前值 ›」一行，点开选择。 */
+@Composable
+fun PickRow(label: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text("$value  ›", color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

@@ -39,11 +39,14 @@ const {chromium}=require('playwright');
     await page.locator('#speakerRenameForm button[type=submit]').click();
     await page.locator('#recordSpeakerCards .discovery-name',{hasText:'李同学'}).waitFor();
     // 移除：先确认；取消不移除，确认后卡片消失、不进保存的人物。
-    page.once('dialog',dialog=>dialog.dismiss());
+    // 二次确认用页面里的 #confirmDialog（不再用浏览器自带的 confirm）
+    const confirmDialog=page.locator('#confirmDialog');
     await page.getByRole('button',{name:'移除王老师'}).click();
+    await confirmDialog.getByRole('button',{name:'取消'}).click();
     assert.equal(await cards.count(),2);
-    page.once('dialog',dialog=>{assert.match(dialog.message(),/王老师/);dialog.accept();});
     await page.getByRole('button',{name:'移除王老师'}).click();
+    assert.match(await page.locator('#confirmTitle').innerText(),/王老师/);
+    await page.locator('#confirmButton').click();
     await page.waitForFunction(()=>document.querySelectorAll('#recordSpeakerCards .discovery-card').length===1);
     // 移除的人进「已移除」；人数满了加不回时说明原因，人还留在列表里。
     const removed=page.locator('#recordRemovedSpeakers');
@@ -62,8 +65,9 @@ const {chromium}=require('playwright');
     await page.locator('#speakerRenameForm button[type=submit]').click();
     const renamed=page.locator('#recordSpeakerColumns .target-column',{hasText:'张老师'});
     await renamed.waitFor();
-    page.once('dialog',dialog=>{assert.match(dialog.message(),/张老师/);dialog.accept();});
     await renamed.getByRole('button',{name:'移除张老师'}).click();
+    assert.match(await page.locator('#confirmTitle').innerText(),/张老师/);
+    await page.locator('#confirmButton').click();
     await page.waitForFunction(()=>!document.querySelector('#recordSpeakerColumns .target-column'));
     assert.ok(await page.evaluate(()=>!transcriber.sessionPeople().some(p=>p.speaker==='spk-a')));
     assert.deepEqual(errors,[]);

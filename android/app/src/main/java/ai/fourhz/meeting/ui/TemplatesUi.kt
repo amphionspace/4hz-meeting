@@ -73,7 +73,7 @@ fun SummaryPage(s: Settings, onOpenModels: () -> Unit, onOpenTemplate: (String) 
         RowDivider()
         SettingRow(Icons.Outlined.Add, "新建模板", null) { onOpenTemplate("new") }
     }
-    if (pickModel) PickDialog("默认模型", models.map { it.id to it.name }, s.summaryModelId, { pickModel = false }) { s.summaryModelId = it; pickModel = false; st.changed() }
+    if (pickModel) ChoiceDialog("默认模型", models.map { it.id to it.name }, s.summaryModelId, { pickModel = false }) { s.summaryModelId = it; pickModel = false; st.changed() }
 }
 
 @Composable

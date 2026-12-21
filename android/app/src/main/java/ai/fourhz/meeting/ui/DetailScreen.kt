@@ -1,5 +1,20 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.audio.VoiceSample
 import ai.fourhz.meeting.data.IncompleteReason
@@ -92,9 +107,29 @@ private fun reasonText(m: Meeting): String? = when (m.status) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boolean, line: Int?, summaryId: String?, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
-    var meeting by remember(id) { mutableStateOf(app.store.load(id)) }
-    val m = meeting ?: run { LaunchedEffect(Unit) { onBack() }; return }
+    // 会议在 IO 线程读，读的时候显示加载态；读不到（已被删除或文件损坏）给出说明和返回
+    var meeting by remember(id) { mutableStateOf<Meeting?>(null) }
+    var hasSummaries by remember(id) { mutableStateOf(false) }
+    var loaded by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        val (found, summaries) = withContext(Dispatchers.IO) { runCatching { app.store.load(id) to app.store.summaries(id).isNotEmpty() }.getOrDefault(null to false) }
+        meeting = found; hasSummaries = summaries; loaded = true
+    }
+    BackHandler(onBack = onBack)
+    if (!loaded || meeting == null) {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            TopAppBar(title = { Text(if (loaded) "会议详情" else "正在打开…") }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
+            if (!loaded) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            else EmptyState(Icons.Outlined.WarningAmber, "这场会议打不开", "可能已经删除，或者记录文件损坏了。", tone = Tone.ERROR) {
+                Button(onBack, Modifier.heightIn(min = 48.dp)) { Text("回到会议列表") }
+            }
+        }
+        return
+    }
+    val m = meeting!!
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var opError by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     // 查看方式：对话（按时间）/ 分人（竖屏一人一页，宽屏一人一栏），和会中共用一个设置
     var byPerson by remember { mutableStateOf(line == null && app.settings.transcriptByPerson) }
@@ -109,12 +144,25 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
     var pickingVoice by remember { mutableStateOf(false) }
     var registering by remember { mutableStateOf<ai.fourhz.meeting.data.SavedSpeaker?>(null) }
     // 0 文字，1 总结：有总结或正在生成时先看总结
-    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(if (line != null) 0 else if (summaryId != null || summaryTab || app.store.summaries(id).isNotEmpty()) 1 else 0) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(if (line != null) 0 else if (summaryId != null || summaryTab || hasSummaries) 1 else 0) }
     val summaryJob = ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle().value[id]
-    BackHandler(onBack = onBack)
 
+    // 播放器在 IO 线程 prepare；分开「文件丢失」和「文件在但放不了」两种情况
     val audio = app.store.audio(m.id)
-    val player = remember(m.id) { if (audio.exists()) runCatching { MediaPlayer().apply { setDataSource(audio.path); prepare() } }.getOrNull() else null }
+    var loadedPlayer by remember(m.id) { mutableStateOf<MediaPlayer?>(null) }
+    var audioState by remember(m.id) { mutableStateOf(AudioState.LOADING) }
+    var audioAttempt by remember(m.id) { mutableIntStateOf(0) }
+    LaunchedEffect(m.id, audioAttempt) {
+        if (!withContext(Dispatchers.IO) { audio.exists() }) { audioState = AudioState.MISSING; return@LaunchedEffect }
+        audioState = AudioState.LOADING
+        val mp = MediaPlayer()
+        try {
+            withContext(Dispatchers.IO) { mp.setDataSource(audio.path); mp.prepare() }
+            loadedPlayer = mp; audioState = AudioState.READY
+        } catch (e: kotlinx.coroutines.CancellationException) { mp.release(); throw e
+        } catch (e: Exception) { mp.release(); audioState = AudioState.UNPLAYABLE }
+    }
+    val player = loadedPlayer
     DisposableEffect(player) { onDispose { player?.release() } }
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableFloatStateOf(0f) }
@@ -145,24 +193,22 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
         TopAppBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
             actions = { Box {
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多") }
-                DropdownMenu(menu, { menu = false }) {
+                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作") }
+                MeetingMenu(menu, { menu = false }, onRename = { renaming = true }, onExport = { shareTranscript(context, m) }, onDelete = { deleting = true }) {
                     if (voicesEnabled && m.speakers.isNotEmpty()) DropdownMenuItem(text = { Text("注册说话人声纹") }, onClick = { menu = false; pickingVoice = true })
-                    DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; renaming = true })
-                    DropdownMenuItem(text = { Text("导出文字") }, onClick = { menu = false; shareTranscript(context, m) })
-                    if (audio.exists()) DropdownMenuItem(text = { Text("重新转写") }, onClick = { menu = false; onRetranscribe(Uri.fromFile(audio), m.title + "（重新转写）") })
-                    DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = true })
+                    if (audioState != AudioState.MISSING) DropdownMenuItem(text = { Text("重新转写") }, onClick = { menu = false; onRetranscribe(Uri.fromFile(audio), m.title + "（重新转写）") })
                 }
             } })
         if (!compact) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(dayLabel(m.createdAt) + " " + SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt)) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
+            Text(dateTimeLabel(m.createdAt) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (m.imported) StatusTag("导入")
         }
         var rememberedShown by remember { mutableStateOf(remembered > 0) }
+        opError?.let { Banner(it, "知道了", { opError = null }, tone = Tone.ERROR) }
         namedNote?.let { Banner(it, "知道了", { namedNote = null }, ok = true) }
         if (rememberedShown) Banner("已记住 $remembered 位有名字的人，下次开会自动认出", "知道了", { rememberedShown = false }, ok = true)
-        reasonText(m)?.let { Banner(it + if (audio.exists()) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
+        reasonText(m)?.let { Banner(it + if (audioState != AudioState.MISSING) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
         Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.TabRow(page, Modifier.weight(1f), containerColor = MaterialTheme.colorScheme.surface) {
             androidx.compose.material3.Tab(page == 0, { page = 0 }, text = { Text("文字 · ${m.lines.count { it.text.isNotBlank() }} 句") })
@@ -206,7 +252,15 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             Slider(position, { selected = null; position = it; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f).padding(horizontal = 4.dp), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
             Text(MeetingReducer.clock(position.toDouble()) + " / " + MeetingReducer.clock(player.duration / 1000.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; runCatching { player.playbackParams = player.playbackParams.setSpeed(speed); if (!playing) player.pause() } }) { Text("${speed}x".replace(".0x", "x")) }
-        } else Text("录音文件不在了，只能看文字", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else when (audioState) {
+            AudioState.LOADING -> Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+                Text("正在加载录音…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            AudioState.MISSING -> Banner("录音文件不在了，只能看文字", "删除这条记录", { deleting = true }, tone = Tone.WARN, modifier = Modifier.padding(bottom = 8.dp))
+            else -> Banner("录音文件还在，但这台手机播放不了", "重试", { audioAttempt++ }, tone = Tone.ERROR, modifier = Modifier.padding(bottom = 8.dp))
+        }
     }
 
     if (pickingVoice) ChoiceDialog("选择要注册的说话人", m.speakers.map { it.id to it.name }, "", { pickingVoice = false }) { speaker ->
@@ -245,20 +299,36 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
             else -> "已改名"
         }
     } }
-    if (renaming) RenameDialog(m.title, onDismiss = { renaming = false }) { val next = m.copy(title = it); app.store.save(next); meeting = next; renaming = false }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这场会议？") }, text = { Text("录音和文字都会删除，不能恢复。") },
-        confirmButton = { TextButton({ player?.release(); app.store.delete(m.id); deleting = false; onBack() }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
+    if (renaming) RenameDialog(m.title, onDismiss = { renaming = false }) { title ->
+        renaming = false
+        val next = m.copy(title = title)
+        scope.launch {
+            if (withContext(Dispatchers.IO) { runCatching { app.store.save(next) }.isSuccess }) meeting = next
+            else opError = "没能改名，请重试"
+        }
+    }
+    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这场会议？") }, text = { Text("「${m.title}」的录音、文字和总结都会删除，不能恢复。") },
+        confirmButton = { TextButton({
+            deleting = false
+            player?.pause(); playing = false
+            scope.launch {
+                if (withContext(Dispatchers.IO) { runCatching { app.store.delete(m.id) }.getOrDefault(false) }) onBack()
+                else opError = "没能删除这场会议，请重试"
+            }
+        }) { Text("删除会议", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
-    lineAction?.let { l -> AlertDialog(onDismissRequest = { lineAction = null }, title = { Text(l.text, maxLines = 3, overflow = TextOverflow.Ellipsis) }, text = {
-        Column {
-            TextButton({ clipboard.setText(AnnotatedString(l.text)); lineAction = null }) { Text("复制") }
-            if (m.speakers.size > 1) TextButton({ moving = l; lineAction = null }) { Text("改成其他人说的") }
+    // 句子操作：底部面板，每项一行 56 dp
+    lineAction?.let { l -> ModalBottomSheet(onDismissRequest = { lineAction = null }) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Text(l.text, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            SheetAction(Icons.Outlined.ContentCopy, "复制这句话") { clipboard.setText(AnnotatedString(l.text)); lineAction = null }
+            if (m.speakers.size > 1) SheetAction(Icons.Outlined.SwapHoriz, "改成其他人说的") { moving = l; lineAction = null }
             m.speakers.firstOrNull { it.id == l.speakerId }?.let { sp ->
-                TextButton({ naming = sp; lineAction = null }) { Text("给「${sp.name}」起名字") }
-                if (voicesEnabled) TextButton({ registering = sp; lineAction = null }) { Text("注册「${sp.name}」的声纹") }
+                SheetAction(Icons.Outlined.Edit, "给「${sp.name}」起名字") { naming = sp; lineAction = null }
+                if (voicesEnabled) SheetAction(Icons.Outlined.RecordVoiceOver, "注册「${sp.name}」的声纹") { registering = sp; lineAction = null }
             }
         }
-    }, confirmButton = { TextButton({ lineAction = null }) { Text("取消") } }) }
+    } }
     moving?.let { l -> AlertDialog(onDismissRequest = { moving = null }, title = { Text("这句话是谁说的？") }, text = {
         Column { for (s in m.speakers.filter { it.id != l.speakerId }) TextButton({
             val next = m.copy(lines = m.lines.map { if (it === l) it.copy(speakerId = s.id) else it })
@@ -267,15 +337,26 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
     }, confirmButton = { TextButton({ moving = null }) { Text("取消") } }) }
 }
 
+private enum class AudioState { LOADING, READY, MISSING, UNPLAYABLE }
+
+@Composable
+private fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** 会后的一句话：左侧说话人色条，点了从这句开始播放，长按复制 / 改说话人 / 起名字。分人视图里不重复写名字。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, highlighted: Boolean, showName: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(6.dp))
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(ControlShape)
         .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(color))
         Spacer(Modifier.width(10.dp))
         Column {
             Text(if (showName) "${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}" else MeetingReducer.clock(l.start),

@@ -1,5 +1,8 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+
 import kotlinx.coroutines.launch
 import ai.fourhz.meeting.BuildConfig
 import ai.fourhz.meeting.MeetingApp
@@ -153,7 +156,7 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         }
     }
     SettingsGroup("转写") {
-        SettingRow(Icons.Outlined.Cloud, "转写服务", if (s.configured) s.streamUrl.removePrefix("wss://").substringBefore('/') else "填写转写密钥",
+        SettingRow(Icons.Outlined.Cloud, "转写服务", if (s.configured) "开会时实时转写" else "填写服务密钥后才能转写",
             value = if (s.configured) "已配置" else "未配置", valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
     }
     SettingsGroup("录音") {
@@ -171,10 +174,10 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         SettingRow(Icons.Outlined.Summarize, "会议总结", "模板与自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
         // 人物识别是可选能力，放在智能分组最后，只写状态，不做醒目提示
-        if (s.supportsVoices) {
-            SettingRow(Icons.Outlined.Badge, "声纹管理", "注册声纹、选择下次识别的人") { open(SettingsPage.VOICES) }
-            RowDivider()
-        }
+        // 声纹管理常驻；服务不支持时行内说明原因，不隐藏入口
+        SettingRow(Icons.Outlined.Badge, "声纹管理", if (s.supportsVoices) "注册声纹、选择下次识别的人" else "当前转写服务不支持声纹",
+            enabled = s.supportsVoices) { open(SettingsPage.VOICES) }
+        RowDivider()
         SettingRow(Icons.Outlined.Badge, "人物识别", if (s.realtime) "通过声音识别本机记住的人" else "认出以前开过会的人；可选用大模型认名字", value = remember(version) { when { !s.peopleReady -> "未开启"; s.llmReady -> "认人 · 认名字"; else -> "认人" } }) { open(SettingsPage.PEOPLE) }
     }
     SettingsGroup("其他") {
@@ -259,27 +262,22 @@ private fun AboutPage(onChangelog: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Text("4Hz", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Gap(12)
         Text("4Hz 会议", style = MaterialTheme.typography.titleLarge)
         Text("版本 ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    SettingsGroup("版本信息") {
-        InfoRow("版本", BuildConfig.VERSION_NAME); RowDivider()
-        InfoRow("构建号", BuildConfig.VERSION_CODE.toString()); RowDivider()
-        InfoRow("代码版本", BuildConfig.GIT_SHA); RowDivider()
-        InfoRow("构建时间", BuildConfig.BUILD_TIME); RowDivider()
-        InfoRow("系统", "Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}")
-    }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        TextButton({ clipboard.setText(AnnotatedString(versionInfo())); copied = true }) { Text(if (copied) "已复制，反馈问题时粘贴即可" else "复制版本信息") }
-    }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2000); copied = false } }
+    // 顶部只显示版本号；构建号、代码版本、构建时间和系统信息收进「复制版本信息」，反馈问题时粘贴
     SettingsGroup {
+        SettingRow(null, "复制版本信息", if (copied) "已复制，反馈问题时粘贴即可" else "包含构建信息和手机型号，反馈问题时用") {
+            clipboard.setText(AnnotatedString(versionInfo())); copied = true
+        }; RowDivider()
         val newer = latest?.takeIf { ai.fourhz.meeting.data.Updates.isNewer(it.version) }
-        SettingRow(null, "检查更新",
-            when { checking -> "正在检查…"; checkError != null -> "$checkError，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "查看是否有新的正式版本" },
+        SettingRow(null, "检查新版本",
+            when { checking -> "正在检查…"; checkError != null -> "检查失败，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "查看是否有新的正式版本" },
             value = newer?.let { "新版本 ${it.version}" }, valueTone = newer?.let { Tone.BRAND }, enabled = !checking) {
             if (newer != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.pageUrl))) else check()
         }; RowDivider()
@@ -304,7 +302,7 @@ private fun ChangelogPage() {
 @Composable
 fun SettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        title?.let { Text(it, Modifier.padding(start = 4.dp, bottom = 6.dp, top = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        title?.let { Text(it, Modifier.padding(start = 4.dp, bottom = 8.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Column(Modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape), content = content)
     }
 }
@@ -315,8 +313,8 @@ fun RowDivider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = Ma
 /** 设置行：图标、标题、说明、右侧当前值、箭头。 */
 @Composable
 fun SettingRow(icon: ImageVector?, title: String, subtitle: String?, value: String? = null, valueTone: Tone? = null, titleTone: Tone? = null, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, null, tint = if (titleTone == Tone.ERROR) Palette.danger else MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(14.dp)) }
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(it, null, tint = if (titleTone == Tone.ERROR) Palette.danger else MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = when { !enabled -> MaterialTheme.colorScheme.onSurfaceVariant; titleTone == Tone.ERROR -> Palette.danger; else -> MaterialTheme.colorScheme.onSurface })
@@ -333,8 +331,8 @@ fun SettingRow(icon: ImageVector?, title: String, subtitle: String?, value: Stri
 
 @Composable
 fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(14.dp)) }
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -346,7 +344,7 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boole
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

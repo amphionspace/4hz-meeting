@@ -85,6 +85,8 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
     val templates = remember { s.templates }
     var title by remember { mutableStateOf(fileName) }
     var seconds by remember { mutableStateOf<Double?>(null) }
+    /** 读不到时长（文件头缺信息等）：不再一直写「正在读取」，仍可导入。 */
+    var durationUnknown by remember { mutableStateOf(false) }
     var summarize by remember { mutableStateOf(models.isNotEmpty() && (s.summaryAuto || retranscribe.not())) }
     var template by remember { mutableStateOf(templates.firstOrNull { it.id == s.summaryTemplateId } ?: templates.first()) }
     var model by remember { mutableStateOf(models.firstOrNull { it.id == s.summaryModelId } ?: models.firstOrNull()) }
@@ -93,20 +95,21 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
         seconds = withContext(Dispatchers.IO) {
             try { MediaMetadataRetriever().run { setDataSource(context, uri); val ms = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(); release(); ms?.div(1000.0) } } catch (e: Exception) { null }
         }
+        durationUnknown = seconds == null
     }
     val tooLong = s.realtime && (seconds ?: 0.0) > 10800
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (retranscribe) "重新转写" else "导入录音", style = MaterialTheme.typography.titleLarge)
             if (s.supportsVoices && s.configured) VoicePicker(s)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxWidth().clip(ControlShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(ControlShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.AudioFile, null, tint = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    Hint(seconds?.let { "时长 ${MeetingReducer.clock(it)} · 转写约需 ${durationLabel(it)}" } ?: "正在读取时长…")
+                    Hint(seconds?.let { "时长 ${MeetingReducer.clock(it)} · 转写约需 ${durationLabel(it)}" } ?: if (durationUnknown) "时长未知，仍可导入；转写用时和录音一样长" else "正在读取时长…")
                 }
             }
             OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("会议名称") }, singleLine = true)
@@ -114,7 +117,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
             else Hint("转写按录音原速进行，期间可以锁屏或切到其他应用，完成后会通知你。")
 
             Card(padding = 14) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("转写完成后生成总结")
                         Hint(if (models.isEmpty()) "还没有配置大模型" else "会议文字会发给所选的大模型")
@@ -143,20 +146,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
     }
 }
 
-@Composable
-private fun PickRow(label: String, value: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$value  ›", color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
 
-@Composable
-fun ChoiceDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
-    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
-}
 
 /**
  * 导入转写进度页：进度和预计时间、分步骤（转写 → 整理最后几句 → 生成总结）、已识别的说话人、最近几句定稿。
@@ -190,7 +180,7 @@ fun ImportScreen(live: LiveState) {
                     Text("${MeetingReducer.clock(minOf(live.elapsed, total))} / ${MeetingReducer.clock(total)}", Modifier.padding(bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Gap(10)
-                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), drawStopIndicator = {})
+                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(6.dp).clip(PillShape), drawStopIndicator = {})
                 Gap(10)
                 val left = ((total - live.elapsed) / 60).toInt().coerceAtLeast(0)
                 Hint(when {
@@ -199,7 +189,7 @@ fun ImportScreen(live: LiveState) {
                     else -> "预计还要约 $left 分钟 · 可以锁屏或切到后台"
                 })
             }
-            transcribingIssue(live)?.let { Card(padding = 12) { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.danger) } }
+            transcribingIssue(live)?.let { Banner(it, tone = transcribingTone(live), inset = 0) }
 
             Card {
                 Step("转写录音", if (finishing) "已完成" else "按原速转写，已识别 ${speakers.count { it.enrolled }} 位说话人", if (finishing) StepState.DONE else StepState.ACTIVE)
@@ -212,7 +202,7 @@ fun ImportScreen(live: LiveState) {
                 SectionTitle("说话人")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     speakers.filter { it.enrolled }.forEach { sp ->
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             SpeakerDot(sp.label); Spacer(Modifier.width(6.dp)); Text(name(sp.id) ?: "", style = MaterialTheme.typography.labelLarge)
                         }
                     }
@@ -228,7 +218,7 @@ fun ImportScreen(live: LiveState) {
                     AnimatedVisibility(shown, enter = fadeIn()) {
                         val sp = speakers.firstOrNull { it.id == l.speakerId }
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                            Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
+                            Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("${name(l.speakerId) ?: "未确认说话人"} · ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
@@ -260,6 +250,6 @@ fun transcribingIssue(live: LiveState): String? = when (live.transcribing) {
     Transcribing.CONNECTING, Transcribing.ON -> null
     Transcribing.PAUSED_NETWORK -> "网络不稳，转写已暂停，录音继续保存"
     Transcribing.SERVICE_DOWN -> "转写中断（网络或服务问题），录音继续保存；之后可以重新转写"
-    Transcribing.AUTH_FAILED -> "API Key 无效，这场只录音；到设置里修改后可以重新转写"
+    Transcribing.AUTH_FAILED -> "服务密钥无效，这场只录音；到设置里修改后可以重新转写"
     Transcribing.AUDIO_ONLY -> "没连上转写服务，这场只录音；之后可以重新转写"
 }

@@ -162,7 +162,7 @@ private fun MemoryResult(hit: MemoryHit, terms: List<String>, onOpen: () -> Unit
         hit.summary != null -> "总结 · " + hit.summary.templateName
         else -> "会议标题"
     }
-    val time = remember(meeting.createdAt) { SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.CHINA).format(Date(meeting.createdAt)) }
+    val time = remember(meeting.createdAt) { dateTimeLabel(meeting.createdAt) }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).clickable(onClick = onOpen)
         .padding(horizontal = 18.dp)) {
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {

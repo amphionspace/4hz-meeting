@@ -29,7 +29,7 @@
     if(latest&&latest!==used)schedule(lastRequest?Math.max(0,25000-(Date.now()-lastRequest)):750);
   }
   async function run(){if(!active||controller||!latest||latest===used)return;const endpoint=document.getElementById('conversationEndpoint').value.trim(),model=document.getElementById('conversationModel').value.trim();
-    if(!endpoint||!model){status.textContent='请先在「设置 → 服务与密钥 → 大模型」配置';return;}
+    if(!endpoint||!model){status.textContent='请先在「我的 → 服务与密钥 → 大模型」配置';return;}
     const source=latest,begin=cursor>source.length?0:Math.max(0,cursor-100),end=Math.min(source.length,begin+2000),input=source.slice(begin,end),token=version;lastRequest=Date.now();controller=new AbortController();const request=controller,timeout=setTimeout(()=>request.abort(),45000);status.textContent=summary?'更新中…':'正在总结…';
     try{const excerpts=[];if(summary)excerpts.push({source:'截至上次的总结',text:JSON.stringify(summary).slice(0,2400)});excerpts.push({source:'录音转写',text:input});const response=await fetch('/api/conversation-answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint,model,question,history:[],excerpts}),signal:request.signal});if(!response.ok)throw Error('unavailable');const data=await response.json(),raw=String(data.text||'').trim().replace(/```(?:json)?/gi,''),match=raw.match(/\{[\s\S]*\}/);const result=JSON.parse(match?match[0]:raw);if(typeof result.overview!=='string'&&result.sufficient!==false||!Array.isArray(result.points))throw Error('invalid summary');if(token!==version||!active)return;
       const evidenceText=source+'\n'+JSON.stringify(summary||{}),items=[];

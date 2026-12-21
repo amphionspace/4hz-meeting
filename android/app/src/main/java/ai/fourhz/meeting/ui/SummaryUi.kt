@@ -108,7 +108,7 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
                 models.isEmpty() && summaries.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("还没有配置大模型", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("总结由你自己的大模型生成（支持 OpenAI 兼容接口）。添加后可以选模板生成，也可以设成会后自动总结。",
+                    Text("总结由你自己的大模型生成（支持常见服务商和兼容接口）。添加后可以选模板生成，也可以设成会后自动总结。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     OutlinedButton(onOpenSettings) { Text("去设置添加") }
@@ -162,7 +162,7 @@ private fun SummaryItem(s: MeetingSummary, m: Meeting, onDelete: () -> Unit) {
                 }
             }
         }
-        Text(if (copied) "已复制到剪贴板" else "${s.modelName} · ${SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(s.createdAt))}",
+        Text(if (copied) "已复制到剪贴板" else "${s.modelName} · ${dateTimeLabel(s.createdAt)}",
             style = MaterialTheme.typography.bodySmall, color = if (copied) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
         MarkdownText(s.text)
@@ -188,13 +188,3 @@ fun GenerateDialog(templates: List<SummaryTemplate>, models: List<LlmModel>, tem
         dismissButton = { TextButton(onDismiss) { Text("取消") } })
 }
 
-@Composable
-fun Choice(title: String, hint: String?, checked: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(checked, onClick, enabled = enabled)
-        Column(Modifier.weight(1f)) {
-            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-    }
-}

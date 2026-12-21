@@ -88,20 +88,7 @@ fun ModelsPage(s: Settings) {
     })
 }
 
-@Composable
-private fun ChoiceRow(label: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Text("$value  ›", color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
 
-@Composable
-internal fun PickDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
-    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
-}
 
 /**
  * 添加 / 编辑一个大模型。先选服务商：官方服务商自动填好接口地址和常用模型，只要填 Key；「中转站 / 自定义」自己填地址。
@@ -168,22 +155,22 @@ private fun ModelDialog(initial: LlmModel?, onDismiss: () -> Unit, onSave: (LlmM
                 label = { Text(if (preset?.model?.isEmpty() == true) "模型名" else "模型名（选填）") },
                 supportingText = { Text(if (preset != null && preset.model.isNotEmpty()) "默认 ${preset.model}，可以点「选择模型」换" else "点「选择模型」从接口拉取；不填就用接口的默认模型") })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(::fetchModels, enabled = url.isNotBlank() && !badUrl && key.isNotBlank() && busy == null) { Text("选择模型") }
-                OutlinedButton(::test, enabled = complete && busy == null) { Text("测试") }
+                OutlinedButton(::fetchModels, Modifier.heightIn(min = 48.dp), enabled = url.isNotBlank() && !badUrl && key.isNotBlank() && busy == null) { Text("选择模型") }
+                OutlinedButton(::test, Modifier.heightIn(min = 48.dp), enabled = complete && busy == null) { Text("测试连接") }
             }
-            busy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            result?.let { (ok, text) -> Row(verticalAlignment = Alignment.Top) {
-                Icon(if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = if (ok) Palette.ok else MaterialTheme.colorScheme.error)
-                Spacer(Modifier.size(4.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+            // 测试 / 拉取进行中、结果都用提示条：进行中带转圈，失败给中文原因
+            busy?.let { Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.size(8.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } }
+            result?.let { (ok, text) -> Banner(if (ok) "连接成功，$text" else text, tone = if (ok) Tone.OK else Tone.ERROR, inset = 0) }
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称（选填）") }, placeholder = { Text(preset?.name ?: "自己看的，如「公司中转」") }, singleLine = true)
             if (initial != null) TextButton({ confirmDelete = true }) { Text("删除这个模型", color = MaterialTheme.colorScheme.error) }
         }
     }, confirmButton = { TextButton({ onSave(current()) }, enabled = complete && busy == null) { Text("保存") } },
         dismissButton = { TextButton(onDismiss, enabled = busy == null) { Text("取消") } })
 
-    if (choosingProvider) PickDialog("服务商", Providers.all.map { it.id to it.name } + (Providers.CUSTOM to "中转站 / 自定义"), provider, { choosingProvider = false }) { id ->
+    if (choosingProvider) ChoiceDialog("服务商", Providers.all.map { it.id to it.name } + (Providers.CUSTOM to "中转站 / 自定义"), provider, { choosingProvider = false }) { id ->
         choosingProvider = false
         if (id != provider) {
             val p = Providers.find(id)

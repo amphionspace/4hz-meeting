@@ -622,7 +622,7 @@ class MeetingTranscriber extends Transcriber {
   }
   async start(stream){
     const started=await this.openSession();this.session=started.session;
-    if(started.llm==='none')this.onStatus('未设置大模型，本次会议不识别姓名和热词；可在「设置 → 服务与密钥 → 大模型」填写。');
+    if(started.llm==='none')this.onStatus('未设置大模型，本次会议不识别姓名和热词；可在「我的 → 服务与密钥 → 大模型」填写。');
     else if(started.llm==='unreachable')this.onStatus('姓名识别需要公网可访问的 HTTPS 大模型地址，本机模型无法使用；本次会议不识别姓名和热词。');
     // 全局热词：对整场所有人生效，在送音频之前发。
     let hotwords=[];try{hotwords=await window.peopleMemory?.meetingHotwords()||[];}catch(e){}

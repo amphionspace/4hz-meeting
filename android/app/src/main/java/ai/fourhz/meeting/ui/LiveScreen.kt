@@ -1,5 +1,8 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+
 import ai.fourhz.meeting.service.LiveState
 import ai.fourhz.meeting.service.MeetingController
 import ai.fourhz.meeting.service.Phase
@@ -106,13 +109,14 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         StatusBar(live, onEnd = { confirmEnd = true }, onInput = { pickingInput = true })
-        transcribingNote(live)?.let { Banner(it) }
+        // 顶部状态区下方的提示统一用 Banner：错误（转写中断、密钥无效）> 警告 > 信息
+        transcribingNote(live)?.let { Banner(it, tone = transcribingTone(live)) }
         live.inputNotice?.let { Banner(it, "知道了", MeetingController::clearInputNotice) }
         snap?.notices?.let { n ->
             if (Notice.SERVICE_ERROR in n) Banner("说话人信息更新失败，请核对姓名和发言归属")
-            if (Notice.LLM_UNAVAILABLE in n) Text("自动认名字暂时不可用，转写不受影响", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (Notice.LLM_UNAVAILABLE in n) Banner("自动认名字暂时不可用，转写不受影响", tone = Tone.BRAND)
         }
-        if (live.voiceError) Hint("部分声纹比对失败，可在会后核对姓名", Modifier.padding(horizontal = 16.dp))
+        if (live.voiceError) Banner("部分声纹比对失败，可在会后核对姓名", tone = Tone.BRAND)
         if (speakers.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).padding(vertical = 6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(speakers, key = { it.id }) { s ->
                 // 分人竖屏时名字就是页签：点别人切页，点当前这个人打开改名 / 合并
@@ -130,10 +134,8 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
             if (compact && groups.size >= 2) Box(Modifier.padding(end = 12.dp)) { ViewSwitch(byPerson) { byPerson = it; settings.transcriptByPerson = it } }
         }
         val transcribing = live.transcribing == Transcribing.ON || live.transcribing == Transcribing.CONNECTING
-        if (!hintClosed && transcribing && speakers.none { it.enrolled }) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("每个人说满约 ${readySeconds.toInt()} 秒清晰的话后，才会开始按人出文字。", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({ hintClosed = true }) { Text("知道了") }
-        }
+        if (!hintClosed && transcribing && speakers.none { it.enrolled })
+            Banner("每个人说满约 ${readySeconds.toInt()} 秒清晰的话后，才会开始按人出文字。", "知道了", { hintClosed = true }, tone = Tone.BRAND)
         if (groups.size >= 2 && !compact) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(when { !byPerson -> "按时间显示所有人的话"; wide -> "每人一栏，点名字可以改名或合并"; else -> "左右滑动切换人，再点一次名字可以改名或合并" },
                 Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
@@ -168,8 +170,14 @@ private fun transcribingNote(live: LiveState): String? = when (live.transcribing
     Transcribing.CONNECTING, Transcribing.ON -> null
     Transcribing.PAUSED_NETWORK -> "网络不稳，转写已暂停，录音继续保存"
     Transcribing.SERVICE_DOWN -> "转写中断（网络或服务问题），录音继续保存；会后可以重新转写"
-    Transcribing.AUTH_FAILED -> "API Key 无效，这场只录音；会后到设置里修改后可以重新转写"
+    Transcribing.AUTH_FAILED -> "服务密钥无效，这场只录音；会后到设置里修改后可以重新转写"
     Transcribing.AUDIO_ONLY -> "没连上转写服务，这场只录音；会后可以重新转写"
+}
+
+/** 网络暂停是警告（会自己恢复），服务中断和密钥无效是错误。 */
+internal fun transcribingTone(live: LiveState): Tone = when (live.transcribing) {
+    Transcribing.SERVICE_DOWN, Transcribing.AUTH_FAILED -> Tone.ERROR
+    else -> Tone.WARN
 }
 
 @Composable
@@ -191,7 +199,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
                 if (live.transcribing == Transcribing.CONNECTING) Text("  · 正在连接", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             live.input?.let { input ->
-                Text("收音：$input  ›", Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onInput).padding(vertical = 4.dp),
+                Text("收音：$input  ›", Modifier.clip(ControlShape).clickable(onClick = onInput).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).padding(end = 8.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             live.total?.let { total ->
@@ -200,7 +208,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
                 Text(if (left < 1) "还要不到 1 分钟" else "还要约 $left 分钟", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Button(onEnd, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Palette.danger)) { Text(if (live.imported) "停止" else "结束会议") }
+        Button(onEnd, Modifier.heightIn(min = 48.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Palette.danger, contentColor = Palette.paper)) { Text(if (live.imported) "停止" else "结束会议") }
     }
 }
 
@@ -208,8 +216,8 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
 private fun SpeakerChip(s: Speaker, name: String, readySeconds: Double, selected: Boolean = false, onClick: () -> Unit) {
     val color = Palette.speaker(s.label)
     val suspect = s.suspectId != null && s.knownId == null
-    Row(Modifier.clip(RoundedCornerShape(50)).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
-        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(PillShape).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, PillShape)
+        .clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
         Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = IntrinsicWidthLimit))
@@ -239,7 +247,7 @@ private fun Transcript(lines: List<Line>, speakers: Map<String, Speaker>, name: 
 fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String, showName: Boolean = true) {
     val color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outline
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (line.preliminary) color.copy(alpha = 0.4f) else color))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(if (line.preliminary) color.copy(alpha = 0.4f) else color))
         Spacer(Modifier.width(10.dp))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {

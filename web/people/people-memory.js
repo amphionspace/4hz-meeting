@@ -533,7 +533,7 @@
       ok.onclick=async()=>{const target=others.find(p=>p.id===pick.value);if(!target)return;ok.disabled=true;try{await merge(person,target);render();await openPerson(target.id);status(`已把「${label(person)}」并入「${label(target)}」。`);}catch(e){ok.disabled=false;status('合并失败。');}};
     };
     el('personEdit').onclick=async()=>{const person=(await all()).find(p=>p.id===current);if(person)openForm(person);};
-    el('personDelete').onclick=async()=>{const person=(await all()).find(p=>p.id===current);if(!person||!confirm(`确定删除「${label(person)}」？注册音频也会一并删除。`))return;try{await updateRecordings(r=>{let changed=false;for(const link of Object.values(r.speakers||{}))if(link?.personId===person.id){link.personId=null;changed=true;}return changed;});await remove(person.id);if(getMe()===person.id)setMe('');await syncTranscripts();showPage('history');status('已删除。');render();}catch(e){status('删除失败。');}};
+    el('personDelete').onclick=async()=>{const person=(await all()).find(p=>p.id===current);if(!person||!await window.confirmAction(`删除「${label(person)}」？`,'注册音频也会一并删除，不能恢复。','删除人物'))return;try{await updateRecordings(r=>{let changed=false;for(const link of Object.values(r.speakers||{}))if(link?.personId===person.id){link.personId=null;changed=true;}return changed;});await remove(person.id);if(getMe()===person.id)setMe('');await syncTranscripts();showPage('history');status('已删除。');render();}catch(e){status('删除失败。');}};
     el('peopleForm').onsubmit=async event=>{
       event.preventDefault();
       const name=el('peopleName').value.trim(),file=el('peopleAudio').files[0];

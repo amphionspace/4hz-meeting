@@ -121,7 +121,7 @@ fun PeoplePage(app: MeetingApp, onOpenModels: () -> Unit) {
 
     PeopleList(app, voiceOn)
 
-    if (pick) PickDialog("认名字用的大模型", usable.map { it.id to it.name }, chosen?.id ?: "", { pick = false }) { id ->
+    if (pick) ChoiceDialog("认名字用的大模型", usable.map { it.id to it.name }, chosen?.id ?: "", { pick = false }) { id ->
         pick = false
         val m = usable.first { it.id == id }
         // 开着时换模型要重新测试，通过才换；关着时只记下选择
@@ -156,7 +156,7 @@ private fun PeopleList(app: MeetingApp, on: Boolean) {
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val seconds = People.wavSeconds(app.people.audio(p))
-                    Text("${p.meetings} 场会议 · 最近 ${SimpleDateFormat("MM-dd", Locale.CHINA).format(Date(p.updatedAt))}" + (seconds?.let { " · 声音 %.0f 秒".format(it) } ?: " · 声音文件丢失"),
+                    Text("${p.meetings} 场会议 · 最近 ${dayLabel(p.updatedAt)}" + (seconds?.let { " · 声音 %.0f 秒".format(it) } ?: " · 声音文件丢失"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton({ play(p) }) { Icon(if (playing == p.id) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, if (playing == p.id) "停止" else "听一下") }

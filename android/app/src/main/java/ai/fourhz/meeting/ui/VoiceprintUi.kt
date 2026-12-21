@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.foundation.layout.heightIn
+
 import ai.fourhz.meeting.audio.FileSource
 import ai.fourhz.meeting.audio.MicSource
 import ai.fourhz.meeting.audio.VoiceSample
@@ -88,8 +90,8 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
         TextButton({ refresh() }, enabled = !busy) { Text("刷新") }
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-    if (notice.isNotEmpty()) Text(notice)
+    if (error.isNotEmpty()) Banner(error, "重试", { refresh() }, tone = Tone.ERROR, inset = 0)
+    if (notice.isNotEmpty()) Banner(notice, "知道了", { notice = "" }, ok = true, inset = 0)
     if (voices?.isEmpty() == true) Hint(if (manage) "暂无声纹，可以录音注册或从会议详情添加。" else "暂无声纹，请先到「我的 → 声纹管理」注册。")
     voices?.takeIf { it.isNotEmpty() }?.let { entries ->
         SettingsGroup {
@@ -98,11 +100,11 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
                 val checked = voice.id in selected
                 val enabled = voice.usable && !busy && (checked || selected.size < Voiceprints.MAX)
                 fun toggle() = select(if (checked) selected - voice.id else selected + (voice.id to voice.name))
-                Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { toggle() }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled) { toggle() }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked, { toggle() }, enabled = enabled)
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                         Text(voice.name)
-                        Hint(if (voice.usable) "编号尾号 ${voice.id.takeLast(6)}" else "缺少识人样本，请重新注册")
+                        Hint(if (voice.usable) "可用于识别" else "缺少识人样本，请重新注册")
                     }
                     if (manage) Box {
                         var menu by remember(voice.id) { mutableStateOf(false) }
