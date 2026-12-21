@@ -88,20 +88,7 @@ fun ModelsPage(s: Settings) {
     })
 }
 
-@Composable
-private fun ChoiceRow(label: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Text("$value  ›", color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
 
-@Composable
-internal fun PickDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
-    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
-}
 
 /**
  * 添加 / 编辑一个大模型。先选服务商：官方服务商自动填好接口地址和常用模型，只要填 Key；「中转站 / 自定义」自己填地址。
@@ -183,7 +170,7 @@ private fun ModelDialog(initial: LlmModel?, onDismiss: () -> Unit, onSave: (LlmM
     }, confirmButton = { TextButton({ onSave(current()) }, enabled = complete && busy == null) { Text("保存") } },
         dismissButton = { TextButton(onDismiss, enabled = busy == null) { Text("取消") } })
 
-    if (choosingProvider) PickDialog("服务商", Providers.all.map { it.id to it.name } + (Providers.CUSTOM to "中转站 / 自定义"), provider, { choosingProvider = false }) { id ->
+    if (choosingProvider) ChoiceDialog("服务商", Providers.all.map { it.id to it.name } + (Providers.CUSTOM to "中转站 / 自定义"), provider, { choosingProvider = false }) { id ->
         choosingProvider = false
         if (id != provider) {
             val p = Providers.find(id)

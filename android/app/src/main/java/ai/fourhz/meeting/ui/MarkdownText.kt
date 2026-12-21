@@ -130,7 +130,7 @@ private val Body @Composable get() = MaterialTheme.typography.bodyLarge.copy(lin
 @Composable
 private fun Heading(b: Block.Heading) {
     if (b.level <= 2) Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 3.dp).clip(PillShape).background(MaterialTheme.colorScheme.primary))
         Spacer(Modifier.width(10.dp))
         Text(b.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     } else Text(b.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -150,7 +150,7 @@ private fun BulletRow(b: Block.Bullet) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodoRow(b: Block.Todo, number: Int) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Row(Modifier.fillMaxWidth().clip(ControlShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp)) {
         // 序号徽标而不是复选框：这里不能勾选，不做成像控件的样子
         Box(Modifier.padding(top = 3.dp).size(20.dp).clip(CircleShape).background(if (b.done) Palette.okSoft else MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
             Text(if (b.done) "✓" else number.toString(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
@@ -173,7 +173,7 @@ private fun TableBlock(b: Block.Table) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 手机上表格放不下：每行展开成「列名：值」的小卡片
         for (row in b.rows.drop(1).ifEmpty { listOf(header) }) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().clip(ControlShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 row.forEachIndexed { i, cell ->
                     if (cell.isBlank()) return@forEachIndexed
                     val label = header.getOrNull(i)?.takeIf { b.rows.size > 1 && it.isNotBlank() }

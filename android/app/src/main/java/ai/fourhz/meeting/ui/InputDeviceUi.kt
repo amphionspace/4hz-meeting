@@ -61,10 +61,10 @@ fun InputDeviceDialog(settings: Settings, onDismiss: () -> Unit, onSelected: (St
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("收音设备") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Option("自动（跟随系统）", "插上 USB 设备或耳机时，系统一般会自动改用它", selected == InputDevices.AUTO) { choose(InputDevices.AUTO, "") }
-            devices.forEach { d -> Option(d.label, hint(d), selected == d.key) { choose(d.key, d.label) } }
+            Choice("自动（跟随系统）", "插上 USB 设备或耳机时，系统一般会自动改用它", selected == InputDevices.AUTO) { choose(InputDevices.AUTO, "") }
+            devices.forEach { d -> Choice(d.label, hint(d), selected == d.key) { choose(d.key, d.label) } }
             if (selected != InputDevices.AUTO && devices.none { it.key == selected })
-                Option("${settings.inputDeviceLabel.ifEmpty { "所选设备" }}（未连接）", "连上后自动使用，没连上时用手机麦克风", true) {}
+                Choice("${settings.inputDeviceLabel.ifEmpty { "所选设备" }}（未连接）", "连上后自动使用，没连上时用手机麦克风", true) {}
             Spacer(Modifier.height(8.dp))
             Text("录音笔、领夹麦、录音背贴等用 USB-C 线或转接头连到手机后会出现在这里。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -76,13 +76,3 @@ private fun hint(d: InputDevice): String? = when (d.kind) {
     else -> null
 }
 
-@Composable
-private fun Option(title: String, hint: String?, checked: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(checked, onClick)
-        Column(Modifier.weight(1f)) {
-            Text(title)
-            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-}

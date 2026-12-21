@@ -103,7 +103,8 @@ fun AppRoot(app: MeetingApp) {
         Route.Home -> MeetingListScreen(app, refresh, Modifier.navigationBarsPadding(), error = live.error, onDismissError = MeetingController::clearError,
             query = search, results = results, history = history, onQuery = { search = it },
             onResult = { route = Route.Detail(it.meeting.id, line = it.lineIndex, summaryId = it.summary?.id) },
-            onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) }, onSettings = { route = Route.Settings })
+            onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) }, onSettings = { route = Route.Settings },
+            onConnect = { route = Route.Connect(fromSettings = false) })
         Route.Settings -> SettingsScreen(app, Modifier.navigationBarsPadding(), onStart = ::startMeeting, onBack = { route = Route.Home; refresh++ },
             onConnect = { route = Route.Connect(fromSettings = true) }, onCleared = { refresh++ })
     }

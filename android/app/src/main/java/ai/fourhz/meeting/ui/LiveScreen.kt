@@ -191,7 +191,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
                 if (live.transcribing == Transcribing.CONNECTING) Text("  · 正在连接", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             live.input?.let { input ->
-                Text("收音：$input  ›", Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onInput).padding(vertical = 4.dp),
+                Text("收音：$input  ›", Modifier.clip(ControlShape).clickable(onClick = onInput).padding(vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             live.total?.let { total ->
@@ -208,7 +208,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
 private fun SpeakerChip(s: Speaker, name: String, readySeconds: Double, selected: Boolean = false, onClick: () -> Unit) {
     val color = Palette.speaker(s.label)
     val suspect = s.suspectId != null && s.knownId == null
-    Row(Modifier.clip(RoundedCornerShape(50)).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+    Row(Modifier.clip(PillShape).background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).border(if (suspect) 2.dp else 1.dp, if (suspect) color else MaterialTheme.colorScheme.outlineVariant, PillShape)
         .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
@@ -239,7 +239,7 @@ private fun Transcript(lines: List<Line>, speakers: Map<String, Speaker>, name: 
 fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String, showName: Boolean = true) {
     val color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outline
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (line.preliminary) color.copy(alpha = 0.4f) else color))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(if (line.preliminary) color.copy(alpha = 0.4f) else color))
         Spacer(Modifier.width(10.dp))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {

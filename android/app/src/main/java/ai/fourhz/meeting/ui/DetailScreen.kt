@@ -155,7 +155,7 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
                 }
             } })
         if (!compact) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(dayLabel(m.createdAt) + " " + SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(m.createdAt)) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
+            Text(dateTimeLabel(m.createdAt) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (m.imported) StatusTag("导入")
         }
@@ -272,10 +272,10 @@ fun DetailScreen(app: MeetingApp, id: String, remembered: Int, summaryTab: Boole
 @Composable
 private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, highlighted: Boolean, showName: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(6.dp))
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(ControlShape)
         .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(color))
         Spacer(Modifier.width(10.dp))
         Column {
             Text(if (showName) "${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}" else MeetingReducer.clock(l.start),

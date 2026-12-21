@@ -99,8 +99,8 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (retranscribe) "重新转写" else "导入录音", style = MaterialTheme.typography.titleLarge)
             if (s.supportsVoices && s.configured) VoicePicker(s)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxWidth().clip(ControlShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(ControlShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.AudioFile, null, tint = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -143,20 +143,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
     }
 }
 
-@Composable
-private fun PickRow(label: String, value: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$value  ›", color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
 
-@Composable
-fun ChoiceDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
-    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
-}
 
 /**
  * 导入转写进度页：进度和预计时间、分步骤（转写 → 整理最后几句 → 生成总结）、已识别的说话人、最近几句定稿。
@@ -190,7 +177,7 @@ fun ImportScreen(live: LiveState) {
                     Text("${MeetingReducer.clock(minOf(live.elapsed, total))} / ${MeetingReducer.clock(total)}", Modifier.padding(bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Gap(10)
-                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), drawStopIndicator = {})
+                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(6.dp).clip(PillShape), drawStopIndicator = {})
                 Gap(10)
                 val left = ((total - live.elapsed) / 60).toInt().coerceAtLeast(0)
                 Hint(when {
@@ -212,7 +199,7 @@ fun ImportScreen(live: LiveState) {
                 SectionTitle("说话人")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     speakers.filter { it.enrolled }.forEach { sp ->
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             SpeakerDot(sp.label); Spacer(Modifier.width(6.dp)); Text(name(sp.id) ?: "", style = MaterialTheme.typography.labelLarge)
                         }
                     }
@@ -228,7 +215,7 @@ fun ImportScreen(live: LiveState) {
                     AnimatedVisibility(shown, enter = fadeIn()) {
                         val sp = speakers.firstOrNull { it.id == l.speakerId }
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                            Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
+                            Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text("${name(l.speakerId) ?: "未确认说话人"} · ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
