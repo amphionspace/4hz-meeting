@@ -254,3 +254,15 @@
 | `cancel` | boolean | 支持 `cancel` action（只取消下载、不断开） | 「取消下载」发送 `disconnect`，页面注明会断开连接 |
 
 **建议新增 action**：`cancel`，id 为空，表示取消当前下载并保持连接（协议里 `PenFile.request(cancel = true)` 已有）。页面只在 `cancel: true` 时发送。
+
+**0.4.8 起 Android 已提供**：`candidates[].pen`、`battery`、`firmware`、`format`、`storage`、`files[].time`、`downloading`、`cancel`（Android 不再发 `info` 字符串，页面按结构化字段显示）。另有：
+
+| 字段 / action | 类型 | 含义 |
+|---|---|---|
+| `waiting` | boolean | 正在等设备唤醒：设备休眠不广播，按键后系统自动连上；页面显示「等待唤醒」卡片和「取消」（发 `disconnect`） |
+| `responsive` | boolean | 已连接但连续无应答时为 false，显示「无响应」 |
+| `switching` | number | 已发出录音控制、等待设备进入的模式 |
+| `status.at` | number（毫秒） | 本机收到状态的时刻，页面据此本地走秒；录音卡按 `mode/source/switching/responsive` 判断是否重建，秒数只改文字 |
+| `penButton` / action `penButton` | `import` \| `ask` \| `none` | 设备上按键录音的处理方式（设置项，界面待接入） |
+
+状态来源与分层见 `docs/device-architecture.md`。

@@ -1,4 +1,4 @@
-package ai.fourhz.meeting.ble
+package ai.fourhz.meeting.device.aipen
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -18,19 +18,29 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
-import java.util.UUID
 
-internal fun penUuid(id: Int): UUID = UUID.fromString("0000${id.toString(16)}-0000-1000-8000-00805f9b34fb")
-
-/** 每次连接独享回调和队列。所有 GATT 操作在主线程依次提交，写入完成与设备业务应答分别等待。 */
+/**
+ * AI PEN 的 GATT 传输：建立连接、订阅两组服务、串行收发命令、把列表/音频数据包分流给接收方。
+ * 不含业务逻辑。每次连接新建一个实例，独享回调和队列；所有 GATT 操作在主线程依次提交，
+ * 写入完成与设备业务应答分别等待。
+ */
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-internal class PenLink(
-    private val disconnected: (Int) -> Unit,
-    private val onStatus: (PenStatus) -> Unit,
-    private val trace: PenTrace? = null
+internal class AiPenTransport(
+    private val listener: Listener,
+    private val log: FrameLog,
 ) : BluetoothGattCallback() {
+    interface Listener {
+        /** 设备主动上报或应答里带的录音状态。 */
+        fun onStatus(status: PenStatus)
+        /** 链路断开；[code] 是系统断开码（8 = 链路超时，设备休眠或离开范围）。 */
+        fun onDisconnected(code: Int)
+    }
+
+    /** 最近一次收到任何通知的时刻（elapsedRealtime 毫秒），看门狗据此判断是否需要查询。 */
+    @Volatile var lastActivity = android.os.SystemClock.elapsedRealtime()
+        private set
+
     // 业务应答只有一个等待槽，命令必须串行；传输期间整段持有锁，心跳查询让路。
     private val lock = Mutex()
     val idle get() = !lock.isLocked
@@ -51,7 +61,7 @@ internal class PenLink(
 
     /** [waitForWake] 用系统 autoConnect：背贴休眠不广播时挂起等待，按键唤醒后由系统自动连上，不设连接超时。 */
     suspend fun open(context: Context, device: BluetoothDevice, waitForWake: Boolean = false) {
-        gatt = device.connectGatt(context, waitForWake, this@PenLink, BluetoothDevice.TRANSPORT_LE,
+        gatt = device.connectGatt(context, waitForWake, this@AiPenTransport, BluetoothDevice.TRANSPORT_LE,
             BluetoothDevice.PHY_LE_1M_MASK, Handler(Looper.getMainLooper()))
         if (waitForWake) connected.await() else withTimeout(20000L) { connected.await() }
         withTimeout(20000L) { setup(checkNotNull(gatt)) }
@@ -63,7 +73,7 @@ internal class PenLink(
         primary = checkNotNull(subscribe(client, 0xfff0))
         secondary = subscribe(client, 0xffe0)
         Log.i(TAG, "ready mtu=$mtu secondary=$dual")
-        trace?.event("ready mtu=$mtu secondary=$dual")
+        log.event("ready mtu=$mtu secondary=$dual")
     }
 
     private suspend fun subscribe(client: BluetoothGatt, id: Int): Characteristic? {
@@ -84,14 +94,14 @@ internal class PenLink(
         return tx.takeIf { sent && descriptorWrite.await() == BluetoothGatt.GATT_SUCCESS }
     }
 
-    private fun channelFor(code: Int) = if (code == 0x80 || code == 0x87) secondary ?: primary else primary
+    private fun channelFor(code: Int) = if (AiPenCodec.onSecondary(code)) secondary ?: primary else primary
 
     private fun send(code: Int, data: ByteArray): Boolean {
         val client = gatt ?: return false
         val tx = channelFor(code)
-        val frame = PenProtocol.frame(code, data)
+        val frame = AiPenCodec.frame(code, data)
         require(frame.size <= mtu - 3)
-        trace?.add("tx", tx.uuid, frame)
+        log.frame("tx", tx.uuid, frame)
         val type = Characteristic.WRITE_TYPE_NO_RESPONSE
         write = CompletableDeferred()
         Log.d(TAG, "tx ${code.toString(16)} on ${tx.uuid.toString().take(8)}")
@@ -132,7 +142,7 @@ internal class PenLink(
 
     fun close(cancel: PenFile? = null) {
         val client = gatt ?: return
-        if (cancel != null) runCatching { send(0x84, cancel.request(cancel = true)) }
+        if (cancel != null) runCatching { send(AiPenCodec.Cmd.DOWNLOAD, cancel.request(cancel = true)) }
         gatt = null
         runCatching { client.disconnect() }
         runCatching { client.close() }
@@ -141,8 +151,8 @@ internal class PenLink(
     override fun onConnectionStateChange(client: BluetoothGatt, status: Int, newState: Int) {
         if (client !== gatt) return
         Log.d(TAG, "connection status=$status state=$newState")
-        trace?.event("connection status=$status state=$newState")
-        if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) disconnected(status)
+        log.event("connection status=$status state=$newState")
+        if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) listener.onDisconnected(status)
         else if (newState == BluetoothProfile.STATE_CONNECTED) connected.complete(Unit)
     }
 
@@ -168,15 +178,16 @@ internal class PenLink(
 
     override fun onCharacteristicChanged(client: BluetoothGatt, characteristic: Characteristic, value: ByteArray) {
         if (client !== gatt) return
-        trace?.add("rx", characteristic.uuid, value)
+        lastActivity = android.os.SystemClock.elapsedRealtime()
+        log.frame("rx", characteristic.uuid, value)
         // 文档规定列表和音频走 FFF2；FFE2 上出现同格式数据包时同样接收，避免固件差异导致丢包。
         if ((characteristic.uuid == penUuid(0xfff2) || characteristic.uuid == penUuid(0xffe2)) &&
-            (PenProtocol.isList(value) || PenProtocol.isAudio(value))) {
+            (AiPenCodec.isList(value) || AiPenCodec.isAudio(value))) {
             stream?.let { if (it.trySend(value).isFailure) it.close(IllegalStateException("overflow")) }
             return
         }
-        val frame = PenProtocol.reply(value) ?: return
-        if (frame.code == 0x07) PenProtocol.status(frame.data)?.let(onStatus)
+        val frame = AiPenCodec.reply(value) ?: return
+        if (frame.code == AiPenCodec.Cmd.STATUS) AiPenCodec.status(frame.data)?.let(listener::onStatus)
         if (frame.code == expected) {
             Log.d(TAG, "rx ${expected.toString(16)} bytes=${frame.data.size}")
             response.complete(frame.data)
@@ -184,38 +195,6 @@ internal class PenLink(
     }
 
     companion object {
-        const val TAG = "MeetingPen"
-    }
-}
-
-/** vivo 等机型屏蔽第三方 App 的 logcat。收发帧写到应用外部目录，adb 可直接取：
- *  /sdcard/Android/data/ai.fourhz.meeting/files/pen/trace.log。只记十六进制帧，不含用户音频内容。 */
-internal class PenTrace(dir: File?) {
-    private val file = dir?.let { File(it, "trace.log") }
-    private val start = System.currentTimeMillis()
-
-    @Synchronized private fun write(line: String) {
-        val target = file ?: return
-        runCatching {
-            target.parentFile?.mkdirs()
-            if (target.length() > 1_000_000) target.renameTo(File(target.parentFile, "trace.old.log"))
-            target.appendText(line + "\n")
-        }
-    }
-
-    fun event(text: String) = write("${stamp()} -- $text")
-
-    fun add(direction: String, uuid: UUID, bytes: ByteArray) {
-        val channel = uuid.toString().substring(4, 8)
-        // 音频包只记包头和长度，避免把录音内容写进诊断文件。
-        val shown = if (PenProtocol.isAudio(bytes)) bytes.copyOf(minOf(6, bytes.size)) else bytes
-        val hex = shown.joinToString(" ") { "%02x".format(it) }
-        write("${stamp()} $direction $channel len=${bytes.size} $hex")
-    }
-
-    private fun stamp(): String {
-        val now = System.currentTimeMillis()
-        val t = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(now))
-        return "$t +${now - start}"
+        const val TAG = "MeetingDevice"
     }
 }

@@ -54,6 +54,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import ai.fourhz.meeting.ui.device.connectionText
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -121,7 +123,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onB
         Column(content, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (page) {
                 null -> SettingsHome(app, version, onConnect, ::open)
-                SettingsPage.PEN -> PenPage(app, onConnect, ::leave)
+                SettingsPage.PEN -> ai.fourhz.meeting.ui.device.DevicePage(app, onConnect, ::leave)
                 SettingsPage.RECORDING -> RecordingPage(s)
                 SettingsPage.VOICES -> if (s.configured) VoiceLibrary(s)
                     else SettingsGroup { SettingRow(null, "连接转写服务", "配置转写服务后即可管理声纹", onClick = onConnect) }
@@ -157,10 +159,10 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
     SettingsGroup("录音") {
         SettingRow(Icons.Outlined.Mic, "录音与热词", remember(version, inputs) { inputChoiceLabel(s, inputs) + " · 热词 ${s.hotwords.size} 个" }) { open(SettingsPage.RECORDING) }
         RowDivider()
-        val pen = app.pen
+        val device by app.devices.state.collectAsState()
         SettingRow(Icons.Outlined.Bluetooth, "设备管理",
-            pen.device ?: pen.known.values.singleOrNull() ?: "连接录音背贴、管理录音",
-            value = pen.connectionText, valueTone = if (pen.connected) Tone.OK else null) { open(SettingsPage.PEN) }
+            device.device?.label ?: device.known.singleOrNull()?.label ?: "连接录音背贴、管理录音",
+            value = device.connectionText, valueTone = if (device.connected) Tone.OK else null) { open(SettingsPage.PEN) }
     }
     SettingsGroup("智能") {
         SettingRow(Icons.Outlined.SmartToy, "大模型", if (models.isEmpty()) "用于会议总结" else models.joinToString("、") { it.name }, value = if (models.isEmpty()) "未添加" else "${models.size} 个",

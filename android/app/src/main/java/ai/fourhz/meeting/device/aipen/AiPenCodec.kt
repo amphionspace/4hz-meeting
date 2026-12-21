@@ -1,10 +1,20 @@
-package ai.fourhz.meeting.ble
+package ai.fourhz.meeting.device.aipen
 
+import ai.fourhz.meeting.device.RecorderMode
+import ai.fourhz.meeting.device.RecordingFile
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.TimeZone
+import java.util.UUID
+
+/*
+ * AI PEN 录音背贴 BLE 协议的纯函数部分：组帧、校验、应答解析。不碰蓝牙，全部可单测。
+ * 依据《录音卡BLE蓝牙通信协议》2026-12-18 版；固件 1.2.5 与文档不符之处在各函数注释和
+ * docs/device-architecture.md 第 5 节列出。
+ */
 
 internal fun Byte.unsigned() = toInt() and 255
-internal fun formatName(code: Int) = listOf("MP3", "WAV", "OPUSv1", "OPUSv2").getOrNull(code) ?: "未知格式"
+internal fun penUuid(id: Int): UUID = UUID.fromString("0000${id.toString(16)}-0000-1000-8000-00805f9b34fb")
 
 internal data class PenFile(val name: String, val format: Int, val timestamp: Long, val size: Long, val seconds: Long) {
     fun request(cancel: Boolean = false): ByteArray {
@@ -14,10 +24,51 @@ internal data class PenFile(val name: String, val format: Int, val timestamp: Lo
     }
 }
 
-internal data class PenStatus(val mode: Int, val seconds: Int, val source: Int, val file: String? = null)
+internal data class PenStatus(val mode: Int, val seconds: Int, val source: Int, val file: String? = null) {
+    val recorderMode get() = RecorderMode.entries[mode]
+}
 internal data class PenReply(val code: Int, val data: ByteArray)
 
-internal object PenProtocol {
+internal object AiPenCodec {
+    object Cmd {
+        const val BATTERY = 0x01
+        const val VERSION = 0x09
+        const val STATUS = 0x07
+        const val LIST = 0x13
+        const val DEVICE_ID = 0x14
+        const val CAPACITY = 0x71
+        const val SWITCHES = 0x73
+        const val RECORD = 0x80
+        const val DOWNLOAD = 0x84
+        const val WIFI = 0x87
+        const val CLOCK = 0x91
+        const val USB = 0xa5
+        const val SYNC_RECEIPT = 0xb1
+    }
+
+    /** 录音控制、热点走 FFE0 服务（FFE1 写 / FFE2 通知），其余命令走 FFF0。 */
+    fun onSecondary(code: Int) = code == Cmd.RECORD || code == Cmd.WIFI
+
+    fun formatName(code: Int) = listOf("MP3", "WAV", "OPUSv1", "OPUSv2").getOrNull(code) ?: "未知格式"
+
+    /** 0x14 应答第 17 字节是录音格式。 */
+    fun format(deviceId: ByteArray) = deviceId.getOrNull(16)?.unsigned()?.let(::formatName)
+
+    /** 0x09 应答是 3 个 ASCII 数字，例如 "125"（31 32 35）→ 1.2.5。 */
+    fun firmware(data: ByteArray) = data.takeIf { it.size == 3 }?.toString(Charsets.US_ASCII)?.toList()?.joinToString(".")
+
+    /**
+     * 列表时间戳：背贴把本地墙上时间按 UTC 编成 Unix 秒（实测 15:33 的录音记为 15:33Z），换回本机时区的真实时刻（毫秒）。
+     * 早于 2024 年说明背贴时钟未校准，返回 0，由页面按文件名解析。
+     */
+    fun wallClock(seconds: Long, zone: TimeZone = TimeZone.getDefault()): Long {
+        if (seconds <= 1_704_067_200L) return 0
+        val wall = seconds * 1000
+        return wall - zone.getOffset(wall)
+    }
+
+    fun recording(file: PenFile) = RecordingFile(file.name, formatName(file.format), wallClock(file.timestamp), file.seconds, file.size)
+
     // CRC16/MODBUS，跳过 5A 和末两字节，校验值低字节在前。
     private fun crc(frame: ByteArray): Int {
         var value = 0xffff
@@ -82,12 +133,13 @@ internal object PenProtocol {
         }
     }
 
-    fun capacity(data: ByteArray): String? {
+    /** 0x71：01 + 总量（1 字节 GB + 2 字节 MB）+ 可用量（同格式）。返回 (可用字节, 总字节)。 */
+    fun capacity(data: ByteArray): Pair<Long, Long>? {
         if (data.size != 7 || data[0].unsigned() != 1) return null
         val bytes = ByteBuffer.wrap(data, 1, 6)
-        fun amount() = "${bytes.get().unsigned()} GB ${bytes.short.toInt() and 65535} MB"
+        fun amount() = (bytes.get().unsigned() * 1024L + (bytes.short.toInt() and 65535)) * 1_048_576L
         val total = amount()
-        return "可用 ${amount()}，共 $total"
+        return amount() to total
     }
 
     // 固件 1.2.5 的 FF 后是两字节大端包长（含尾部两字节），文档版固定为 03 55。
@@ -121,9 +173,9 @@ internal class PenDirectory {
     private var count = -1
 
     fun append(bytes: ByteArray): Boolean {
-        require(PenProtocol.isList(bytes))
+        require(AiPenCodec.isList(bytes))
         val type = bytes[3].unsigned()
-        val end = if (PenProtocol.hasListTrailer(bytes)) bytes.size - 2 else bytes.size
+        val end = if (AiPenCodec.hasListTrailer(bytes)) bytes.size - 2 else bytes.size
         if (count < 0) {
             require(type == 0x13 && end >= 6)
             count = (bytes[4].unsigned() shl 8) + bytes[5].unsigned()

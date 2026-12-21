@@ -296,6 +296,29 @@ function mountDevicePage(root, send) {
     }
     return card;
   }
+  // 背贴休眠后手机无法唤醒它，只能挂起等待：用户按键后系统自动连上。
+  function waitBlock(next) {
+    const {name, serial} = splitLabel(next.device);
+    const pill = block('device-pill', spinner(), element('span', '等待唤醒'));
+    return block('device-card device-hero',
+      block('device-row', block('device-avatar', icon('pen')),
+        block('device-name', element('strong', name), serial ? note('编号 ' + serial) : null), pill),
+      note('按一下背贴按键，手机会自动连上。背贴空闲约 5 分钟会自动休眠，休眠后同样按键即可。'),
+      block('device-actions device-end', button('取消', 'disconnect', '', 'device-quiet', false)));
+  }
+  // 只改计时文字和走秒基准，不重建录音卡，避免背贴每 0.5 秒上报时按钮被替换。
+  function syncClock(card, status) {
+    const time = card.querySelector('.device-clock');
+    if (!time || !status) return;
+    if (status.mode === 1 && state.responsive !== false) {
+      time.dataset.base = status.seconds;
+      time.dataset.at = status.at || Date.now();
+    } else {
+      delete time.dataset.base;
+      delete time.dataset.at;
+    }
+    time.textContent = status.mode ? clock(status.seconds) : '00:00:00';
+  }
   function controlBlock(status) {
     const card = block('device-card device-control');
     if (!status) {
@@ -366,7 +389,7 @@ function mountDevicePage(root, send) {
       files ? button('刷新列表', 'list', '', 'device-quiet device-small') : null);
     const box = block('device-section', head);
     if (next.status?.mode) {
-      box.append(block('device-card device-empty', note('正在录音。停止录音后可查看和下载录音。')));
+      box.append(block('device-card device-empty', note((next.status?.mode === 2 ? '录音已暂停' : '正在录音') + '。停止录音后可查看和下载录音。')));
       return box;
     }
     if (!files) {
@@ -456,11 +479,17 @@ function mountDevicePage(root, send) {
         return box;
       }));
     }
-    if (state.device) {
+    if (state.device && state.waiting) {
+      nodes.push(piece('wait', [state.device], () => waitBlock(state)));
+    } else if (state.device) {
       nodes.push(piece('device', [state.device, state.connected, state.responsive, state.info, state.battery, state.firmware,
         state.format, state.storage, uiBusy], () => deviceCard(state)));
       if (state.connected) {
-        nodes.push(piece('control', [state.status, uiBusy, state.responsive, state.switching], () => controlBlock(state.status)));
+        const status = state.status;
+        const control = piece('control', [status ? [status.mode, status.source] : null, uiBusy, state.responsive, state.switching],
+          () => controlBlock(status));
+        syncClock(control, status);
+        nodes.push(control);
         if (state.download) nodes.push(piece('download', [state.download, state.importLabel, state.configured, uiBusy], () => downloadBlock(state)));
         nodes.push(piece('files', [state.files, state.status?.mode, state.progress, state.downloading, fetching,
           state.cancel, state.busy, limit, [...(fetched.get(state.device) || [])]], () => filesBlock(state)));
