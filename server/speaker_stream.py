@@ -320,6 +320,7 @@ class Session(BaseSession):
         self.admission_lock = threading.Lock()  # the relay thread filters events while a page request removes a speaker
         # Set when the service reports `gateway_closed`: it sends what it has, then closes (1011) and ignores later audio.
         self.gateway_closed = False
+        self.hotword_frames = False  # realtime: whether `ready.options.hotwords` allows a mid-session hotwords frame
         # Sent right after `ready`, before any queued audio (see run).
         self.llm, self.known = llm, known
         # How audio travels with this service, from `ready` (see LOSSLESS_QUERY); the original wire until then.
@@ -398,9 +399,9 @@ class Session(BaseSession):
             raise ValueError('invalid hotwords')
         if self.stopping.is_set() or self.finished.is_set():
             raise ValueError('session ended')
-        if REALTIME:
-            # The realtime protocol takes hotwords only in `start`; it has no hotwords frame, so a
-            # frame sent mid-session would be an unknown command: not sent.
+        if REALTIME and not self.hotword_frames:
+            # The realtime service takes a hotwords frame only when `ready.options.hotwords` is true; an older one
+            # treats it as an invalid control frame and ends the session.
             return
         try:
             self.input.put_nowait(json.dumps({'type': 'hotwords', 'hotwords': [w.strip() for w in words]}, ensure_ascii=False))
@@ -443,6 +444,7 @@ class Session(BaseSession):
                 if ready.get('type') != 'ready':
                     raise ValueError('invalid handshake')
                 commands = not REALTIME or ready.get('options', {}).get('known_speakers') is True
+                self.hotword_frames = ready.get('options', {}).get('hotwords') is True
                 if REALTIME:
                     ready.update(plain_transcript=True, solution=True)
                 self.emit(ready)

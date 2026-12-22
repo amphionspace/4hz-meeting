@@ -77,34 +77,6 @@ class RealtimeTest {
         assertEquals(listOf("大家好。"), reducer.snapshot(true).lines.map { it.text })
     }
 
-    @Test fun turnTextShowsUntilTranscriptReplacesIt() {
-        t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}}]}""")
-        t("""{"type":"segment","segment_id":"s1","turns":[{"speaker_id":"a","start":1,"end":2,"text":"先说进度"}]}""")
-        val early = reducer.snapshot().lines.single()
-        assertEquals("a", early.speakerId); assertTrue(early.partial); assertEquals("先说进度", early.text)
-        t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","start":1,"end":2,"text":"先说进度。","final":false,"enrollment_used":true}""")
-        assertEquals(listOf("先说进度。"), reducer.snapshot().lines.map { it.text })
-    }
-
-    @Test fun nobodysTurnTextKeepsOnlyUnclaimedWords() {
-        t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}}]}""")
-        t("""{"type":"segment","segment_id":"s1","turns":[{"speaker_id":null,"start":1,"end":3,"text":"下周一上线没问题吧，我同意这个安排"}]}""")
-        t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","start":1,"end":2,"text":"下周一上线没问题吧","final":true,"enrollment_used":true}""")
-        t("""{"type":"done"}""")
-        val lines = reducer.snapshot(true).lines
-        assertEquals("下周一上线没问题吧", lines.first { it.speakerId == "a" }.text)
-        assertEquals("我同意这个安排", lines.single { it.speakerId == null }.text)
-    }
-
-    @Test fun failureKeepsWhatWasHeard() {
-        t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}}]}""")
-        t("""{"type":"segment","segment_id":"s1","turns":[{"speaker_id":"a","start":4,"end":6,"text":"预算再看一下"}]}""")
-        t("""{"type":"transcript_failure","segment_id":"s1","speaker_id":"a","final":true}""")
-        val line = reducer.snapshot(true).lines.single()
-        assertEquals("预算再看一下", line.text); assertEquals("a", line.speakerId)
-        assertFalse(line.failed); assertFalse(line.partial); assertEquals(4.0, line.start, 0.0)
-    }
-
     @Test fun failureWithNothingHeardStillMarksFailed() {
         t("""{"type":"transcript_failure","segment_id":"s1","speaker_id":"a","start":1,"end":2,"final":true}""")
         assertTrue(reducer.snapshot().lines.single().failed)
@@ -118,22 +90,6 @@ class RealtimeTest {
         // 定稿之后再来的定稿照常替换（合并或重新识别后服务端会重发）
         t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","text":"嗯，好的","final":true,"enrollment_used":true}""")
         assertEquals("嗯，好的", reducer.snapshot().lines.single().text)
-    }
-
-    @Test fun mergeKeepsTheEarlierNumber() {
-        t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}},{"id":"b","speech":3,"enroll":{}},{"id":"c","speech":3,"enroll":{}}]}""")
-        t("""{"type":"merge","gone":["a"],"keep":"c"}""")
-        assertEquals(1, reducer.snapshot().speakers.single { it.id == "c" }.label)
-        t("""{"type":"speakers","speakers":[{"id":"b","speech":3,"enroll":{}},{"id":"c","speech":6,"enroll":{}}]}""")
-        assertEquals(mapOf("b" to 2, "c" to 1), reducer.snapshot().speakers.associate { it.id to it.label })
-    }
-
-    @Test fun neverEnrolledPersonKeepsTurnTextAtEnd() {
-        t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}},{"id":"b","speech":0.5}]}""")
-        t("""{"type":"segment","segment_id":"s1","turns":[{"speaker_id":"b","start":1,"end":2,"text":"收到"}]}""")
-        t("""{"type":"done"}""")
-        val line = reducer.snapshot(true).lines.single()
-        assertEquals("b", line.speakerId); assertFalse(line.partial)
     }
 
     @Test fun sameDraftUnderTwoCandidatesShowsOnce() {
@@ -157,5 +113,21 @@ class RealtimeTest {
         t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","text":"测试这边已经完成了","final":false,"enrollment_used":true}""")
         t("""{"type":"partial","segment_id":"s1","text":"测试这边已经完成了列表读取"}""")
         assertEquals(listOf("a"), reducer.snapshot().lines.map { it.speakerId })
+    }
+
+    /** 按服务端文档：transcript_failure 撤下这个人这段的暂定文字，之后迟到的暂稿也不再显示。 */
+    @Test fun failureWithdrawsDraft() {
+        t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","start":4,"end":6,"text":"预算再看","final":false,"enrollment_used":true}""")
+        t("""{"type":"transcript_failure","segment_id":"s1","speaker_id":"a","start":4,"end":6,"final":true}""")
+        t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","start":4,"end":6,"text":"预算再看一下","final":false,"enrollment_used":true}""")
+        val line = reducer.snapshot().lines.single()
+        assertTrue(line.failed); assertEquals("", line.text)
+    }
+
+    /** 按服务端文档：合并后沿用被保留那个人的显示编号。 */
+    @Test fun mergeKeepsTheKeptNumber() {
+        t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}},{"id":"b","speech":3,"enroll":{}},{"id":"c","speech":3,"enroll":{}}]}""")
+        t("""{"type":"merge","gone":["a"],"keep":"c"}""")
+        assertEquals(mapOf("b" to 2, "c" to 3), reducer.snapshot().speakers.associate { it.id to it.label })
     }
 }

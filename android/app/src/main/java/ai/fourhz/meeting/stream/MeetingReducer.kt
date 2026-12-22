@@ -163,8 +163,6 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
     private var gatewayClosed = false
     /** 实时协议：已经结束（收到 segment）的段；之后迟到的 partial 不再显示，这段的文字以轮次和按人转写为准。 */
     private val ended = HashSet<String>()
-    /** 实时协议：未确认行来自 segment 轮次文字的段（不是 partial）。按人转写到了也不整行删，快照里只扣掉被认领的部分。 */
-    private val turnText = HashSet<String>()
     /** 实时协议：已收到定稿（含空定稿撤回）的「说话人:段号」。之后迟到的暂稿不再显示。 */
     private val finished = HashSet<String>()
     /** 实时协议：同一段几个候选说话人的同一句暂稿，会中显示在谁名下（选定后保持，见 [oneDraft]）。 */
@@ -205,8 +203,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
             val live = group.firstOrNull { it.key.startsWith("live:") }
             val source = plain ?: live ?: continue
             // 识别出的文字一律保留（包括「I」「OK」这类短英文，可能是真说的），没认出是谁的记在「未确认说话人」
-            // 实时协议里服务端已从未归属定稿（plain）里扣掉逐人文字；实时文字和轮次文字没有扣，这里逐字扣掉被认领的部分
-            val rest = if (realtime && source === plain) source.text else {
+            val rest = if (realtime) source.text else {
                 val covered = owned.filter { !it.failed && it.text.isNotBlank() }.map { it.text }
                 if (covered.isEmpty()) source.text else remainder(source.text, covered)
             }
@@ -306,8 +303,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
 
     // 新协议的未归属定稿已经由服务端扣除了逐人文字，补转后会重发剩余部分或用空串撤回。
     private fun realtimeType(event: JSONObject, type: String, segment: String, speaker: String?): String {
-        // 段结束时 partial 让位给轮次文字；按人转写到达时，只撤掉来自 partial 的整行（轮次文字可能含别人的话，快照里扣除）
-        if (type == "segment" || (type == "transcript" || type == "transcript_failure") && segment !in turnText) {
+        if (type == "transcript" || type == "transcript_failure" || type == "segment") {
             rows.remove("live:$segment")
         }
         if (speaker != null) {
@@ -333,30 +329,15 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
     }
 
     /**
-     * 实时协议的 segment：段结束，带每一轮是谁说的和（低延迟模式下）这一轮听到的文字。有编号的轮次显示成这个人的初步行
-     * （按人转写到了就接替），没有编号的轮次合成这一段的未确认行。同一段再来一次时以新的为准。
+     * 实时协议的 segment：段结束，只说谁在什么时候说话（不带文字，见服务端 API 文档）。记下段已结束（之后迟到的 partial 不再显示）
+     * 和每个人在这段里开口的时间（按人转写只带整段起止）。
      */
     private fun realtimeTurns(segment: String, list: JSONArray) {
         ended += segment
-        rows.keys.removeIf { it.startsWith("pre:$segment:") }
-        val nobody = ArrayList<Triple<Double, Double, String>>()
         for (i in 0 until list.length()) {
             val t = list.getJSONObject(i)
-            val who = t.optString("speaker_id").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon)
-            val start = t.optDouble("start", 0.0)
-            val end = t.optDouble("end", start)
-            if (who != null) segmentStarts.getOrPut(segment) { mutableMapOf() }.putIfAbsent(who, start)
-            val text = t.optString("text").takeIf { it.isNotBlank() && it != "null" }?.trim() ?: continue
-            if (who == null) { nobody += Triple(start, end, text); continue }
-            // 这个人这一段已经有按人转写（或已定稿、已撤回）时，轮次文字不再显示
-            if (rows.containsKey("$who:$segment") || "$who:$segment" in finished) continue
-            val k = "pre:$segment:$i"
-            rows[k] = Line(k, who, segment, start, end, text, partial = true, preliminary = true)
-        }
-        if (nobody.isNotEmpty()) {
-            turnText += segment
-            rows["live:$segment"] = Line("live:$segment", null, segment, nobody.minOf { it.first }, nobody.maxOf { it.second },
-                nobody.joinToString(" ") { it.third }, partial = true, preliminary = false)
+            val who = t.optString("speaker_id").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon) ?: continue
+            segmentStarts.getOrPut(segment) { mutableMapOf() }.putIfAbsent(who, t.optDouble("start", 0.0))
         }
     }
 
@@ -407,10 +388,6 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                 val from = event.optString("from_speaker"); val into = event.optString("into_speaker")
                 if (from.isEmpty() || into.isEmpty() || from == into) return false
                 mergedInto[from] = into
-                // 合并后留下的人用两者中较早的编号（颜色跟着编号），不会出现「说话人1」消失、只剩「说话人3」
-                val earlier = minOf(label(from), label(into))
-                labels[into] = earlier
-                roster[into]?.let { roster[into] = it.copy(label = earlier) }
                 val moved = rows.values.filter { it.speakerId == from }
                 moved.forEach { rows.remove(it.key) }
                 for (row in moved) {
@@ -479,21 +456,16 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                 if (speaker == null) return false
                 val partial = type == "transcript_partial"
                 val text = event.optString("text")
-                var early: Double? = null
                 if (realtime) {
-                    // 这个人这一段的轮次文字由按人转写接替（空的也算：撤回时一并去掉）
-                    val own = rows.values.filter { it.preliminary && it.segment == segment && it.speakerId == speaker }
-                    early = own.minOfOrNull { it.start }
-                    own.forEach { rows.remove(it.key) }
                     // 定稿之后（包括空定稿撤回）迟到的暂稿不再显示，否则撤回的灰字会重新冒出来；定稿之后再来的定稿照常替换
-                    if (partial && key in finished) return early != null
+                    if (partial && key in finished) return false
                     if (!partial) finished += key
                 }
                 if (partial && rows[key]?.partial == false) return false
                 if ((realtime || partial) && text.isBlank()) return rows.remove(key) != null
                 // 不分人的原文不删：快照里会算出没被认领的部分
                 val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
-                var start = if (event.has("start")) event.optDouble("start") else rows[key]?.start ?: early
+                var start = if (event.has("start")) event.optDouble("start") else rows[key]?.start
                 val it = rows.entries.iterator()
                 while (it.hasNext()) {
                     val row = it.next().value
@@ -514,20 +486,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
             }
             "target_failure" -> {
                 if (speaker == null || rows[key]?.partial == false || !realtime && rows.containsKey(key)) return false
-                if (realtime) {
-                    finished += key
-                    // 这一段这个人的按人识别失败了：保留之前听到的文字（轮次文字，没有就用暂稿）作为他这段的话，不让这段话丢掉
-                    val own = rows.values.filter { it.preliminary && it.segment == segment && it.speakerId == speaker }.sortedBy { it.start }
-                    own.forEach { rows.remove(it.key) }
-                    val heard = own.filter { it.text.isNotBlank() }
-                    val draft = rows[key]?.takeIf { it.text.isNotBlank() }
-                    if (heard.isNotEmpty() || draft != null) {
-                        rows[key] = if (heard.isNotEmpty()) Line(key, speaker, segment, heard.first().start, heard.maxOf { it.end },
-                            heard.joinToString(" ") { it.text.trim() }, partial = false, preliminary = false)
-                        else draft!!.copy(partial = false)
-                        return true
-                    }
-                }
+                // 实时协议：按服务端文档撤下这个人这段的暂定文字（暂稿可能是候选说话人的，不可靠），之后迟到的暂稿也不再显示
+                if (realtime) finished += key
                 val s = event.optDouble("start", 0.0)
                 rows[key] = Line(key, speaker, segment, s, event.optDouble("end", s), "", partial = false, preliminary = false, failed = true)
             }
@@ -544,8 +504,6 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                 pendingTargets = null
                 val enrolled = roster.values.filter { it.enrolled }.map { it.id }.toSet()
                 if (enrolled.isNotEmpty()) rows.entries.removeIf { it.value.preliminary && (it.value.speakerId == null || it.value.speakerId in enrolled) }
-                // 实时协议：一直没注册上的人只有轮次文字，转成定稿保留
-                if (realtime) for ((k, row) in rows.entries.toList()) if (row.preliminary) rows[k] = row.copy(partial = false, preliminary = false)
                 // 没等到定稿的原文和实时文字转成定稿保留（不删）
                 for ((k, row) in rows.entries.toList()) if (row.speakerId == null && row.partial) rows[k] = row.copy(partial = false)
             }

@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 实时协议的第一帧。known_speakers 打开的是服务端的说话人指令（会中合并要用），本机不再发已知的人。
- * 热词放在 start 里（实时协议没有单独的热词帧），会后总结也会用到（SummaryPrompt）。
+ * 热词放在 start 里；会中改热词只在 ready.options.hotwords 为真时发热词帧（旧服务会把它当非法控制帧并结束会话）。
  */
 internal fun startFrame(url: String, key: String, hotwords: List<String>): JSONObject {
     val start = JSONObject().put("type", "start").put("api_key", key)
@@ -41,6 +41,7 @@ class StreamClient(
 ) {
     private val realtime = StreamEndpoint.realtime(url)
     @Volatile private var commands = !realtime
+    @Volatile private var hotwordFrames = !realtime
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -69,7 +70,9 @@ class StreamClient(
                 val event = runCatching { JSONObject(text) }.getOrNull()
                 when (event?.optString("type")) {
                     "ready" -> {
-                        commands = !realtime || event.optJSONObject("options")?.optBoolean("known_speakers") == true
+                        val options = event.optJSONObject("options")
+                        commands = !realtime || options?.optBoolean("known_speakers") == true
+                        hotwordFrames = !realtime || options?.optBoolean("hotwords") == true
                         ready = true
                     }
                     "error", "cancelled", null -> if (realtime || !ready) {
@@ -117,7 +120,7 @@ class StreamClient(
 
     @Synchronized private fun sendJson(json: JSONObject) {
         if (realtime) when (json.optString("type")) {
-            "hotwords" -> return
+            "hotwords" -> if (!hotwordFrames) return
             "merge_speakers" -> if (!commands) return
         }
         val text = json.toString()
