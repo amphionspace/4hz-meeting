@@ -38,6 +38,9 @@ object Palette {
     /** live：只表示正在录音。 */
     val recording get() = pick(0xFFD98A00, 0xFFF2B24A)
     val recordingSoft get() = pick(0xFFFFF4E0, 0xFF3A2C14)
+    /** 搜索命中的底色；[markCurrent] 是正在看的那一处。只用于搜索，和品牌蓝、录音橙区分开。 */
+    val mark get() = pick(0xFFFFEBA6, 0xFF4D3D10)
+    val markCurrent get() = pick(0xFFFFC24A, 0xFF8C6A12)
     /** 浅底上的琥珀文字（警告标签），保证对比度。 */
     val recordingInk get() = pick(0xFF8A5600, 0xFFF2B24A)
     val ok get() = pick(0xFF2E7D4F, 0xFF7CC99C)

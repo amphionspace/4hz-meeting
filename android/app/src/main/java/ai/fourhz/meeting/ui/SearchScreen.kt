@@ -123,7 +123,7 @@ private fun HitRow(m: Meeting, hit: TranscriptSearch.Hit, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text("${m.speakerName(line.speakerId)}  ${MeetingReducer.clock(line.start)}", style = MaterialTheme.typography.labelMedium,
                 color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(marked(snippet, listOf(range), MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)), style = MaterialTheme.typography.bodyLarge,
+            Text(marked(snippet, listOf(range), Palette.mark), style = MaterialTheme.typography.bodyLarge,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))

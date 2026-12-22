@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.audio.VoiceSample
@@ -26,8 +27,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.FocusRequester
@@ -60,6 +59,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -222,7 +222,12 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
     val list = rememberLazyListState()
     LaunchedEffect(current, playing, byPerson, searching) { if (playing && current >= 0 && (!byPerson || searching)) list.animateScrollToItem(current) }
     val hit = hits.getOrNull(hitAt)
-    LaunchedEffect(searching, hit) { if (searching && hit != null) list.animateScrollToItem(hit.line) }
+    // 切到搜索时列表可能刚从「分人」换成按时间的列表，还没布局：等列表有内容再滚，并在上面留一句当上下文
+    LaunchedEffect(searching, hit) {
+        if (!searching || hit == null) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > hit.line }
+        list.animateScrollToItem((hit.line - 1).coerceAtLeast(0))
+    }
     // 分人：按句子在 m.lines 里的位置分组，位置也当列表的 key
     val unclaimedColor = MaterialTheme.colorScheme.outlineVariant
     val groups = remember(m) { groupByPerson(m.lines.indices.toList(), { m.lines[it].speakerId }, m.speakers.map { Triple(it.id, it.name, Palette.speaker(it.label)) }, unclaimedColor) }
@@ -400,7 +405,7 @@ private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, 
     val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(ControlShape)
         .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
-        .then(if (focused) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, ControlShape) else Modifier)
+        .then(if (focused) Modifier.background(Palette.mark.copy(alpha = 0.35f)) else Modifier)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(color))
         Spacer(Modifier.width(10.dp))
@@ -408,7 +413,7 @@ private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, 
             Text(if (showName) "${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}" else MeetingReducer.clock(l.start),
                 style = MaterialTheme.typography.labelMedium, color = if (showName) color else MaterialTheme.colorScheme.onSurfaceVariant)
             if (marks.isEmpty()) Text(l.text, style = MaterialTheme.typography.bodyLarge)
-            else Text(marked(l.text, marks, MaterialTheme.colorScheme.primary.copy(alpha = if (focused) 0.32f else 0.16f)), style = MaterialTheme.typography.bodyLarge)
+            else Text(marked(l.text, marks, if (focused) Palette.markCurrent else Palette.mark), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
@@ -419,29 +424,41 @@ internal fun marked(text: String, ranges: List<IntRange>, background: Color) = b
     for (r in ranges) {
         if (r.first < at || r.last >= text.length) continue
         append(text.substring(at, r.first))
-        withStyle(SpanStyle(background = background, fontWeight = FontWeight.SemiBold)) { append(text.substring(r)) }
+        withStyle(SpanStyle(background = background, color = Palette.ink, fontWeight = FontWeight.SemiBold)) { append(text.substring(r)) }
         at = r.last + 1
     }
     append(text.substring(at))
 }
 
-/** 搜索时替换标题栏：输入框 + 关闭。 */
+/**
+ * 搜索时替换标题栏：返回 + 圆角输入框（放大镜、占位、清空）。
+ * 高度和状态栏留白与 TopAppBar 一致；结果随输入实时更新，键盘「搜索」只收起键盘。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchBar(query: String, onQuery: (String) -> Unit, placeholder: String = "搜索这场会议的文字", autoFocus: Boolean = true, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    // 用 TopAppBar 承载，状态栏留白和其他页面一致
-    TopAppBar(navigationIcon = { IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "关闭搜索") } }, title = {
-        TextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            // 结果随输入实时更新；按键盘「搜索」只收起键盘，让结果完整露出来
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
-            trailingIcon = { if (query.isNotEmpty()) IconButton({ onQuery("") }) { Icon(Icons.Outlined.Close, "清空") } },
-            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
-    })
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.material3.TopAppBarDefaults.windowInsets).height(64.dp)
+        .padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "关闭搜索") }
+        Row(Modifier.weight(1f).height(48.dp).clip(PillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { runCatching { focus.requestFocus() }; keyboard?.show() }
+            .padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.foundation.text.BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }))
+            }
+            if (query.isNotEmpty()) IconButton({ onQuery(""); runCatching { focus.requestFocus() } }) { Icon(Icons.Outlined.Close, "清空") }
+        }
+    }
     if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
