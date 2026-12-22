@@ -297,7 +297,8 @@ cd android && ./gradlew testDebugUnitTest         # Android
 |---|---|
 | No per-speaker text appears | Each person needs about 2 seconds of clear speech. Noise and overlapping speech make it slower. |
 | "Invalid API key" | Re-enter the key in settings. The recording is saved; re-transcribe it from the detail page. |
-| "Network unstable, transcription paused" | The recording continues and is saved; re-transcribe afterwards. |
+| "Network dropped, reconnecting" | Nothing to do. Recording continues; once the network is back (within about 5 minutes) the app rejoins the same session, sends the missed audio and keeps the same speaker numbers. |
+| "Network down too long, transcription stopped" or "Transcription interrupted" | The recording continues and is saved; re-transcribe afterwards from the detail page. |
 | Summary says the address or model is wrong | The address should end at `/v1` (without `/chat/completions`); use the model name from the provider's docs. |
 | My USB recorder is not listed | It must be a USB audio device (it works as a microphone on a computer), connected with a data-capable USB-C cable or OTG adapter. |
 | The AI PEN recorder does not connect | Press its button to wake it and keep it near the phone. It can only be connected to one phone at a time. |
