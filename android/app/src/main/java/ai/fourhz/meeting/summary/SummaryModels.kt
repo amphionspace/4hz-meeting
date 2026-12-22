@@ -139,11 +139,14 @@ object SummaryPrompt {
         return out.toString()
     }
 
-    fun header(m: Meeting): String {
+    fun header(m: Meeting, glossary: List<String> = emptyList()): String {
         val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(m.createdAt))
         val people = m.speakers.joinToString("、") { it.name }.ifEmpty { "未知" }
         // 时长写成「18 秒」「22 分钟」：写「00:18」时大模型会读成 18 分钟
-        return "会议：${m.title}\n时间：$date，时长 ${spoken(m.durationSeconds)}\n发言人：$people\n（转写每行方括号里的时间，是从会议开始算起的分:秒）"
+        // 热词（常见人名、产品名、术语）：转写可能写成同音字，给模型一份正确写法
+        val terms = glossary.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(30)
+        val words = if (terms.isEmpty()) "" else "\n常见人名和术语的正确写法：${terms.joinToString("、")}（转写里的同音或近音写法按这里改正）"
+        return "会议：${m.title}\n时间：$date，时长 ${spoken(m.durationSeconds)}\n发言人：$people$words\n（转写每行方括号里的时间，是从会议开始算起的分:秒）"
     }
 
     fun spoken(seconds: Double): String {
@@ -174,9 +177,9 @@ object SummaryPrompt {
         return parts
     }
 
-    fun final(m: Meeting, template: SummaryTemplate, body: String, condensed: Boolean) =
-        "${template.prompt}\n\n${header(m)}\n\n" + (if (condensed) "下面是按时间顺序分段提炼的会议记录：\n" else "会议转写：\n") + body
+    fun final(m: Meeting, template: SummaryTemplate, body: String, condensed: Boolean, glossary: List<String> = emptyList()) =
+        "${template.prompt}\n\n${header(m, glossary)}\n\n" + (if (condensed) "下面是按时间顺序分段提炼的会议记录：\n" else "会议转写：\n") + body
 
-    fun condense(m: Meeting, index: Int, total: Int, part: String) =
-        "这是一场长会议转写的第 ${index + 1}/$total 段。提炼这一段的讨论要点、观点（注明是谁说的）、决定和待办（含负责人和时间），保留人名、数字和专有名词，不要遗漏，不要评论。\n\n${header(m)}\n\n$part"
+    fun condense(m: Meeting, index: Int, total: Int, part: String, glossary: List<String> = emptyList()) =
+        "这是一场长会议转写的第 ${index + 1}/$total 段。提炼这一段的讨论要点、观点（注明是谁说的）、决定和待办（含负责人和时间），保留人名、数字和专有名词，不要遗漏，不要评论。\n\n${header(m, glossary)}\n\n$part"
 }

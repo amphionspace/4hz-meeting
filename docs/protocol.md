@@ -15,6 +15,16 @@ The default address is `wss://solution.preview.fourhz.cn/v1/multi-speaker-separa
 - Unattributed finals are re-transcribed by the service, which then updates the remaining text. An empty final removes that line.
 - When a complete draft repeats across adjacent segments and never receives a final, the client marks it for review after the meeting.
 
+Further rules for the realtime protocol:
+
+- **No hotwords on Preview.** On `solution.preview.fourhz.cn`, `start.hotwords` makes per-speaker recognition stop using the speaker's reference audio, which produces blank and repeated finals. Android does not send hotwords to Preview, and the web relay drops hotwords frames in realtime mode. Hotwords are passed to the summary model instead, to correct homophones.
+- **After a segment ends.** When `segment` arrives, drop the segment's `partial` text and ignore any `partial` for it that arrives later; otherwise the same sentence shows twice. In low-latency mode `segment.turns[].text` carries what was heard in each turn: show a turn with a speaker id as that person's preliminary line, and turns without one as the segment's unconfirmed line, minus the words a per-speaker transcript has already claimed.
+- **Duplicate drafts across candidate speakers.** The service transcribes a segment once for each candidate speaker, so before the final several people often show the same interim sentence; only one keeps it, the others get an empty final. Show drafts that are equal, or where one starts the other, only once: prefer the person who speaks in the segment's turns, then the longer text. Once a segment has anyone's per-speaker text, stop showing its `partial`.
+- **After a final.** Once a speaker's final for a segment has arrived (an empty final counts), ignore later interim results for it. A later final still replaces it: the service resends finals after merges and re-transcription.
+- **`transcript_failure`.** Keep what was heard from that person in that segment (turn text, or else the interim text) as their final. Mark the segment as not recognized only when nothing was heard.
+- **`merge`.** The speaker who stays takes the earlier display number of the two (Android).
+- A person who never enrolled has only turn text; at `done` it is kept as their final.
+
 ## Web app and the earlier service
 
 The full protocol is defined by the service documentation:

@@ -34,12 +34,13 @@ object SummaryJobs {
                 val transcript = SummaryPrompt.transcript(meeting)
                 if (transcript.isBlank()) throw LlmException("这场会议没有文字，没法总结")
                 val parts = SummaryPrompt.chunks(transcript)
+                val glossary = app.settings.hotwords
                 val body = if (parts.size == 1) parts[0] else parts.mapIndexed { i, part ->
                     update(meetingId, SummaryJob(template.name, model.name, step = "长会议分段整理 ${i + 1}/${parts.size}"))
-                    "### 第 ${i + 1} 段\n" + LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.condense(meeting, i, parts.size, part))
+                    "### 第 ${i + 1} 段\n" + LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.condense(meeting, i, parts.size, part, glossary))
                 }.joinToString("\n\n")
                 if (parts.size > 1) update(meetingId, SummaryJob(template.name, model.name, step = "合并成总结"))
-                val text = LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.final(meeting, template, body, condensed = parts.size > 1))
+                val text = LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.final(meeting, template, body, condensed = parts.size > 1, glossary = glossary))
                 if (app.store.load(meetingId) == null) throw LlmException("这场会议已经删除")
                 app.store.addSummary(meetingId, MeetingSummary(UUID.randomUUID().toString(), template.name, model.name, text, System.currentTimeMillis(), auto))
                 update(meetingId, null)

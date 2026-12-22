@@ -323,6 +323,11 @@ class KnownSpeakersTest(unittest.TestCase):
         for bad in ('古蜀文明', ['x'] * 31, [''], [1]):
             with self.assertRaises(ValueError):
                 session.hotwords(bad)
+    def test_hotwords_not_sent_to_realtime_service(self):
+        session = speaker_stream.Session('secret', lambda key: None, start_worker=False)
+        with patch.object(speaker_stream, "REALTIME", True):
+            session.hotwords(['古蜀文明'])
+        self.assertTrue(session.input.empty())
     def test_gateway_closed_keeps_results_and_drops_later_audio(self):
         class Closing(Socket):
             def send(self, data): self.sent.append(data)

@@ -98,4 +98,10 @@ class SummaryPromptTest {
         val custom = SummaryTemplate("c1", "项目周会", "## 进度")
         assertEquals(listOf(custom), Templates.custom(Templates.toJson(Templates.builtIn + custom)))
     }
+
+    @Test fun glossaryGoesIntoHeaderOnlyWhenSet() {
+        val m = meeting(emptyList())
+        assertFalse(SummaryPrompt.header(m).contains("正确写法"))
+        assertTrue(SummaryPrompt.header(m, listOf("4Hz", " 王凯 ", "4Hz")).contains("常见人名和术语的正确写法：4Hz、王凯（"))
+    }
 }
