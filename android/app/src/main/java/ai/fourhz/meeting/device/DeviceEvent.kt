@@ -8,4 +8,6 @@ internal sealed interface DeviceEvent {
     data class RecordingStopped(val file: String?) : DeviceEvent
     /** 链路意外断开；[asleep] 为 true 表示设备休眠或离开范围（链路超时）。 */
     data class Dropped(val asleep: Boolean) : DeviceEvent
+    /** 用户移除了这台设备（它排队中的取回不会再有机会完成）。 */
+    data class Forgotten(val address: String) : DeviceEvent
 }

@@ -33,7 +33,8 @@ internal sealed interface Link {
     val device: SavedDevice? get() = null
 
     data object Idle : Link
-    data class Waiting(override val device: SavedDevice) : Link
+    /** 等 [device] 唤醒；保存了多台时同时等 [others]，哪台先按键就连哪台。 */
+    data class Waiting(override val device: SavedDevice, val others: List<SavedDevice> = emptyList()) : Link
     data class Connecting(override val device: SavedDevice) : Link
     /** [responsive] 为 false：链路还在，但连续几次查询没有应答（系统断开回调可能晚 20 秒以上）。 */
     data class Connected(override val device: SavedDevice, val responsive: Boolean = true) : Link

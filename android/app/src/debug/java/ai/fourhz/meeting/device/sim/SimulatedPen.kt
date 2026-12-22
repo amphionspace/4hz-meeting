@@ -54,10 +54,13 @@ import kotlin.math.sin
  *   ... --es do rate --ei bps 30000     下载速率（字节/秒）
  *   ... --es do sleepAfter --ei s 300   空闲多少秒后休眠
  * 录音内容取 pen/sim.wav（可用 adb push 放一段说话的 WAV），没有就生成提示音；文件前面加 512 字节 "mark" 私有头。
+ * 多台背贴：[SimulatedPens] 同时模拟两台，广播加 --ei pen 2 操作第二台（默认第一台）。
  */
-internal class SimulatedPen(private val context: Context) : PenRadio {
+internal class SimulatedPen(private val context: Context, private val index: Int = 1) : PenRadio {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val dir = File(context.getExternalFilesDir("pen"), "sim").apply { mkdirs() }
+    val address = "5A:1A:00:00:00:%02X".format(index)
+    private val serial = "SIM%07d".format(index)
+    private val dir = File(context.getExternalFilesDir("pen"), if (index == 1) "sim" else "sim$index").apply { mkdirs() }
     private val stateFile = File(dir, "state.json")
 
     private val awake = MutableStateFlow(true)
@@ -78,13 +81,13 @@ internal class SimulatedPen(private val context: Context) : PenRadio {
     init {
         load()
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) = control(intent)
+            override fun onReceive(c: Context, intent: Intent) { if (intent.getIntExtra("pen", 1) == index) control(intent) }
         }
         val filter = IntentFilter(ACTION)
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(receiver, filter)
         scope.launch { tick() }
-        Log.i(TAG, "simulated pen ready awake=${awake.value} mode=$mode files=${files.size}")
+        Log.i(TAG, "simulated pen $index ready awake=${awake.value} mode=$mode files=${files.size}")
     }
 
     // ---------- PenRadio ----------
@@ -94,7 +97,7 @@ internal class SimulatedPen(private val context: Context) : PenRadio {
     override fun start(onFound: (Candidate) -> Unit, onFailed: () -> Unit): Boolean {
         scope.launch {
             delay(800)
-            if (awake.value) onFound(Candidate(SavedDevice(ADDRESS, "AI PEN · $SERIAL"), true))
+            if (awake.value) onFound(Candidate(SavedDevice(address, "AI PEN · $serial"), true))
         }
         return true
     }
@@ -102,7 +105,7 @@ internal class SimulatedPen(private val context: Context) : PenRadio {
     override fun stop() = Unit
 
     override fun connector(address: String, log: FrameLog): ((PenLink.Listener) -> PenLink)? =
-        if (address == ADDRESS) { listener -> SimLink(listener, log) } else null
+        if (address == this.address) { listener -> SimLink(listener, log) } else null
 
     // ---------- 背贴行为 ----------
 
@@ -110,7 +113,7 @@ internal class SimulatedPen(private val context: Context) : PenRadio {
 
     private fun control(intent: Intent) {
         val action = intent.getStringExtra("do") ?: return
-        Log.i(TAG, "control $action")
+        Log.i(TAG, "pen $index control $action")
         touch()
         when (action) {
             "button" -> {
@@ -205,7 +208,7 @@ internal class SimulatedPen(private val context: Context) : PenRadio {
         return head + name + byteArrayOf(1)
     }
 
-    private fun fileName(time: Long) = "REC_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(time)) + "_$SERIAL.WAV"
+    private fun fileName(time: Long) = "REC_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(time)) + "_$serial.WAV"
 
     /** 背贴把本地墙钟时间按 UTC 编码（实测）。 */
     private fun wallClock(time: Long) = (time + TimeZone.getDefault().getOffset(time)) / 1000
@@ -436,7 +439,14 @@ internal class SimulatedPen(private val context: Context) : PenRadio {
     companion object {
         private const val TAG = "SimulatedPen"
         const val ACTION = "ai.fourhz.meeting.debug.PEN"
-        const val ADDRESS = "5A:1A:00:00:00:01"
-        private const val SERIAL = "SIM0000001"
     }
+}
+
+/** 同时模拟两台背贴（验证多台背贴的等待、会议归属和取回）。 */
+internal class SimulatedPens(context: Context) : PenRadio {
+    private val pens = listOf(SimulatedPen(context, 1), SimulatedPen(context, 2))
+    override val available = true
+    override fun start(onFound: (Candidate) -> Unit, onFailed: () -> Unit): Boolean { pens.forEach { it.start(onFound, onFailed) }; return true }
+    override fun stop() = pens.forEach { it.stop() }
+    override fun connector(address: String, log: FrameLog) = pens.firstNotNullOfOrNull { it.connector(address, log) }
 }

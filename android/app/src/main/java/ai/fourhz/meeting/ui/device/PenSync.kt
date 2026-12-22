@@ -17,7 +17,8 @@ internal fun recordingSource(app: MeetingApp): String? {
     val name = device.device?.label?.substringBefore(" · ") ?: "背贴"
     return when (device.link) {
         is Link.Connected -> "$name 已连接，将用背贴录音"
-        is Link.Waiting -> "$name 未唤醒：按一下背贴按键即可用背贴录音，否则用手机录音"
+        is Link.Waiting -> if ((device.link as Link.Waiting).others.isNotEmpty()) "背贴未唤醒：按一下任意一台背贴的按键即可用它录音，否则用手机录音"
+            else "$name 未唤醒：按一下背贴按键即可用背贴录音，否则用手机录音"
         is Link.Connecting -> "正在连接 $name"
         Link.Idle -> null
     }
@@ -40,12 +41,21 @@ internal fun PenSyncBanners(app: MeetingApp) {
     for (sync in pen.syncs) {
         if (sync.fromLive && sync.phase != SyncPhase.TRANSCRIBING) continue // 会议页在显示
         when (sync.phase) {
-            SyncPhase.QUEUED -> Banner("「${sync.title}」等待从背贴取回" + if (!device.connected) "，按一下背贴按键继续" else "", tone = Tone.BRAND)
+            SyncPhase.QUEUED -> {
+                // 录音在别的背贴上时写明是哪一台
+                val label = device.known.firstOrNull { it.address == sync.address }?.label
+                val here = device.connected && device.device?.address == sync.address
+                Banner("「${sync.title}」等待从背贴取回" + when {
+                    here -> ""
+                    device.known.size > 1 && label != null -> "，按一下「$label」的按键继续"
+                    else -> "，按一下背贴按键继续"
+                }, tone = Tone.BRAND)
+            }
             SyncPhase.DOWNLOADING -> Banner("正在从背贴取回「${sync.title}」${sync.progress?.let { " ${(it * 100).toInt()}%" }.orEmpty()}", tone = Tone.BRAND)
             SyncPhase.WAITING_TRANSCRIBE -> Banner("「${sync.title}」已取回，当前转写结束后自动开始", tone = Tone.BRAND)
             SyncPhase.TRANSCRIBING -> Unit // 导入转写页在显示
             SyncPhase.FAILED -> Banner(if (sync.failure == ai.fourhz.meeting.service.SyncFailure.TRANSCRIBE) "「${sync.title}」已取回，没能开始转写" else "「${sync.title}」没能从背贴取回",
-                "重试", { app.penMeetings.retry(sync.file.name) }, tone = Tone.ERROR)
+                "重试", { app.penMeetings.retry(sync.id) }, tone = Tone.ERROR)
         }
     }
 }

@@ -73,11 +73,15 @@ internal fun PenMeetingScreen(app: MeetingApp) {
     val level by app.devices.level.collectAsState()
     val live = pen.live
     val handoff = pen.handoff
-    val connected = device.link is Link.Connected
+    // 保存了多台背贴时，连着的可能不是这场会议用的那台：只显示会议那台的状态
+    val penAddress = live?.address ?: handoff?.address
+    val ours = penAddress == null || device.device?.address == penAddress
+    val penLabel = device.known.firstOrNull { it.address == penAddress }?.label ?: device.device?.label?.takeIf { ours }
+    val connected = device.link is Link.Connected && ours
     // 断开后设备层没有录音状态了，但背贴还在录：沿用最后一次读到的状态继续走秒。
-    var lastRecorder by remember { mutableStateOf(device.recorder) }
-    LaunchedEffect(device.recorder) { device.recorder?.let { lastRecorder = it } }
-    val recorder = device.recorder ?: lastRecorder?.takeIf { live?.recorded == true }
+    var lastRecorder by remember { mutableStateOf(device.recorder?.takeIf { ours }) }
+    LaunchedEffect(device.recorder) { device.recorder?.takeIf { ours }?.let { lastRecorder = it } }
+    val recorder = device.recorder?.takeIf { ours } ?: lastRecorder?.takeIf { live?.recorded == true }
     val busy = device.operation != null || recorder?.switchingTo != null
     var confirmEnd by remember { mutableStateOf(false) }
     // 返回 = 先回首页：录音在背贴上继续、取回在后台继续，首页可以回来。
@@ -88,15 +92,19 @@ internal fun PenMeetingScreen(app: MeetingApp) {
     LaunchedEffect(Unit) { while (true) { delay(500); now = System.currentTimeMillis() } }
     val seconds = recorder?.let { r ->
         if (r.mode == RecorderMode.RECORDING) r.seconds + ((now - r.receivedAt) / 1000).toInt() else r.seconds
-    } ?: 0
+    } ?: live?.takeIf { it.recorded }?.let { ((now - it.startedAt) / 1000).toInt().coerceAtLeast(0) } ?: 0 // 还没读到会议那台的状态：按开始时间估
     val paused = recorder?.mode == RecorderMode.PAUSED
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
         Gap(12)
         Text(live?.title ?: handoff?.title.orEmpty(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
-        Hint(device.device?.label?.let { "用 $it 录音" } ?: "用录音背贴录音")
+        Hint(penLabel?.let { "用 $it 录音" } ?: "用录音背贴录音")
         Gap(12)
-        if (live != null && !connected) Banner(when {
+        // 连着别的背贴时手机不会去等会议那台（同一时间只连一台）：给一个切回的按钮
+        if (live != null && device.connected && !ours) Banner(
+            "现在连着的是另一台背贴（${device.device?.label}），这场会议用的是${penLabel?.let { "「$it」" } ?: "另一台"}。切回后按一下它的按键，连上后接着控制和取回。",
+            "切回会议背贴", { app.devices.disconnect(); app.devices.awaitKnown() }, tone = Tone.WARN, inset = 0)
+        else if (live != null && !connected) Banner(when {
             live.stopping -> "背贴未连接。背贴重新连上后会自动停止录音并取回；也可以直接按背贴按键结束。"
             !live.recorded -> "正在等背贴连接，按一下背贴按键唤醒。"
             device.link is Link.Waiting -> "背贴暂时断开，录音会在背贴上继续。靠近手机后会自动重新连接。"
@@ -143,7 +151,7 @@ internal fun PenMeetingScreen(app: MeetingApp) {
                         Text(if (fetch) "没能从背贴取回录音" else "录音已取回，但没能开始转写", fontWeight = FontWeight.SemiBold)
                         Hint(if (fetch) "录音仍保存在背贴上。请靠近手机后重试。" else "录音已保存在手机上，重试不用再从背贴取回。")
                         Gap(12)
-                        Button({ app.penMeetings.retry(handoff.file.name) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("重试") }
+                        Button({ app.penMeetings.retry(handoff.id) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("重试") }
                     }
                     SyncPhase.WAITING_TRANSCRIBE -> {
                         Text("录音已取回，等待转写", fontWeight = FontWeight.SemiBold)

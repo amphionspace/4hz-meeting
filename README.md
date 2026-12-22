@@ -59,7 +59,7 @@ This repository contains the **clients only**: an Android app and a web app with
 ```
 
 1. **Start.** The client opens a streaming session. Voiceprints selected for this meeting are matched on the server.
-2. **During the meeting.** Audio is streamed in real time, one 100 ms frame at a time. The service sends back unattributed live text, preliminary speaker turns, and final per-speaker transcripts once each person is enrolled (about 2 seconds of speech).
+2. **During the meeting.** Audio is streamed in real time in small frames (200 ms in the Android app, 100 ms in the web app). The service sends back unattributed live text, preliminary speaker turns, and final per-speaker transcripts once each person is enrolled (about 2 seconds of speech).
 3. **End.** The client sends `stop` and waits for the last sentences (up to 3 minutes; you can skip the wait). The recording and transcript are saved locally.
 4. **Afterwards.** If automatic summaries are on, a summary is generated with your default template and model.
 
@@ -105,8 +105,10 @@ Requires Android 8.0 or later. The app UI is in Chinese.
 1. Tap **Start meeting**. The bar above the button says what will record: the phone or the AI PEN recorder.
 2. Labels *Speaker 1, 2, …* appear as each person is enrolled. You can rename a speaker for this meeting, or merge two labels that are the same person.
 3. Switch between **Conversation** (everything in time order) and **By person** (one page per person in portrait, one column per person in landscape). Speech that could not be attributed is kept under *Unconfirmed speaker*.
-4. Recording continues with the screen locked or the app in the background; the notification shows the duration and has a stop button.
-5. Tap **End**. The last sentences are processed, then the meeting is saved and opened.
+4. **Speaking now.** The panel under the transcript shows the sentence still being spoken. Words appear as they are recognised, marked *Recognising* without a speaker. When the sentence is final it moves into the transcript with its speaker. Drafts the service withdraws fade out and are not kept.
+5. **Losing the network.** Recording continues and the screen says it is reconnecting. Once back online, transcription resumes from where it stopped, with no lost words and the same speaker numbers. After about 5 minutes offline, transcription stops but recording continues; use **Re-transcribe** in the meeting details afterwards.
+6. Recording continues with the screen locked or the app in the background; the notification shows the duration and has a stop button.
+7. Tap **End**. The last sentences are processed, then the meeting is saved and opened. If you end while offline, the app finishes the transcript once the network is back.
 
 ### Audio input devices
 
@@ -122,6 +124,14 @@ Supports recorders that speak the AI PEN protocol (tested with firmware 1.2.5).
 4. **Recordings made with the button.** Recordings started on the recorder itself are fetched and transcribed automatically the next time it connects. Turn this off in *Devices → Device settings → Auto-transcribe button recordings*. Recordings already on the recorder when it was first paired are not transcribed automatically; download them from the device page if you need them.
 5. The recorder sleeps after about 5 minutes without activity. If it walks out of range during a meeting, it keeps recording; you can end the meeting anyway and the app stops and fetches the recording when it reconnects.
 
+**Several recorders**
+
+- A phone can save several recorders but is connected to one at a time. In the background the app waits for all saved recorders at once: press any recorder's button and that one connects. To pick one, tap **Connect** next to it under *Devices → My devices*.
+- A recorder meeting belongs to the recorder it started on. During the meeting the app only controls and fetches from that recorder, and waits only for it. If another recorder is connected instead, the meeting screen asks you to press the meeting recorder's button.
+- Each queued recording remembers which recorder it is on and is fetched only from that one. While that recorder is away, the home screen asks you to press its button instead of reporting a failure. Files with the same name on different recorders are kept apart.
+- Removing a recorder also drops its recordings that were not fetched yet (anything already on the phone is still transcribed), and the app keeps waiting for the remaining recorders.
+
+**One recorder, several phones.** A recorder connects to one phone at a time; the system decides which one gets it first. Each phone keeps its own record of what it has fetched, so both phones fetch and transcribe the same button recording. To let only one phone handle them, turn off *Auto-transcribe button recordings* on the other phone, or remove the recorder there.
 The device page is shared with the web app (`web/device/`). In Chrome with Web Bluetooth (HTTPS or localhost) you can connect a recorder from *Settings → Devices*, download recordings and import them.
 
 ### Voiceprints

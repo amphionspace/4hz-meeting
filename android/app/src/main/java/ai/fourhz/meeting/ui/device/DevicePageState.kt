@@ -77,6 +77,8 @@ internal fun DeviceState.toPageJson(denied: Boolean, configured: Boolean, penBut
         .put("device", device?.label).put("connected", connected).put("waiting", waiting).put("scanning", scanning)
         .put("configured", configured).put("settings", denied).put("busy", busy).put("penButton", penButton)
         .put("known", JSONArray(known.map { row(it.address, it.label) }))
+        // 保存了多台背贴时同时等它们唤醒
+        .put("waitingFor", JSONArray((link as? Link.Waiting)?.let { w -> (listOf(w.device) + w.others).map { it.label } }.orEmpty()))
         .put("candidates", JSONArray(candidates.map { row(it.device.address, it.device.label).put("pen", it.isPen) }))
         .put("cancel", true)
         .put("responsive", (link as? Link.Connected)?.responsive ?: true)

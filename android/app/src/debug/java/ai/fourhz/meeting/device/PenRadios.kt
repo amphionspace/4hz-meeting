@@ -2,7 +2,7 @@ package ai.fourhz.meeting.device
 
 import ai.fourhz.meeting.device.aipen.AiPenScanner
 import ai.fourhz.meeting.device.aipen.PenRadio
-import ai.fourhz.meeting.device.sim.SimulatedPen
+import ai.fourhz.meeting.device.sim.SimulatedPens
 import android.content.Context
 import java.io.File
 
@@ -14,6 +14,6 @@ internal object PenRadios {
     fun create(context: Context): PenRadio {
         val flag = File(context.getExternalFilesDir("pen"), "simulate.on")
         android.util.Log.i("PenRadios", "simulate flag ${flag.path} exists=${flag.exists()}")
-        return if (flag.exists()) SimulatedPen(context) else AiPenScanner(context)
+        return if (flag.exists()) SimulatedPens(context) else AiPenScanner(context)
     }
 }

@@ -298,8 +298,18 @@ function mountDevicePage(root, send) {
   }
   // 背贴休眠后手机无法唤醒它，只能挂起等待：用户按键后系统自动连上。
   function waitBlock(next) {
-    const {name, serial} = splitLabel(next.device);
     const pill = block('device-pill', spinner(), element('span', '等待唤醒'));
+    // 保存了多台：同时等，哪台先按键就连哪台
+    const several = (next.waitingFor || []).length > 1;
+    if (several) {
+      const names = next.waitingFor.map(label => splitLabel(label).serial || splitLabel(label).name).join('、');
+      return block('device-card device-hero',
+        block('device-row', block('device-avatar', icon('pen')),
+          block('device-name', element('strong', next.waitingFor.length + ' 台背贴'), note(names)), pill),
+        note('按一下任意一台背贴的按键，手机会连上那一台；同一时间只连一台。要指定某一台，在下面「我的设备」里点「连接」。'),
+        block('device-actions device-end', button('取消', 'disconnect', '', 'device-quiet', false)));
+    }
+    const {name, serial} = splitLabel(next.device);
     return block('device-card device-hero',
       block('device-row', block('device-avatar', icon('pen')),
         block('device-name', element('strong', name), serial ? note('编号 ' + serial) : null), pill),
@@ -505,7 +515,9 @@ function mountDevicePage(root, send) {
       }));
     }
     if (state.device && state.waiting) {
-      nodes.push(piece('wait', [state.device], () => waitBlock(state)));
+      nodes.push(piece('wait', [state.device, (state.waitingFor || []).join('|')], () => waitBlock(state)));
+      const known = state.known || [];
+      if (known.length > 1) nodes.push(piece('known', [known, confirmRemove, uiBusy], () => knownBlock(known)));
     } else if (state.device) {
       nodes.push(piece('device', [state.device, state.connected, state.responsive, state.info, state.battery, state.firmware,
         state.format, state.storage, uiBusy], () => deviceCard(state)));

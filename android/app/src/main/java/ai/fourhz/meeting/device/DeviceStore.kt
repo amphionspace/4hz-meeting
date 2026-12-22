@@ -20,11 +20,22 @@ internal class DeviceStore(context: Context) {
     private val devices = context.getSharedPreferences("pen_devices", Context.MODE_PRIVATE)
     private val prefs = context.getSharedPreferences("device_prefs", Context.MODE_PRIVATE)
 
-    fun devices(): List<SavedDevice> = devices.all.map { SavedDevice(it.key, it.value.toString()) }
+    // 最近一次连上的时间，单独存（不改旧格式），用来给多台背贴排序
+    private val used = context.getSharedPreferences("pen_devices_used", Context.MODE_PRIVATE)
 
-    fun remember(device: SavedDevice) = devices.edit().putString(device.address, device.label).apply()
+    /** 已保存的设备，最近连上过的在前。 */
+    fun devices(): List<SavedDevice> =
+        devices.all.map { SavedDevice(it.key, it.value.toString()) }.sortedByDescending { used.getLong(it.address, 0) }
 
-    fun forget(address: String) = devices.edit().remove(address).apply()
+    fun remember(device: SavedDevice) {
+        devices.edit().putString(device.address, device.label).apply()
+        used.edit().putLong(device.address, System.currentTimeMillis()).apply()
+    }
+
+    fun forget(address: String) {
+        devices.edit().remove(address).apply()
+        used.edit().remove(address).apply()
+    }
 
     /**
      * 已处理的设备录音。背贴上的文件不删，这个集合是唯一的去重手段。
@@ -58,6 +69,7 @@ internal class DeviceStore(context: Context) {
     /** 清除本机数据时：忘记所有设备、同步记录和设置。 */
     fun clear() {
         devices.edit().clear().apply()
+        used.edit().clear().apply()
         synced.edit().clear().apply()
         prefs.edit().clear().apply()
     }

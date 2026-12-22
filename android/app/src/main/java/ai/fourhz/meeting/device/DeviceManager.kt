@@ -3,12 +3,14 @@ package ai.fourhz.meeting.device
 import ai.fourhz.meeting.device.aipen.AiPenScanner
 import ai.fourhz.meeting.device.aipen.AiPenSession
 import ai.fourhz.meeting.device.aipen.FrameLog
+import ai.fourhz.meeting.device.aipen.PenLink
 import ai.fourhz.meeting.device.aipen.PenRadio
 import ai.fourhz.meeting.device.aipen.PenStatus
 import android.content.Context
 import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,7 +36,7 @@ internal class DeviceManager(
     private val context: Context,
     private val scope: CoroutineScope,
     private val scanner: PenRadio = AiPenScanner(context),
-) : AiPenSession.Listener {
+) {
     val store = DeviceStore(context)
     private val _state = MutableStateFlow(DeviceState(known = store.devices()))
     val state: StateFlow<DeviceState> = _state.asStateFlow()
@@ -45,7 +47,18 @@ internal class DeviceManager(
     val events: SharedFlow<DeviceEvent> = _events
 
     private var session: AiPenSession? = null
+    /** 同时等多台背贴唤醒时的候选链路；有一台连上后其余关掉。 */
+    private var waiters: List<AiPenSession> = emptyList()
     private var linkJob: Job? = null
+
+    /** 背贴会议用的那台：会议进行中后台只等它唤醒（由会议编排设置）。 */
+    var owner: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            // 正在等别的背贴时，改成只等会议那台
+            if (value != null && state.value.link is Link.Waiting && state.value.device?.address != value) { disconnect(); awaitKnown() }
+        }
     private var operationJob: Job? = null
     private var scanTimeout: Job? = null
 
@@ -114,13 +127,72 @@ internal class DeviceManager(
         update { it.copy(scanning = false) }
     }
 
-    /** 已保存的设备不在线时挂起等待：用户按一下设备按键，系统扫到广播就自动连上。 */
+    /**
+     * 已保存的设备不在线时挂起等待：用户按一下设备按键，系统扫到广播就自动连上。
+     * 保存了多台时同时等，哪台先唤醒就连哪台（同一时刻只保持一条连接）。
+     */
     fun awaitKnown() {
-        if (state.value.link != Link.Idle) return
-        state.value.known.firstOrNull()?.let { connect(it.address, waitForWake = true) }
+        if (state.value.link != Link.Idle || state.value.operation?.task == Task.SAVE) return
+        val targets = PenChoice.toAwait(state.value.known, owner)
+        when (targets.size) {
+            0 -> Unit
+            1 -> connect(targets[0].address, waitForWake = true)
+            else -> awaitAny(targets)
+        }
+    }
+
+    private fun awaitAny(targets: List<SavedDevice>) {
+        stopScan()
+        val log = FrameLog(context.getExternalFilesDir("pen"))
+        val candidates = targets.mapNotNull { d -> scanner.connector(d.address, log)?.let { c -> d to newSession(d.address, c, log) } }
+        if (candidates.isEmpty()) return notify(Problem.BLUETOOTH_OFF)
+        waiters = candidates.map { it.second }
+        update { it.copy(link = Link.Waiting(candidates[0].first, candidates.drop(1).map { c -> c.first })) }
+        linkJob = scope.launch {
+            val winner = CompletableDeferred<Pair<SavedDevice, AiPenSession>>()
+            val tries = candidates.map { (d, s) ->
+                launch {
+                    // 某一台的链路出错只算这台没等到，不影响其他几台
+                    try {
+                        s.open(waitForWake = true)
+                        winner.complete(d to s)
+                    } catch (e: Exception) {
+                        if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                        Log.w(TAG, "wait failed: ${e.javaClass.simpleName}")
+                    }
+                }
+            }
+            val all = launch { tries.forEach { it.join() }; winner.completeExceptionally(IllegalStateException("none woke")) }
+            val picked = runCatching { winner.await() }.getOrNull()
+            all.cancel()
+            tries.forEach { it.cancel() }
+            candidates.forEach { (_, s) -> if (s !== picked?.second) s.close() }
+            waiters = emptyList()
+            if (picked == null) { disconnect(Problem.INTERRUPTED); return@launch }
+            session = picked.second
+            // 选中前收到的状态被挡掉了，补一次
+            picked.second.latest?.let(::onStatus)
+            established(picked.second, picked.first)
+        }
+    }
+
+    /** 每条链路的回调只在它是当前连接时才生效：多台同时等待时，没被选中的那几台的回调不能改状态。 */
+    private fun newSession(address: String, connector: (PenLink.Listener) -> PenLink, log: FrameLog): AiPenSession {
+        lateinit var mine: AiPenSession
+        val guard = object : AiPenSession.Listener {
+            override fun onStatus(status: PenStatus) { if (session === mine) this@DeviceManager.onStatus(status) }
+            override fun onResponsive(responsive: Boolean) { if (session === mine) this@DeviceManager.onResponsive(responsive) }
+            override fun onUnresponsive() { if (session === mine) this@DeviceManager.onUnresponsive() }
+            override fun onDropped(code: Int) { if (session === mine) this@DeviceManager.onDropped(code) }
+            override fun onLevel(level: Float) { if (session === mine) this@DeviceManager.onLevel(level) }
+        }
+        mine = AiPenSession(address, connector, scope, log, guard)
+        return mine
     }
 
     fun connect(address: String, waitForWake: Boolean = false) {
+        // 正在后台等待唤醒时，用户点了某一台：先停掉等待，再连这台
+        if (!waitForWake && state.value.link is Link.Waiting) disconnect()
         val current = state.value
         if (current.link != Link.Idle || current.operation?.task == Task.SAVE) return
         val saved = current.candidates.firstOrNull { it.device.address == address }?.device
@@ -128,28 +200,40 @@ internal class DeviceManager(
         val log = FrameLog(context.getExternalFilesDir("pen"))
         val connector = scanner.connector(address, log) ?: return notify(Problem.BLUETOOTH_OFF)
         stopScan()
-        val next = AiPenSession(address, connector, scope, log, this)
+        val next = newSession(address, connector, log)
         session = next
         update { it.copy(link = if (waitForWake) Link.Waiting(saved) else Link.Connecting(saved), notice = if (waitForWake) it.notice else null) }
         linkJob = scope.launch {
             try {
                 next.open(waitForWake)
-                // 已建立 GATT 即视为连接成功；录音状态读不到（固件帧与文档不符等）也保留连接，由看门狗补查。
-                update { it.copy(link = Link.Connected(saved), notice = null, operation = Operation(Task.CONNECT)) }
-                store.remember(saved)
-                update { it.copy(known = store.devices()) }
-                val info = next.readInfo()
-                next.syncClock()
-                update { it.copy(info = info, notice = if (it.recorder == null) Notice(Problem.STATUS_UNREADABLE) else it.notice) }
-                if (next.latest?.mode == 0) loadFiles(next)
-                next.startWatchdog()
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
                 Log.w(TAG, "connect failed: ${e.javaClass.simpleName}")
                 if (session === next) disconnect(Problem.INTERRUPTED)
-            } finally {
-                if (session === next) update { if (it.operation?.task == Task.CONNECT) it.copy(operation = null) else it }
+                return@launch
             }
+            established(next, saved)
+        }
+    }
+
+    /** 链路已建立：记下设备、读信息、对时、读列表、开看门狗。 */
+    private suspend fun established(next: AiPenSession, saved: SavedDevice) {
+        try {
+            // 已建立 GATT 即视为连接成功；录音状态读不到（固件帧与文档不符等）也保留连接，由看门狗补查。
+            update { it.copy(link = Link.Connected(saved), notice = null, operation = Operation(Task.CONNECT)) }
+            store.remember(saved)
+            update { it.copy(known = store.devices()) }
+            val info = next.readInfo()
+            next.syncClock()
+            update { it.copy(info = info, notice = if (it.recorder == null) Notice(Problem.STATUS_UNREADABLE) else it.notice) }
+            if (next.latest?.mode == 0) loadFiles(next)
+            next.startWatchdog()
+        } catch (e: Exception) {
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
+            Log.w(TAG, "connect failed: ${e.javaClass.simpleName}")
+            if (session === next) disconnect(Problem.INTERRUPTED)
+        } finally {
+            if (session === next) update { if (it.operation?.task == Task.CONNECT) it.copy(operation = null) else it }
         }
     }
 
@@ -160,6 +244,8 @@ internal class DeviceManager(
         operationJob?.cancel()
         session?.close()
         session = null
+        waiters.forEach { it.close() }
+        waiters = emptyList()
         _level.value = 0f
         update {
             val recording = it.recorder?.mode?.let { mode -> mode != RecorderMode.IDLE } == true
@@ -177,14 +263,19 @@ internal class DeviceManager(
     }
 
     fun forget(address: String) {
-        if (state.value.device?.address == address) disconnect()
+        val link = state.value.link
+        val involved = link.device?.address == address || (link as? Link.Waiting)?.others?.any { it.address == address } == true
+        if (involved) disconnect()
         store.forget(address)
         update { it.copy(known = store.devices(), notice = null) }
+        _events.tryEmit(DeviceEvent.Forgotten(address))
+        // 还保存着别的背贴：继续在后台等它们
+        if (involved) awaitKnown()
     }
 
     // ---------- 设备回调（主线程） ----------
 
-    override fun onStatus(status: PenStatus) {
+    private fun onStatus(status: PenStatus) {
         val before = state.value.recorder
         val mode = status.recorderMode
         if (mode != RecorderMode.RECORDING) _level.value = 0f
@@ -205,15 +296,15 @@ internal class DeviceManager(
         }
     }
 
-    override fun onResponsive(responsive: Boolean) =
+    private fun onResponsive(responsive: Boolean) =
         update { s -> (s.link as? Link.Connected)?.let { s.copy(link = it.copy(responsive = responsive)) } ?: s }
 
-    override fun onUnresponsive() = disconnect(Problem.UNRESPONSIVE)
+    private fun onUnresponsive() = disconnect(Problem.UNRESPONSIVE)
 
-    override fun onLevel(level: Float) { _level.value = level }
+    private fun onLevel(level: Float) { _level.value = level }
 
     /** 意外断开：设备空闲约 5 分钟会自动休眠（断开码 8）。断开后转入等待唤醒，按键即自动重连。 */
-    override fun onDropped(code: Int) {
+    private fun onDropped(code: Int) {
         if (session == null) return
         // 只有连上过才转入等待唤醒；连接阶段就失败的不自动重试，避免系统反复回调时死循环。
         val wasConnected = state.value.connected
@@ -277,10 +368,12 @@ internal class DeviceManager(
 
     /**
      * 等当前操作结束后按文件名取回一段录音（会议联动用）。录音刚停止时列表可能稍晚出现，最多重试 3 次。
-     * 未连接或失败返回 null。
+     * 未连接、连着的不是 [address] 这台或失败返回 null。
      */
-    suspend fun pullWhenFree(name: String): PulledRecording? {
+    suspend fun pullWhenFree(name: String, address: String): PulledRecording? {
         while (session != null && state.value.operation != null) delay(300)
+        // 录音在别的背贴上：不从当前这台取
+        if (state.value.device?.address != address) return null
         var result: PulledRecording? = null
         val done = Job()
         val started = launchOperation(Operation(Task.DOWNLOAD, name)) { s ->

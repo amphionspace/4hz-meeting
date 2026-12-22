@@ -29,10 +29,12 @@ import java.io.File
  * 用背贴录的一场会议。
  * [recorded]：已看到背贴为这场会议在录音（之后背贴回到待机就是这场录音结束了）；[file] 是背贴上的录音文件名。
  * [stopping]：用户点了结束，等背贴停下。[hidden]：用户先回了首页，录音在背贴上继续。
+ * [address]：这场会议用的背贴；只对它发命令、认它的录音（旧版本留下的会议没有，连上的第一台认作它）。
  */
 internal data class PenLive(
     val title: String,
     val startedAt: Long,
+    val address: String? = null,
     val recorded: Boolean = false,
     val file: String? = null,
     val stopping: Boolean = false,
@@ -54,7 +56,22 @@ internal data class PenSync(
     val progress: Float? = null,
     val fromLive: Boolean = false,
     val failure: SyncFailure? = null,
-)
+) {
+    /** 背贴 + 文件名：不同背贴上可能有同名文件。 */
+    val id get() = key(address, file.name)
+}
+
+internal fun key(address: String, name: String) = "$address|$name"
+
+/** 多台背贴时会议和取回的归属规则（纯函数，便于单测）。 */
+internal object PenOwnership {
+    /** 会议能不能对当前连着的背贴发命令：只对这场会议用的那台。 */
+    fun commands(live: PenLive, connected: String?) = connected != null && (live.address == null || live.address == connected)
+
+    /** 下一条该处理的取回：本机已有副本的随时可以转写；否则只取当前连着的那台背贴上的（别的背贴的等它连上）。 */
+    fun next(syncs: List<PenSync>, connected: String?, hasCopy: (PenSync) -> Boolean): PenSync? =
+        syncs.firstOrNull { it.phase == SyncPhase.QUEUED && (hasCopy(it) || it.address == connected) }
+}
 
 /** 需要告诉用户、但不属于某条同步的结果。 */
 internal enum class PenNotice { NOT_STARTED }
@@ -90,6 +107,7 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
     private var attemptFor: RecorderAction? = null
 
     fun start() {
+        devices.owner = _state.value.live?.address
         scope.launch { devices.events.collect(::onEvent) }
         scope.launch { devices.state.collect(::onDevice) }
     }
@@ -99,7 +117,7 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
     /** 用背贴开始一场会议：只记下意图，由对账发出开始命令（背贴已在录就接管）。返回是否开始。 */
     fun begin(title: String = MeetingStore.defaultTitle(System.currentTimeMillis())): Boolean {
         if (_state.value.live != null || devices.state.value.device == null) return false
-        setLive(PenLive(title, System.currentTimeMillis()))
+        setLive(PenLive(title, System.currentTimeMillis(), address = devices.state.value.device?.address))
         _state.update { it.copy(notice = null) }
         DeviceService.sync(app)
         reconcile(devices.state.value)
@@ -135,8 +153,8 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
         _state.value = PenMeetingState()
     }
 
-    fun retry(name: String) {
-        _state.update { s -> s.copy(syncs = s.syncs.map { if (it.file.name == name && it.phase == SyncPhase.FAILED) it.copy(phase = SyncPhase.QUEUED, failure = null) else it }) }
+    fun retry(id: String) {
+        _state.update { s -> s.copy(syncs = s.syncs.map { if (it.id == id && it.phase == SyncPhase.FAILED) it.copy(phase = SyncPhase.QUEUED, failure = null) else it }) }
         kick()
     }
 
@@ -144,14 +162,26 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
 
     private fun onEvent(event: DeviceEvent) {
         // 背贴停止录音：如果正是这场会议的录音，立即收尾（不必等下一次状态比对）。
+        if (event is DeviceEvent.Forgotten) return forgotten(event.address)
         val live = _state.value.live ?: return
-        if (event is DeviceEvent.RecordingStopped && live.recorded) closeLive(event.file ?: live.file)
+        // 只认这场会议那台背贴的停止
+        if (event is DeviceEvent.RecordingStopped && live.recorded && PenOwnership.commands(live, devices.state.value.device?.address))
+            closeLive(event.file ?: live.file)
+    }
+
+    /** 背贴被移除：它上面还没取回的录音取不到了，从队列里去掉（本机已有副本的照常转写）。 */
+    private fun forgotten(address: String) {
+        _state.update { s -> s.copy(syncs = s.syncs.filter { it.address != address || it.phase == SyncPhase.TRANSCRIBING || it.phase == SyncPhase.WAITING_TRANSCRIBE || localCopy(it).exists() }) }
     }
 
     private fun reconcile(device: DeviceState) {
-        val live = _state.value.live ?: return
+        var live = _state.value.live ?: return
         val recorder = device.recorder ?: return
         if (!device.connected || device.operation != null || recorder.switchingTo != null) return
+        val here = device.device?.address
+        // 别的背贴连上了：这场会议的背贴不在，什么也不做，等它回来
+        if (!PenOwnership.commands(live, here)) return
+        if (live.address == null && here != null) { live = live.copy(address = here); setLive(live) }
         if (recorder.mode != RecorderMode.IDLE) {
             // 背贴在录：认作这场会议的录音（包括用户先按了键再点开始）。
             if (!live.recorded || (live.file == null && recorder.file != null)) setLive(live.copy(recorded = true, file = recorder.file ?: live.file))
@@ -180,16 +210,17 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
     private fun closeLive(file: String?) {
         val live = _state.value.live ?: return
         attemptFor = null
-        if (file != null) {
-            titles = titles + (file to live.title)
-            starts = starts + (file to live.startedAt)
-            if (!live.hidden) liveFiles = liveFiles + file
+        val address = live.address ?: devices.state.value.device?.address
+        if (file != null && address != null) {
+            titles = titles + (key(address, file) to live.title)
+            starts = starts + (key(address, file) to live.startedAt)
+            if (!live.hidden) liveFiles = liveFiles + key(address, file)
         } else if (live.recorded) {
-            unclaimed = live
+            unclaimed = live.copy(address = address)
         }
         setLive(null)
         // 设备层停止后会自动刷新列表，onDevice 里比对入队；这里再主动读一次，避免列表晚到。
-        scope.launch { delay(1500); if (file != null && _state.value.syncs.none { it.file.name == file }) devices.listFiles() }
+        scope.launch { delay(1500); if (file != null && address != null && _state.value.syncs.none { it.id == key(address, file) }) devices.listFiles() }
     }
 
     private fun onDevice(device: DeviceState) {
@@ -197,7 +228,7 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
         val op = device.operation
         _state.update { s ->
             s.copy(syncs = s.syncs.map {
-                if (it.phase == SyncPhase.DOWNLOADING && op?.task == Task.DOWNLOAD && op.file == it.file.name) it.copy(progress = op.progress) else it
+                if (it.phase == SyncPhase.DOWNLOADING && op?.task == Task.DOWNLOAD && op.file == it.file.name && device.device?.address == it.address) it.copy(progress = op.progress) else it
             })
         }
         reconcile(device)
@@ -205,30 +236,34 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
         val files = device.files ?: return
         if (!device.connected) return
         // 结束时不知道文件名（例如断开期间在背贴上按键结束）：认领会议开始后最新的一条录音。
-        unclaimed?.let { live ->
+        unclaimed?.takeIf { it.address == null || it.address == address }?.let { live ->
             files.filter { it.time >= live.startedAt - 60_000 && !devices.store.isSynced(address, it) }.maxByOrNull { it.time }?.let { f ->
-                titles = titles + (f.name to live.title)
-                starts = starts + (f.name to live.startedAt)
+                titles = titles + (key(address, f.name) to live.title)
+                starts = starts + (key(address, f.name) to live.startedAt)
                 unclaimed = null
             }
         }
-        // 第一次读到这台设备的列表：已有录音记为已见，不自动转写历史录音（会议录的除外）。
-        if (devices.store.baseline(address, files.filter { it.name !in titles })) return
-        val policy = devices.store.penButton
-        val recording = device.recorder?.takeIf { it.mode != RecorderMode.IDLE }?.file ?: _state.value.live?.file
-        val queued = _state.value.syncs.map { it.file.name }.toSet()
+        // 会议记下的标题、开始时间按「背贴 + 文件名」；旧版本只按文件名，也认
         val known = titles
-        val unsynced = files.filter { it.name !in queued && it.name != recording && it.size > 0 && !devices.store.isSynced(address, it) }
-        val fresh = unsynced.filter { it.name in known || policy == PenButtonPolicy.IMPORT }
-        // 策略为「不处理」时录的按键录音记为已见：之后再打开自动转写，也不会把积压的旧录音一下子全转了。
-        if (policy == PenButtonPolicy.NONE) devices.store.markSeen(address, unsynced.filter { it.name !in known })
-        if (fresh.isEmpty()) return kick()
         val begun = starts
         val shown = liveFiles
+        fun title(name: String) = known[key(address, name)] ?: known[name]
+        // 第一次读到这台设备的列表：已有录音记为已见，不自动转写历史录音（会议录的除外）。
+        if (devices.store.baseline(address, files.filter { title(it.name) == null })) return
+        val policy = devices.store.penButton
+        val live = _state.value.live?.takeIf { it.address == null || it.address == address }
+        val recording = device.recorder?.takeIf { it.mode != RecorderMode.IDLE }?.file ?: live?.file
+        val queued = _state.value.syncs.filter { it.address == address }.map { it.file.name }.toSet()
+        val unsynced = files.filter { it.name !in queued && it.name != recording && it.size > 0 && !devices.store.isSynced(address, it) }
+        val fresh = unsynced.filter { title(it.name) != null || policy == PenButtonPolicy.IMPORT }
+        // 策略为「不处理」时录的按键录音记为已见：之后再打开自动转写，也不会把积压的旧录音一下子全转了。
+        if (policy == PenButtonPolicy.NONE) devices.store.markSeen(address, unsynced.filter { title(it.name) == null })
+        if (fresh.isEmpty()) return kick()
         _state.update { s ->
             s.copy(syncs = s.syncs + fresh.map {
-                val time = begun[it.name] ?: it.time.takeIf { t -> t > 0 }
-                PenSync(address, it, known[it.name] ?: MeetingStore.defaultTitle(time ?: System.currentTimeMillis()), time, fromLive = it.name in shown)
+                val k = key(address, it.name)
+                val time = (begun[k] ?: begun[it.name]) ?: it.time.takeIf { t -> t > 0 }
+                PenSync(address, it, title(it.name) ?: MeetingStore.defaultTitle(time ?: System.currentTimeMillis()), time, fromLive = k in shown || it.name in shown)
             })
         }
         kick()
@@ -241,27 +276,33 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
         DeviceService.sync(app)
         worker = scope.launch {
             while (true) {
-                val next = _state.value.syncs.firstOrNull { it.phase == SyncPhase.QUEUED } ?: break
-                // 本机已有取回的副本就不需要连接；否则等连上后 onDevice 再 kick。
-                if (!localCopy(next).exists() && !devices.state.value.connected) break
-                runCatching { syncOne(next) }.onFailure { fail(next.file.name, SyncFailure.FETCH) }
+                // 本机已有取回的副本就不需要连接；否则只取当前连着的那台背贴上的，别的等它连上后 onDevice 再 kick。
+                val connected = devices.state.value.takeIf { it.connected }?.device?.address
+                val next = PenOwnership.next(_state.value.syncs, connected) { localCopy(it).exists() } ?: break
+                runCatching { syncOne(next) }.onFailure { fail(next.id, SyncFailure.FETCH) }
             }
             DeviceService.sync(app)
         }
     }
 
-    private fun localCopy(item: PenSync) = File(File(app.filesDir, "pen-sync"), item.file.name.substringAfterLast('/'))
+    /** 本机副本：按背贴分开存（旧版本按文件名存在根目录的也认）。 */
+    private fun localCopy(item: PenSync): File {
+        val dir = File(app.filesDir, "pen-sync")
+        val name = item.file.name.substringAfterLast('/')
+        return File(dir, name).takeIf { it.exists() } ?: File(File(dir, item.address.filter { it.isLetterOrDigit() }), name)
+    }
 
     private suspend fun syncOne(item: PenSync) {
         val name = item.file.name
+        val id = item.id
         val copy = localCopy(item)
         if (!copy.exists()) {
-            set(name) { it.copy(phase = SyncPhase.DOWNLOADING, progress = 0f) }
-            val pulled = devices.pullWhenFree(name)
+            set(id) { it.copy(phase = SyncPhase.DOWNLOADING, progress = 0f) }
+            val pulled = devices.pullWhenFree(name, item.address)
             if (pulled == null) {
-                // 断开：回到队列等重连；连着却失败：标失败让用户重试。
-                if (devices.state.value.connected) fail(name, SyncFailure.FETCH)
-                else set(name) { it.copy(phase = SyncPhase.QUEUED, progress = null) }
+                // 断开或换成了别的背贴：回到队列等它连上；连着这台却失败：标失败让用户重试。
+                if (devices.state.value.connected && devices.state.value.device?.address == item.address) fail(id, SyncFailure.FETCH)
+                else set(id) { it.copy(phase = SyncPhase.QUEUED, progress = null) }
                 return
             }
             // 先写临时文件再改名：进程中途被杀不会留下半个副本。
@@ -275,28 +316,28 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
                 check(part.renameTo(copy))
             }
         }
-        set(name) { it.copy(phase = SyncPhase.WAITING_TRANSCRIBE, progress = null) }
+        set(id) { it.copy(phase = SyncPhase.WAITING_TRANSCRIBE, progress = null) }
         // 转写是单任务：等手机正在开的会或别的导入结束。
         while (MeetingController.busy) delay(1000)
         runCatching { MeetingService.startImport(app, Uri.fromFile(copy), item.title, null, item.startedAt) }
-            .onFailure { return fail(name, SyncFailure.TRANSCRIBE) }
-        set(name) { it.copy(phase = SyncPhase.TRANSCRIBING) }
+            .onFailure { return fail(id, SyncFailure.TRANSCRIBE) }
+        set(id) { it.copy(phase = SyncPhase.TRANSCRIBING) }
         // 等导入真正开始（音频进入会议目录）：之后即使转写失败，也能在会议详情里重新转写，背贴上的这条算已同步。
         val began = withTimeoutOrNull(15000L) { while (!MeetingController.busy) delay(200); true } == true
-        if (!began) return fail(name, SyncFailure.TRANSCRIBE)
+        if (!began) return fail(id, SyncFailure.TRANSCRIBE)
         devices.store.markSynced(item.address, item.file)
-        titles = titles - name
-        starts = starts - name
-        liveFiles = liveFiles - name
+        titles = titles - id - name
+        starts = starts - id - name
+        liveFiles = liveFiles - id - name
         while (MeetingController.busy) delay(1000)
         copy.delete()
-        _state.update { s -> s.copy(syncs = s.syncs.filter { it.file.name != name }) }
+        _state.update { s -> s.copy(syncs = s.syncs.filter { it.id != id }) }
     }
 
-    private fun fail(name: String, failure: SyncFailure) = set(name) { it.copy(phase = SyncPhase.FAILED, progress = null, failure = failure) }
+    private fun fail(id: String, failure: SyncFailure) = set(id) { it.copy(phase = SyncPhase.FAILED, progress = null, failure = failure) }
 
-    private fun set(name: String, change: (PenSync) -> PenSync) =
-        _state.update { s -> s.copy(syncs = s.syncs.map { if (it.file.name == name) change(it) else it }) }
+    private fun set(id: String, change: (PenSync) -> PenSync) =
+        _state.update { s -> s.copy(syncs = s.syncs.map { if (it.id == id) change(it) else it }) }
 
     // ---------- 持久化（进程被杀后恢复） ----------
 
@@ -316,23 +357,27 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
 
     /** 结束时文件名未知、待从列表认领的会议。 */
     private var unclaimed: PenLive?
-        get() = prefs.getString("unclaimed", null)?.let { JSONObject(it) }?.let { PenLive(it.getString("title"), it.getLong("startedAt"), recorded = true) }
+        get() = prefs.getString("unclaimed", null)?.let { JSONObject(it) }?.let {
+            PenLive(it.getString("title"), it.getLong("startedAt"), it.optString("address").ifEmpty { null }, recorded = true)
+        }
         set(value) = prefs.edit().apply {
-            if (value == null) remove("unclaimed") else putString("unclaimed", JSONObject().put("title", value.title).put("startedAt", value.startedAt).toString())
+            if (value == null) remove("unclaimed")
+            else putString("unclaimed", JSONObject().put("title", value.title).put("startedAt", value.startedAt).put("address", value.address ?: "").toString())
         }.apply()
 
     private fun setLive(live: PenLive?) {
         prefs.edit().apply {
             if (live == null) remove("live")
             else putString("live", JSONObject().put("title", live.title).put("startedAt", live.startedAt).put("recorded", live.recorded)
-                .put("file", live.file ?: "").put("stopping", live.stopping).toString())
+                .put("file", live.file ?: "").put("stopping", live.stopping).put("address", live.address ?: "").toString())
         }.apply()
         _state.update { it.copy(live = live) }
+        devices.owner = live?.address
     }
 
     private fun restoreLive(): PenLive? {
         val json = prefs.getString("live", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
-        return PenLive(json.getString("title"), json.getLong("startedAt"), json.optBoolean("recorded"),
-            json.optString("file").ifEmpty { null }, json.optBoolean("stopping"))
+        return PenLive(json.getString("title"), json.getLong("startedAt"), json.optString("address").ifEmpty { null },
+            json.optBoolean("recorded"), json.optString("file").ifEmpty { null }, json.optBoolean("stopping"))
     }
 }
