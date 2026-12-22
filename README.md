@@ -1,370 +1,330 @@
-# 4Hz Meeting · 多人会议转写
+<div align="center">
 
-开会时自动分辨谁在说话，按人出文字；注册过声纹的人开会时直接按名字显示。提供**安卓 App** 和**网页版**两种客户端。
+# 4Hz Meeting
 
-- 每个人说满约 2 秒清晰的话，就开始按人出文字；同一句话只出现在一个人名下。
-- 可以用手机麦克风，也可以接录音笔、领夹麦、录音背贴等 USB 设备或蓝牙耳机收音。
-- 录音和文字保存在本机：可以回放（点一句从这句播）、改某句的归属、导出文字。
-- 导入录音：已有的录音文件按原速走同一条转写链路，用时等于录音时长。
-- 会议总结（安卓）：配置一个或多个自己的大模型（OpenAI 兼容接口），按模板生成纪要、待办、简报等；模板可以自建，可以会后自动总结，也可以随时手动换模板、换模型再生成。
-- 声纹：在「声纹管理」里注册常来开会的人，开会前点「选择声纹」，选中的人一开口就按名字显示。
+**Multi-speaker meeting transcription that tells who said what — on Android and in the browser.**
 
-> 本仓库只有客户端。分人和转写由托管的**多人会议转写服务**完成，服务端暂不开源，使用前需要 API Key（见「获取 API Key」）。
+**English** · [简体中文](README.zh-CN.md)
 
----
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg)](#android-app)
+[![Release](https://img.shields.io/github/v/release/amphionspace/4hz-meeting)](https://github.com/amphionspace/4hz-meeting/releases/latest)
 
-## 目录
+</div>
 
-1. [整体流程](#整体流程)
-2. [选哪个客户端](#选哪个客户端)
-3. [安卓 App：安装和使用](#安卓-app安装和使用)
-4. [安卓 App：打包](#安卓-app打包)
-5. [网页版：运行和使用](#网页版运行和使用)
-6. [文件夹结构](#文件夹结构)
-7. [数据去向](#数据去向)
-8. [获取 API Key](#获取-api-key)
-9. [测试](#测试)
-10. [常见问题](#常见问题)
+4Hz Meeting records a meeting, separates the speakers and produces a transcript grouped by person. People who have enrolled a voiceprint show up by name. Recordings and transcripts stay on your device.
 
----
+This repository contains the **clients only**: an Android app and a web app with a small local server. Speaker separation and transcription run on the hosted **4Hz multi-speaker transcription service**, which is not open source. You need an API key to use it (see [Getting an API key](#getting-an-api-key)).
 
-## 整体流程
+## Contents
+
+- [Highlights](#highlights)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Android app](#android-app)
+- [Web app](#web-app)
+- [Configuration](#configuration)
+- [Building from source](#building-from-source)
+- [Project structure](#project-structure)
+- [Data and privacy](#data-and-privacy)
+- [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Highlights
+
+- **Transcripts by speaker.** Once someone has spoken about 2 seconds of clear speech, their words appear under their own label. Each sentence belongs to exactly one person.
+- **Voiceprints.** Enroll regular attendees once; select them before a meeting and they are shown by name as soon as they speak.
+- **Any microphone.** Phone microphone, USB recorders and lavalier mics, wired or Bluetooth headsets, or the AI PEN Bluetooth recorder.
+- **Recorder-first meetings.** With an AI PEN recorder connected, meetings are recorded on the recorder and fetched and transcribed automatically when they end.
+- **Find what was said.** Search across every meeting, jump to the sentence and play exactly that part of the recording.
+- **Import recordings.** Existing audio files (m4a, mp3, wav, …) go through the same pipeline.
+- **Summaries with your own model.** Generate minutes, action items or briefs with any OpenAI-compatible model you configure, from built-in or custom templates.
+- **Local-first.** Audio and transcripts are stored on the device. Keys are encrypted with Android Keystore or kept by the local server, never in the web page.
+
+## How it works
 
 ```
- 收音设备                    客户端                                   转写服务（托管）
-┌──────────────┐   PCM    ┌───────────────────────────────┐  WebSocket  ┌──────────────────┐
-│ 手机麦克风     │ 16 kHz  │ 安卓 App（直连）                 │ ──音频帧──▶ │ 分人、注册声纹、   │
-│ 录音笔 / 背贴  │ ──────▶ │   或                            │             │ 按人转写          │
-│ USB / 蓝牙麦   │         │ 网页 ──▶ 本机小服务（持有 Key）   │ ◀──事件──── │                  │
-│ 导入的录音文件 │         └───────────────────────────────┘             └──────────────────┘
-└──────────────┘                     │
-                                     ▼
-              界面：按人出字、说话人列表 → 结束后保存录音和文字
+ Audio source                 Client                                       Transcription service (hosted)
+┌────────────────────┐ PCM  ┌──────────────────────────────────────┐  WebSocket  ┌────────────────────────┐
+│ Phone microphone   │16 kHz│ Android app (connects directly)      │ ── audio ─▶ │ Speaker separation,    │
+│ USB / Bluetooth mic│ ───▶ │   or                                 │             │ voiceprint matching,   │
+│ AI PEN recorder    │      │ Browser ─▶ local server (holds key)  │ ◀─ events ─ │ per-speaker transcripts│
+│ Imported file      │      └──────────────────────────────────────┘             └────────────────────────┘
+└────────────────────┘                     │
+                                           ▼
+                 Live transcript by speaker → saved recording, transcript and summary
 ```
 
-一场会议的步骤：
+1. **Start.** The client opens a streaming session. Voiceprints selected for this meeting are matched on the server.
+2. **During the meeting.** Audio is streamed in real time, one 100 ms frame at a time. The service sends back unattributed live text, preliminary speaker turns, and final per-speaker transcripts once each person is enrolled (about 2 seconds of speech).
+3. **End.** The client sends `stop` and waits for the last sentences (up to 3 minutes; you can skip the wait). The recording and transcript are saved locally.
+4. **Afterwards.** If automatic summaries are on, a summary is generated with your default template and model.
 
-1. **开始**：客户端连上转写服务。开会前选了声纹的话，服务端按声纹认出这些人。
-2. **会中**：音频每 100 ms 发一帧，按实时速度推送。服务端陆续返回各种事件：
-   - 不分人的实时文字（界面显示「正在听…」）
-   - 初步分人结果
-   - 某个人攒够约 2 秒声音后完成注册，之后他说的话按人出定稿
-   - 认出选中声纹的人，直接显示名字
-3. **结束**：客户端发出结束信号后，等服务端把最后几句处理完，最多等 3 分钟，也可以选择不等直接保存。录音和文字存到本机。
-4. **会后**：打开了「会后自动总结」的话，再用默认模板和大模型生成一份总结。
+Protocol details for client developers: [docs/protocol.md](docs/protocol.md).
 
-协议细节见 [docs/protocol.md](docs/protocol.md)。
+## Quick start
 
-## 选哪个客户端
-
-| | 安卓 App | 网页版 |
+| | Android app | Web app |
 |---|---|---|
-| 适合 | 现场开会、外接录音笔或背贴、锁屏后台录音 | 电脑上开会、在电脑上整理会议记录 |
-| 运行方式 | 装 APK，直接连转写服务 | 本机跑一个 Python 小服务，用 Chrome / Edge 打开 |
-| Key 保存在 | 手机里，用 Android Keystore 加密 | 电脑上的 `~/.4hz-meeting/keys/` |
-| 收音设备 | 手机麦克风、USB 设备、有线 / 蓝牙耳机 | 电脑能识别的麦克风 |
+| Best for | Meetings in the room, external recorders, recording with the screen locked | Meetings at your computer, reviewing transcripts |
+| How it runs | Install the APK; it talks to the service directly | Run a small Python server locally, open it in Chrome or Edge |
+| Where the key lives | On the phone, encrypted with Android Keystore | On the computer, in `~/.4hz-meeting/keys/` |
+| Audio input | Phone mic, USB devices, wired/Bluetooth headsets, AI PEN | Any microphone the computer recognizes |
 
----
+**Android:** download the latest APK from [Releases](https://github.com/amphionspace/4hz-meeting/releases/latest), install it, enter your API key and tap **Start meeting**.
 
-## 安卓 App：安装和使用
+**Web:**
 
-系统要求：Android 8.0 及以上。
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python server/server.py        # then open http://127.0.0.1:18765/
+```
 
-### 安装
+## Android app
 
-1. 把 APK 发到手机上（微信、飞书、数据线都可以），点开安装。系统提示「未知来源」时，允许这一次安装。
-2. 或者用电脑安装：手机打开 USB 调试，然后运行 `adb install -r 4Hz-meeting-x.y.z.apk`。部分品牌（vivo、OPPO、小米等）会在手机上弹确认框，要先解锁手机，再点「继续安装」。
-3. 最新版本在 [GitHub Releases](https://github.com/amphionspace/4hz-meeting/releases/latest) 下载。装好后有新版本时，App 首页会提示，覆盖安装即可，会议记录保留。0.3.1 及更早的版本用的是调试证书，升级到 0.3.2 时要先卸载旧版。
+Requires Android 8.0 or later. The app UI is in Chinese.
 
-### 设置一览
+### Install
 
-首页右上角可导入录音，底部可切换「会议」「我的」或开始会议。「我的」按「转写 / 录音 / 智能 / 其他」分组，每行写着当前状态，点进去修改：
+- Copy the APK to the phone and open it. Allow installation from this source when asked.
+- Or install from a computer with USB debugging enabled: `adb install -r 4Hz-meeting-x.y.z.apk`. Some vendors (vivo, OPPO, Xiaomi, …) show a confirmation on the phone; unlock it and confirm.
+- When a new version is available the home screen tells you. Install it over the old one; meetings are kept. Versions 0.3.1 and earlier were signed with a debug certificate and must be uninstalled before upgrading.
 
-| 入口 | 内容 |
+### First run
+
+1. Open the app, read the privacy note and enter your **API key** on the *Connect* screen. The service address rarely needs changing.
+2. Tap **Test and save**.
+3. Allow the microphone and notification permissions when asked. Without notifications you cannot see recording progress while the screen is locked.
+
+### Recording a meeting
+
+1. Tap **Start meeting**. The bar above the button says what will record: the phone or the AI PEN recorder.
+2. Labels *Speaker 1, 2, …* appear as each person is enrolled. You can rename a speaker for this meeting, or merge two labels that are the same person.
+3. Switch between **Conversation** (everything in time order) and **By person** (one page per person in portrait, one column per person in landscape). Speech that could not be attributed is kept under *Unconfirmed speaker*.
+4. Recording continues with the screen locked or the app in the background; the notification shows the duration and has a stop button.
+5. Tap **End**. The last sentences are processed, then the meeting is saved and opened.
+
+### Audio input devices
+
+Connect a USB recorder, lavalier mic or headset, then choose it in *Me → Recording → Input device*. The choice is remembered. If the device disconnects mid-meeting, recording falls back to the phone microphone without a gap and switches back when it reconnects. Bluetooth headsets use the call audio path, so quality is lower than USB.
+
+### AI PEN Bluetooth recorder
+
+Supports recorders that speak the AI PEN protocol (tested with firmware 1.2.5).
+
+1. **Pair once.** Press the recorder's button to wake it, open *Me → Devices → Search*, allow the nearby-devices permission and connect. From then on the app waits for the recorder in the background: press its button and it reconnects within about a second.
+2. **Start a meeting.** With the recorder connected, **Start meeting** records on the recorder. The meeting screen shows the recorder's timer and level, with pause, resume and end. If the recorder is asleep, the app asks you to press its button and starts as soon as it connects.
+3. **End.** The recording is fetched over Bluetooth and transcribed automatically. The home screen shows progress (waiting, fetching, transcribing, failed with retry). Files are never deleted from the recorder.
+4. **Recordings made with the button.** Recordings started on the recorder itself are fetched and transcribed automatically the next time it connects. Turn this off in *Devices → Device settings → Auto-transcribe button recordings*. Recordings already on the recorder when it was first paired are not transcribed automatically; download them from the device page if you need them.
+5. The recorder sleeps after about 5 minutes without activity. If it walks out of range during a meeting, it keeps recording; you can end the meeting anyway and the app stops and fetches the recording when it reconnects.
+
+The device page is shared with the web app (`web/device/`). In Chrome with Web Bluetooth (HTTPS or localhost) you can connect a recorder from *Settings → Devices*, download recordings and import them.
+
+### Voiceprints
+
+With the service connected, open *Me → Voiceprints* and record three short single-speaker clips, or import about 18 seconds of clean speech. You can also enroll a speaker from a meeting's detail page. **Get the person's consent first:** the service stores the name and enrollment audio under your API key. Before a meeting or an import, tap **Select voiceprints** (up to 8 people); the selection applies to the next session only.
+
+### Finding and replaying what was said
+
+- **Search all meetings:** tap the search icon on the home screen. Matching ignores case and full-width/half-width differences. Results show the meeting, speaker, time and a snippet; tap one to open the meeting at that sentence and play only that sentence.
+- **Search within a meeting:** tap the search icon on the detail page, step through matches, and tap **Play this sentence**.
+- **Replay:** tap any sentence to play from there. Long-press a sentence to play only that sentence, copy it, assign it to another speaker or rename the speaker.
+- **Re-transcribe** a meeting whose transcript is incomplete, and **export** the transcript as text.
+
+### Importing recordings
+
+Tap **Import recording** and pick an audio file (up to 3 hours per file on the preview service). You can rename the meeting and request a summary when it finishes. Files are transcribed at real-time speed, so a 30-minute file takes about 30 minutes. You can leave the progress screen; progress stays in the notification.
+
+### Summaries
+
+Summaries are generated by a large language model **you** configure; the app calls it directly and the transcription service is not involved.
+
+1. **Add a model** in *Me → Models*. Pick a provider preset (DeepSeek, Qwen, Kimi, GLM, Doubao, SiliconFlow, OpenAI, OpenRouter) and enter its key, or choose *Custom* for a relay or self-hosted OpenAI-compatible endpoint. Common address mistakes are corrected automatically, and the model list can be fetched from the endpoint. Tap **Test** before saving.
+2. **Templates:** four built-in templates (minutes, action items, brief, customer call) plus your own. Write the sections you want as `## Heading`; the meeting title, time, speakers and full transcript are appended automatically.
+3. **Automatic summaries** run after every saved meeting, including imports. You can also generate more summaries from the detail page with any template and model.
+
+Long meetings are summarized in chunks and then merged. Errors explain the cause (invalid key, wrong model name, timeout) and offer a retry.
+
+## Web app
+
+Requires Python 3.10+ and Chrome or Edge.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python server/server.py        # then open http://127.0.0.1:18765/
+```
+
+Enter your API key in *Me → Service and keys*. It is stored on the computer in `~/.4hz-meeting/keys/`, never in the browser.
+
+**Why a local server?** Browser WebSockets cannot send an authorization header, so putting the key in the page would expose it to anyone who opens the page. The local server keeps the key and relays audio to the service. It listens on `127.0.0.1` only and checks the Host and Origin headers.
+
+The web app offers the same core flow: record, import, browse past meetings, merge speaker labels, reassign sentences, and recognize names with your own model.
+
+## Configuration
+
+### Service environments
+
+| Environment | Streaming address |
 |---|---|
-| 转写服务 | API Key 和服务地址，显示是否已配置 |
-| 录音与热词 | 选录音笔或背贴等收音设备；全局热词（最多 30 个）；录音时是否常亮 |
-| 设备管理 | 连接录音背贴，查看电量、存储和录音状态，控制录音和下载文件 |
-| 声纹管理 | 使用当前 4Hz 服务注册、改名、删除声纹，选择下次识别的人员 |
-| 大模型 | 添加、编辑、删除大模型 |
-| 会议总结 | 会后自动总结、默认模板和模型、模板管理 |
-| 数据与隐私 | 数据去向说明、清除本机所有数据 |
-| 关于 | 版本、构建号、代码提交号、构建时间、检查更新、更新记录、复制版本信息、源码 |
+| Preview (Android default) | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Test | `wss://solution.test.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Production | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
 
-### 第一次使用
+Each environment issues its own keys. On Android, change the address in *Me → Transcription service → Change address*; voiceprints follow the service, existing meetings are kept.
 
-Android 默认连接国内 Preview。在「我的 → 转写服务 → 修改地址」可填写测试服务 `wss://solution.test.fourhz.cn/v1/multi-speaker-separation/realtime` 或正式服务 `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime`，使用对应环境签发的密钥测试并保存。切换成功后，声纹库跟随转写服务，原有会议保留。标有「待核对」的文字来自相邻片段中重复出现、定稿为空的暂稿，请回听原音确认。
+### Web server environment variables
 
-1. 打开 App，看完说明后进入「连接服务」，填入 API Key。转写服务地址一般不用改。
-2. 点「测试并保存」，提示连接成功即可。
-3. 第一次开会时，系统会请求麦克风和通知权限，都要允许：
-   - 没有麦克风权限就录不了音。
-   - 没有通知权限，锁屏后就看不到录音进度。
+| Variable | Purpose | Default |
+|---|---|---|
+| `FOURHZ_STREAM_KEY` | API key for the transcription service | — |
+| `FOURHZ_STREAM_URL` | Streaming address | `wss://playground.amphion.top/speaker-enroll/v1/stream?sample_rate=16000` |
+| `FOURHZ_PORT` | Local port | `18765` |
+| `FOURHZ_SETTINGS_DIR` | Directory for settings and keys | `~/.4hz-meeting` |
 
-### 蓝牙录音背贴与声纹
+To use the Solution service from the web app, set `FOURHZ_STREAM_URL` to one of the addresses above. Keys saved in the page are kept per address; if you pass a key through the environment, set the address with it.
 
-Android 只分发一个「4Hz 会议」安装包。不同录音设备的协议兼容都集成在同一个应用里。网页版与 Android 共用 `web/device/` 下的设备管理页面。在支持 Web Bluetooth 的 Chrome 中通过 HTTPS 或本机地址访问，打开「设置 → 设备管理」连接背贴。下载后点「导入会议」，按首页的实时转写开关选择转写或只保存原音。
+## Building from source
 
-1. 唤醒背贴，打开「我的 → 设备管理 → 搜索背贴」，允许附近设备权限，选择设备连接。当前支持 AI PEN 协议。连接成功后，返回会议页仍可保持连接。断开后可在「我的设备」重新连接或移除本机记录。
-2. 录音保存在背贴上。停止后可下载，下载完成时会关闭背贴热点。手机支持解码的录音可保存并导入转写，其他格式可保存原文件。
-3. 连接 4Hz 转写服务后，进入「我的 → 声纹管理」录制三段单人语音或导入一段约 18 秒的清晰录音。也可在会议详情右上角选择「注册说话人声纹」。取得本人同意后确认注册，服务端会保存姓名和注册音频，使用当前密钥管理。
-4. 首页或导入页点「选择声纹」，最多选 8 人，选择仅对下一场会议或导入生效。未选择时不比对声纹，说话人按默认名显示。
+### Android
 
-### 选收音设备（录音笔、背贴等）
-
-1. 用 USB-C 线或转接头把录音笔、领夹麦、录音背贴连到手机上。也可以连蓝牙耳机。
-2. 进入「我的 → 收音设备 → 更换」，选中这台设备。选好后会记住，以后每场会议默认都用它。
-3. 开会时，状态栏下方会显示「收音：设备名 ›」，这是实际在用的设备。点一下可以在会中换成别的设备。
-
-几种情况的处理：
-
-- **选「自动」**：交给系统决定。插上 USB 设备或耳机时，系统一般会自动切过去。
-- **设备会中断开**：自动改用手机麦克风，录音不中断，并提示「所选收音设备已断开」；重新连上后自动切回。
-- **用蓝牙耳机**：会走通话链路，音质不如 USB 设备，录音期间耳机处于通话模式。多人会议建议用 USB 设备或手机麦克风。
-
-### 开会
-
-1. 在「会议」页点「开始会议」，就开始录音和转写。
-2. 每个人说满约 2 秒后，顶部会出现「说话人 1、2…」。
-3. 会中可以对说话人做这些操作：
-   - **改名字**：点说话人，只改这场会议里的显示名。
-   - **合并**：同一个人被分成了两个编号时，把它们合成一个。
-4. **换查看方式**：有两位以上说话人后，文字上方有「对话 / 分人」切换，会后详情里也一样，App 会记住你上次选的。
-   - 对话：所有人的话按时间排在一起。
-   - 分人：每个人的话单独显示。竖屏一人一页，左右滑或点上方名字切换；横屏或平板一人一栏并排，同时更新。没认出是谁的话单独放在「未确认说话人」里，不会丢。
-5. 锁屏或切到后台都会继续录，通知栏能看到时长，也能直接从通知栏结束。
-6. 点「结束」后整理最后几句话，整理完自动保存，并进入会议详情。
-
-### 会议总结
-
-总结由你自己配置的大模型生成，App 直接调用它的接口，转写服务不参与。
-
-1. **添加大模型**：在「我的 → 大模型 → 添加大模型」里操作。
-   - **用官方服务**：先选服务商，内置 DeepSeek、通义千问、Kimi、智谱 GLM、豆包、硅基流动、OpenAI、OpenRouter。选好后接口地址和常用模型会自动填上，只要填 API Key。豆包要自己选模型。
-   - **用中转站或自建服务**：选「中转站 / 自定义」，填接口地址和 Key。地址按下面的规则自动容错：
-     - 多填的 `/chat/completions` 会自动去掉。
-     - 只填域名时，测试会自动补上 `/v1`。
-     - 填成官网网页地址时，会直接提示「返回的是网页，不是接口」。
-   - **模型**：点「选择模型」从接口拉取可用模型列表来选，也可以手动填。测试时如果接口要求填模型名，会自动拉取列表让你选。
-   - 填完点「测试」，显示「可以使用」后保存。可以添加多个，比如一个快的、一个效果好的。
-   - 出错时会带上服务商返回的原因，比如 Key 无效、余额不足、模型不存在。遇到不支持 temperature 或 max_tokens 参数的模型，会去掉这两个参数自动重试。
-2. **模板**：「我的 → 会议总结」里分「内置」和「我的模板」两组，每个模板写着适用场合，默认模板标「默认」。内置 4 个：会议纪要、待办清单、简报、客户沟通。
-   - 点开模板可以看它会包含哪些小节和完整要求，可以「设为默认模板」。
-   - 内置模板不能改，可以「复制并修改」；也可以「新建模板」。要求里用「## 标题」写出想要的小节（可以点「插入小节」），会议标题、时间、发言人和完整转写会自动附在后面。
-   - 改了没保存就返回时会先问一下。
-3. **自动总结**：打开「会后自动总结」，选好默认模型；用的是标「默认」的模板。每场会议（包括导入的录音）保存后会自动生成一份。
-4. **手动总结**：打开会议详情，切到「总结」页，点「生成总结」或「再生成一份」，选模板和模型。同一场会可以留多份不同模板、不同模型的总结。每份都可以复制、分享、删除。
-
-其他说明：
-- 生成一般要几十秒，可以离开详情页，生成好后会出现在「总结」页。
-- 失败时会写明原因，比如 Key 无效、地址或模型名不对、超时，点「重试」可以换模型再来。
-- 会议很长时，会先分段提炼要点，再合并成总结。
-
-### 导入录音
-
-1. 在「会议」页底部点「导入录音」，选一个音频文件（m4a、mp3、wav 等），Preview 单场最长 3 小时。
-2. 确认面板里会显示时长和预计用时，可以改会议名称，选择「转写完成后生成总结」并指定模板和大模型。配好大模型后，这个选项默认打开。
-3. 点「开始转写」后进入进度页：
-   - 显示百分比和剩余时间。
-   - 分「转写录音 → 整理最后几句 → 生成总结」三步。
-   - 列出已识别的说话人和最近几句定稿。
-   - 只显示已经分好人的句子，不会闪。
-4. 文件按原速转写，用时等于录音时长。可以点「后台继续」去做别的事，通知栏能看到进度。
-5. 完成后自动打开会议详情。如果选了总结，会直接停在「总结」页，等结果出来。
-
-### 会后
-
-- **回放**：在会议详情里点一句话，从这一句开始播放。
-- **改归属**：长按一句话，改成另一个人说的。
-- **导出**：导出整场会议的文字。
-- **分人看**：切到「分人」，每个人的话单独一页（横屏一人一栏），回放时各栏跟着播放位置走。
-- **改名字**：「分人」里长按名字，或长按一句话选「给…改名字」，只改这场会议里的显示名。
-- **重新转写**：转写不完整的会议可以重新转写。
-
----
-
-## 安卓 App：打包
-
-需要 JDK 17 或以上，以及 Android SDK（compileSdk 36、build-tools 36.0.0）。Gradle 会由 `gradlew` 自动下载。
+Requires JDK 17+ and the Android SDK (compileSdk 36, build-tools 36.0.0). `gradlew` downloads Gradle.
 
 ```bash
 cd android
-echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # 改成你的 SDK 位置（Windows 写 C\:\\Users\\…\\Android\\Sdk）
-./gradlew testDebugUnitTest            # 单元测试（含真实事件流回放）
-./gradlew assembleRelease              # 打包
-# 产物：app/build/outputs/apk/release/app-release.apk
+echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # your SDK location
+./gradlew testDebugUnitTest            # unit tests, including replays of real event streams
+./gradlew assembleRelease              # app/build/outputs/apk/release/app-release.apk
 ```
 
-> 工程路径里有中文等非 ASCII 字符时，部分 Gradle / aapt 版本会报错。可以把整个仓库复制到纯英文路径再打包，以便 Gradle 读取同级的 `web/device/` 和 `CHANGELOG.md`。
+> Some Gradle/aapt versions fail when the project path contains non-ASCII characters. Copy the whole repository to an ASCII path if that happens (the build reads `web/device/` and `CHANGELOG.md` from the repository root).
 
-### 打包参数
+Build properties (`-Pname=value` or `~/.gradle/gradle.properties`):
 
-在命令行用 `-P参数=值` 传入，或者写到 `~/.gradle/gradle.properties`：
-
-| 参数 | 作用 | 不传时 |
+| Property | Purpose | Default |
 |---|---|---|
-| `meeting.ENV` | `preview`、`test` 或 `production`，切换后使用对应环境的密钥 | `preview` |
-| `meeting.STREAM_URL` | App 里默认的转写服务地址（用户仍可在 App 里改） | 托管服务地址 |
-| `meeting.KEYSTORE` | 正式签名证书文件路径 | 用调试证书签名，只适合自测 |
-| `meeting.KEYSTORE_PASSWORD` / `meeting.KEY_ALIAS` / `meeting.KEY_PASSWORD` | 证书密码、别名、密钥密码 | — |
+| `meeting.ENV` | `preview`, `test` or `production` | `preview` |
+| `meeting.STREAM_URL` | Default service address (users can still change it) | Hosted service |
+| `meeting.KEYSTORE` | Release keystore path | Debug certificate (for local testing only) |
+| `meeting.KEYSTORE_PASSWORD` / `meeting.KEY_ALIAS` / `meeting.KEY_PASSWORD` | Keystore password, alias, key password | — |
+| `meeting.GIT_SHA` | Commit shown in *About* when building outside a git checkout | `git rev-parse` |
 
-### 正式签名（对外分发时必须做）
+The debug build also contains a simulated AI PEN recorder for testing without hardware; see [docs/device-architecture.md](docs/device-architecture.md). It is not included in release builds.
 
-调试证书签名的包可以安装使用，但不能上架应用市场。以后如果换成别的证书签名，用户也没法覆盖升级，只能卸载重装，本机的会议记录会跟着丢失。所以对外发之前，先生成自己的证书并**妥善保管**：
+### Signing and releasing
+
+Sign every public build with the same release key. Users cannot upgrade across signatures without uninstalling, which deletes their meetings.
 
 ```bash
 keytool -genkeypair -v -keystore meeting-release.jks -alias meeting \
         -keyalg RSA -keysize 2048 -validity 10000
 
 ./gradlew assembleRelease \
-  -Pmeeting.KEYSTORE=/绝对路径/meeting-release.jks \
+  -Pmeeting.KEYSTORE=/absolute/path/meeting-release.jks \
   -Pmeeting.KEYSTORE_PASSWORD=*** -Pmeeting.KEY_ALIAS=meeting -Pmeeting.KEY_PASSWORD=***
 ```
 
-证书文件和密码不要提交到仓库。证书一旦丢失，同一个包名就再也发不了升级包。
+Never commit the keystore or its passwords. If the key is lost, the package name can no longer receive updates.
 
-### 发新版本
+To release a version:
 
-1. 改 `android/app/build.gradle.kts` 里的 `versionCode`（每次加 1）和 `versionName`，在仓库根目录的 [CHANGELOG.md](CHANGELOG.md) 写上这一版改了什么。打包时它会进安装包，App 里「我的 → 关于 → 更新记录」可以看到。
-2. 先提交代码再打包。包里会记下代码提交号和构建时间，显示在「我的 → 关于」。工程不在 git 目录里时，用 `-Pmeeting.GIT_SHA=$(git rev-parse --short HEAD)` 传入。
-3. 用同一个证书打包，再把 APK 发给用户。覆盖安装后，本机的会议都会保留。
-4. 在 GitHub 发布：标签写 `v版本号`（如 `v0.3.2`），附上 APK，设为 Latest。App 的「检查更新」读的就是标为 Latest 的正式版本，草稿和预发布不会提示给用户。
+1. Bump `versionCode` (by 1) and `versionName` in `android/app/build.gradle.kts`, and describe the changes in [CHANGELOG.md](CHANGELOG.md). The changelog is bundled and shown in *Me → About → What's new*.
+2. Commit, then build. The commit and build time are shown in *About*.
+3. Publish a GitHub release tagged `vX.Y.Z` with the APK attached and mark it **Latest**. *Check for updates* reads the latest published release; drafts and pre-releases are ignored.
 
-用户反馈问题时，请他在「我的 → 关于」点「复制版本信息」一起发来。复制内容包括版本、构建号、提交号、构建时间、系统和机型。
+When reporting a problem, use *Me → About → Copy version info*; it includes version, build number, commit, build time, OS and device model.
 
-### 改品牌（可选）
+### Rebranding
 
-| 要改的 | 位置 |
+| What | Where |
 |---|---|
-| App 名 | `android/app/src/main/res/values/strings.xml` |
-| 包名 | `build.gradle.kts` 的 `applicationId`（改了就是另一个 App，和旧版不能互相覆盖安装） |
-| 图标 | `android/app/src/main/res/mipmap-*`、`drawable/` |
+| App name | `android/app/src/main/res/values/strings.xml` |
+| Package name | `applicationId` in `android/app/build.gradle.kts` (a new package is a different app) |
+| Icon | `android/app/src/main/res/mipmap-*`, `drawable/` |
 
-更多开发细节见 [android/README.md](android/README.md)，交互设计见 [docs/android-design.md](docs/android-design.md)。
-
----
-
-## 网页版：运行和使用
-
-需要 Python 3.10 及以上，以及 Chrome 或 Edge。
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python server/server.py        # 然后打开 http://127.0.0.1:18765/
-```
-
-第一次打开后，在「我的 → 服务与密钥」填入 API Key。Key 保存在电脑的 `~/.4hz-meeting/keys/`，不会进浏览器。也可以用环境变量配置：
-
-| 变量 | 作用 | 默认 |
-|---|---|---|
-| `FOURHZ_STREAM_KEY` | 转写服务 API Key | — |
-| `FOURHZ_STREAM_URL` | 转写服务流式地址 | `wss://playground.amphion.top/speaker-enroll/v1/stream?sample_rate=16000` |
-| `FOURHZ_PORT` | 本机端口 | `18765` |
-| `FOURHZ_SETTINGS_DIR` | 设置和 Key 的目录 | `~/.4hz-meeting` |
-
-本机服务只监听 `127.0.0.1`，并校验 Host / Origin，只接受本机页面的请求。
-
-网页使用 Solution 时，将 `FOURHZ_STREAM_URL` 设为 `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime`，按环境将主机改成 `solution.test.fourhz.cn` 或 `solution.fourhz.cn`，再启动本机服务。页面保存的 Solution 密钥按服务地址隔离。通过环境变量指定密钥时，请与地址一起设置。
-
-**为什么要本机小服务**：浏览器的 WebSocket 不能带鉴权头。如果把 Key 放进网页，任何打开页面的人都能拿到。所以由本机服务保管 Key，再把音频转发给转写服务。
-
-使用流程和安卓版一样：
-- 「开始录音」开会。
-- 「导入」转写已有的录音。
-- 「会议」看历史会议，详情里可以合并说话人标签、逐句调整归属、用大模型识别姓名。
-- 在录音栏里可以选麦克风。
-
----
-
-## 文件夹结构
+## Project structure
 
 ```
 4hz-meeting/
-├── README.md                 本文件：使用、打包、结构、流程
-├── LICENSE                   Apache-2.0
-├── requirements.txt          网页版本机服务的 Python 依赖
-├── version.json              网页版版本号
-│
-├── android/                  安卓 App（Kotlin + Jetpack Compose）
-│   ├── README.md             开发说明
-│   ├── build.gradle.kts / settings.gradle.kts / gradlew   构建脚本
-│   └── app/
-│       ├── build.gradle.kts  包名、版本号、签名、默认服务地址
-│       └── src/
-│           ├── main/java/ai/fourhz/meeting/
-│           │   ├── MainActivity.kt / MeetingApp.kt   入口、全局对象
-│           │   ├── audio/      收音：AudioSources（麦克风、导入文件解码重采样）、InputDevices（收音设备列表与切换）
-│           │   ├── stream/     StreamClient（WebSocket 收发、积压控制）、MeetingReducer（事件 → 界面状态）
-│           │   ├── service/    MeetingService（前台服务、通知栏）、MeetingController（一场会议的完整流程）
-│           │   ├── data/       Settings（设置、大模型列表和模板，Key 加密）、MeetingStore（会议 JSON + wav + 总结）、Voiceprints（声纹管理）
-│           │   ├── summary/    会议总结：SummaryModels（模型、模板、内置模板、提示词与长会议分段）、LlmClient（OpenAI 兼容接口）、SummaryJobs（后台生成）
-│           │   └── ui/         会议列表、会议中、详情（文字 / 总结）、设置（大模型、会议总结与模板、声纹管理）、收音设备选择
-│           ├── main/res/       图标、文案、备份规则
-│           └── test/           单元测试 + 真实事件流回放（resources/overlap-events.jsonl）
-│
-├── web/                      网页版前端（无构建步骤，原生 JS）
-│   ├── index.html / app.js   页面和总流程
-│   ├── transcription/        meeting-transcriber.js：事件 → 按人出字（规则与安卓 MeetingReducer 一致）；说话人分栏、大模型识别姓名、会后整理说话人
-│   ├── recording/            录音、麦克风选择、波形、说话人面板、草稿恢复
-│   ├── settings/             大模型、热词等设置
-│   ├── core/                 文字节奏、通知等通用模块
-│   └── styles/               样式（含手机端）
-│
-├── server/                   网页版的本机小服务（Python）
-│   ├── server.py             静态页面 + /api/*，只接受本机请求
-│   ├── speaker_stream.py     把网页音频中转到转写服务（带鉴权头）
-│   ├── session_base.py       会话管理
-│   ├── conversation_search.py 可选的大模型调用（实时总结、识别姓名）
-│   └── paths.py / app_version.py
-│
-├── tests/
-│   ├── run_server_tests.py   本机服务单测入口
-│   ├── run_web_tests.py      网页 Playwright 用例入口
-│   ├── server/               Python 单测
-│   └── web/                  浏览器用例（*.cjs）
-│
-└── docs/
-    ├── protocol.md           转写服务协议的客户端要点
-    ├── android-design.md     安卓交互设计
-    └── PLAN.md               开源整理记录
+├── android/                    Android app (Kotlin, Jetpack Compose)
+│   └── app/src/
+│       ├── main/java/ai/fourhz/meeting/
+│       │   ├── audio/          Microphone capture, input devices, file decoding and resampling
+│       │   ├── stream/         WebSocket client and the event reducer (events → UI state)
+│       │   ├── service/        Foreground services, meeting flow, recorder meetings and sync
+│       │   ├── device/         Recorder-independent device layer; device/aipen/ implements AI PEN
+│       │   ├── data/           Settings (encrypted keys), meeting storage, voiceprints, transcript search
+│       │   ├── summary/        Models, templates, prompts, OpenAI-compatible client, background jobs
+│       │   └── ui/             Screens: meetings, live meeting, detail, search, settings, devices
+│       ├── debug/              Simulated recorder and test hooks (debug builds only)
+│       └── test/               Unit tests and recorded event-stream replays
+├── web/                        Web client (plain JavaScript, no build step)
+│   ├── transcription/          Event handling (same rules as the Android reducer)
+│   ├── recording/ settings/ core/ styles/
+│   └── device/                 Device page shared with the Android app
+├── server/                     Local server for the web app (Python)
+├── tests/                      Server unit tests and browser tests (Playwright)
+└── docs/                       Protocol and design notes
 ```
 
-## 数据去向
+## Data and privacy
 
-| 数据 | 去哪里 |
+| Data | Where it goes |
 |---|---|
-| 会议音频 | 实时发送到你配置的转写服务；服务端 API 会话不落盘 |
-| 声纹（名字、注册音频） | 注册时取得本人同意后保存在转写服务端，按密钥管理；开会选中后由服务端比对 |
-| 会议总结（安卓） | 生成时，会议标题、发言人和转写文字会从手机直接发给你选的大模型；总结存在本机 |
-| 识别姓名（网页版） | 配了大模型时，转写文字会发给你选的大模型（会议中经转写服务转发），用来从自我介绍里认出名字 |
-| 录音和文字 | 只存在本机：网页版在浏览器 IndexedDB，安卓在 App 私有目录（不进系统备份） |
+| Meeting audio | Streamed to the transcription service you configure; API sessions are not stored on the server |
+| Voiceprints (name, enrollment audio) | Stored on the service under your API key, after the person consents; matched only when selected |
+| Summaries | The meeting title, speakers and transcript are sent from the device to the model you chose; the summary is stored locally |
+| Name recognition (web) | With a model configured, transcript text is sent to it to recognize names from introductions |
+| Recordings and transcripts | Local only: IndexedDB in the browser; app-private storage on Android, excluded from system backup |
+| AI PEN recordings | Stay on the recorder; copies fetched for transcription are deleted after import |
 
-## 获取 API Key
-
-转写服务由 Amphion 托管。需要 Key 请在本仓库提 Issue 说明用途，或联系仓库维护者。Key 不要写进代码、提交到仓库或放进网页。
-
-## 测试
+## Testing
 
 ```bash
-.venv/bin/python tests/run_server_tests.py                 # 本机服务
-.venv/bin/python tests/run_web_tests.py                    # 网页（需要 Playwright：npm i -g playwright）
-cd android && ./gradlew testDebugUnitTest                  # 安卓
+.venv/bin/python tests/run_server_tests.py        # local server
+.venv/bin/python tests/run_web_tests.py           # browser tests (requires Playwright)
+cd android && ./gradlew testDebugUnitTest         # Android
 ```
 
-## 常见问题
+## Troubleshooting
 
-| 现象 | 处理 |
+| Symptom | What to do |
 |---|---|
-| 总结提示「接口地址或模型名不对」 | 地址要填到 `/v1` 为止（不要带 `/chat/completions`），模型名按服务商文档填写 |
-| 总结提示「Key 无效或没有权限」/「额度用完」 | 到服务商控制台检查 Key 和余额，或换一个模型 |
-| 一直没有按人出文字 | 每个人要说满约 2 秒清晰的话；环境太吵、多人同时说时会更慢 |
-| 提示「API Key 无效」 | 到设置里重新填写；这场录音已经保存，改好后可以在详情里重新转写 |
-| 提示「网络不稳，转写已暂停」 | 录音照常保存，会后可以重新转写 |
-| 收音设备列表里没有我的录音笔 | 确认它是 USB 音频设备（插电脑能当麦克风用），并用支持数据的 USB-C 线或 OTG 转接头连接；只能充电的线不行 |
-| adb 安装失败 `INSTALL_FAILED_ABORTED: User rejected permissions` | 手机锁屏或没点确认；解锁后重新安装，在手机上点「继续安装」 |
-| 换了签名后装不上 | 签名不同不能覆盖安装，要先卸载旧版（本机数据会丢） |
+| No per-speaker text appears | Each person needs about 2 seconds of clear speech. Noise and overlapping speech make it slower. |
+| "Invalid API key" | Re-enter the key in settings. The recording is saved; re-transcribe it from the detail page. |
+| "Network unstable, transcription paused" | The recording continues and is saved; re-transcribe afterwards. |
+| Summary says the address or model is wrong | The address should end at `/v1` (without `/chat/completions`); use the model name from the provider's docs. |
+| My USB recorder is not listed | It must be a USB audio device (it works as a microphone on a computer), connected with a data-capable USB-C cable or OTG adapter. |
+| The AI PEN recorder does not connect | Press its button to wake it and keep it near the phone. It can only be connected to one phone at a time. |
+| `adb install` fails with `INSTALL_FAILED_ABORTED: User rejected permissions` | Unlock the phone and confirm the installation on screen. |
+| Cannot install over the old version | The signatures differ. Uninstall the old version first (its local data will be lost). |
 
-## 许可证
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/protocol.md](docs/protocol.md) | What a client must get right about the transcription service protocol |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes (Chinese) |
+| [android/README.md](android/README.md) | Android development notes (Chinese) |
+| [docs/device-architecture.md](docs/device-architecture.md) | Device layer, AI PEN protocol findings, simulated recorder (Chinese) |
+| [docs/android-design.md](docs/android-design.md) | Android interaction design (Chinese) |
+
+## Getting an API key
+
+The transcription service is hosted by Amphion. To request a key, open an issue describing your use case or contact the maintainers. Never put keys in code, commits or web pages.
+
+## Contributing
+
+Issues and pull requests are welcome, in English or Chinese.
+
+- For bugs, include the version info from *Me → About → Copy version info* and steps to reproduce.
+- Keep changes focused and run the relevant tests above before opening a pull request.
+- Client behavior that depends on service events should follow [docs/protocol.md](docs/protocol.md) and stay consistent between the Android reducer and the web transcriber.
+
+## License
 
 [Apache-2.0](LICENSE)

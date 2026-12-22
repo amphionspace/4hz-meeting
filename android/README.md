@@ -1,6 +1,6 @@
 # 4Hz 会议 · 安卓 App
 
-Kotlin + Jetpack Compose，包名 `ai.fourhz.meeting`，minSdk 26。直接用 WebSocket（OkHttp）连多人会议转写服务，不需要本机服务。交互设计见 [docs/android-design.md](../docs/android-design.md)。安装、使用、打包与签名的完整说明见[根目录 README](../README.md)，这里只写开发相关的内容。
+Kotlin + Jetpack Compose，包名 `ai.fourhz.meeting`，minSdk 26。直接用 WebSocket（OkHttp）连多人会议转写服务，不需要本机服务。交互设计见 [docs/android-design.md](../docs/android-design.md)。安装、使用、打包与签名的完整说明见[根目录 README](../README.zh-CN.md)（[English](../README.md)），这里只写开发相关的内容。
 
 ## 构建
 

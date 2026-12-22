@@ -1,5 +1,7 @@
 # 多人会议转写服务：客户端要点
 
+[English](protocol.md) · **简体中文**
+
 ## Android 0.4.0 实时分人
 
 默认连接 `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime`。生产构建添加 `-Pmeeting.ENV=production`，主机切换为 `solution.fourhz.cn`。自建地址优先使用 `meeting.STREAM_URL`，以同一实时路径结尾时使用新协议。
