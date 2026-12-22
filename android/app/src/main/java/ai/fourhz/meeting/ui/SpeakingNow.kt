@@ -49,24 +49,46 @@ internal class SpeakingBoard(private val linger: Long = 800, private val fade: L
 
     private val rows = LinkedHashMap<String, Row>()
 
-    /** 用快照里的最新行更新，返回要显示的行（按开始时间）。 */
+    /**
+     * 用快照里的最新行更新，返回要显示的行（按开始时间）。
+     * 暂稿按段合成一行、不标人：服务端会为几个候选说话人各出一份暂稿，段结束才知道是谁，标了人常常标错。
+     * 这一段的定稿到了，就换成定稿（带人名）停一下；一段出了几个人的定稿时，最早的那句停在这里，其余直接进列表。
+     */
     fun update(lines: List<Line>, now: Long): List<Row> {
-        val byKey = lines.associateBy { it.key }
+        val finals = lines.filter { !draft(it) && !it.failed && it.text.isNotBlank() }.groupBy { it.segment }
+        // 和这一段已有定稿说的是同一句的暂稿（其他候选人的那份）不再显示
+        val drafts = lines.filter { l -> draft(l) && l.text.isNotBlank() && finals[l.segment].orEmpty().none { covers(it.text, l.text) } }
+            .groupBy { it.segment }.mapValues { (segment, d) ->
+                Line("draft:$segment", null, segment, d.minOf { it.start }, d.maxOf { it.end }, d.maxBy { it.text.length }.text, partial = true, preliminary = false)
+            }
         for ((k, r) in rows.entries.toList()) {
-            val l = byKey[k]
+            val segment = r.line.segment
             when {
                 r.state != State.DRAFT -> if (now - r.since >= wait(r.state)) rows.remove(k)
-                l == null || l.text.isBlank() || l.failed -> rows[k] = Row(r.line, State.WITHDRAWN, now)
-                draft(l) -> rows[k] = r.copy(line = l)
-                else -> rows[k] = Row(l, State.SETTLED, now)
+                drafts[segment] != null -> rows[k] = r.copy(line = drafts.getValue(segment))
+                // 只接替刚到的定稿；已经在列表里的不再挪回来
+                else -> rows[k] = finals[segment]?.filter { it.key !in seen }?.minByOrNull { it.start }?.let { Row(it, State.SETTLED, now) }
+                    ?: Row(r.line, State.WITHDRAWN, now)
             }
         }
-        for (l in lines) if (draft(l) && l.text.isNotBlank() && l.key !in rows) rows[l.key] = Row(l, State.DRAFT, now)
+        val shown = rows.values.filter { it.state != State.WITHDRAWN }.map { it.line.segment }.toSet()
+        for ((segment, l) in drafts) if (segment !in shown) rows[l.key] = Row(l, State.DRAFT, now)
+        finals.values.forEach { f -> f.forEach { seen += it.key } }
         return rows.values.sortedBy { it.line.start }
     }
 
+    private val seen = HashSet<String>()
+
+    /** 定稿是否已经包含这句暂稿（忽略标点和空格）。 */
+    private fun covers(final: String, draft: String): Boolean {
+        val f = bare(final); val d = bare(draft)
+        return d.isNotEmpty() && (f.startsWith(d) || d.startsWith(f) || f.contains(d))
+    }
+
+    private fun bare(t: String) = t.filter { it.isLetterOrDigit() }
+
     /** 刚定稿、还停在「正在说」里的行：转写列表先不显示，免得同一句出现两处。 */
-    fun holding(): Set<String> = rows.filterValues { it.state == State.SETTLED }.keys
+    fun holding(): Set<String> = rows.values.filter { it.state == State.SETTLED }.map { it.line.key }.toSet()
 
     /** 下一次停留或淡出到期的时间；没有就是 null。 */
     fun nextChange(): Long? = rows.values.filter { it.state != State.DRAFT }.minOfOrNull { it.since + wait(it.state) }
@@ -83,21 +105,20 @@ internal class SpeakingBoard(private val linger: Long = 800, private val fade: L
  * 定稿后以正文颜色停一下再进列表，撤回的淡出。没人在说时不占位置。
  */
 @Composable
-internal fun SpeakingNow(rows: List<SpeakingBoard.Row>, speakers: Map<String, Speaker>, name: (Speaker) -> String) {
+internal fun SpeakingNow(rows: List<SpeakingBoard.Row>, speakers: Map<String, Speaker>, name: (Speaker) -> String, compact: Boolean = false) {
     Column(Modifier.fillMaxWidth().animateContentSize(tween(200))) {
         if (rows.isEmpty()) return@Column
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text("正在说", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            for (r in rows.takeLast(MAX_ROWS)) key(r.line.key) { SpeakingRow(r, r.line.speakerId?.let(speakers::get), name) }
+            // 横屏手机高度有限：最多两段，每段一行
+            for (r in rows.takeLast(if (compact) 2 else 3)) key(r.line.key) { SpeakingRow(r, r.line.speakerId?.let(speakers::get), name, if (compact) 1 else 2) }
         }
     }
 }
 
-private const val MAX_ROWS = 3
-
 @Composable
-private fun SpeakingRow(row: SpeakingBoard.Row, speaker: Speaker?, name: (Speaker) -> String) {
+private fun SpeakingRow(row: SpeakingBoard.Row, speaker: Speaker?, name: (Speaker) -> String, maxLines: Int) {
     val gone = row.state == SpeakingBoard.State.WITHDRAWN
     val alpha by animateFloatAsState(if (gone) 0f else 1f, tween(if (gone) 500 else 150), label = "speaking")
     val dot = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outline
@@ -108,14 +129,14 @@ private fun SpeakingRow(row: SpeakingBoard.Row, speaker: Speaker?, name: (Speake
         Column(Modifier.weight(1f)) {
             Text(if (speaker == null) "识别中" else name(speaker), style = MaterialTheme.typography.labelMedium,
                 color = if (speaker == null) MaterialTheme.colorScheme.onSurfaceVariant else dot)
-            FadingTail(row.line.text, textColor, MaterialTheme.typography.bodyLarge)
+            FadingTail(row.line.text, textColor, MaterialTheme.typography.bodyLarge, maxLines)
         }
     }
 }
 
-/** 只显示最后两行（长句看得到最新的字），和上一次相比新增的字淡入，已有的字原地不动。 */
+/** 只显示最后几行（长句看得到最新的字），和上一次相比新增的字淡入，已有的字原地不动。 */
 @Composable
-private fun FadingTail(text: String, color: Color, style: TextStyle) {
+private fun FadingTail(text: String, color: Color, style: TextStyle, maxLines: Int) {
     val last = remember { arrayOf("") }
     val stable = remember(text) { text.commonPrefixWith(last[0]).length }
     val fade = remember(text) { Animatable(if (stable == text.length) 1f else 0f) }
@@ -124,7 +145,7 @@ private fun FadingTail(text: String, color: Color, style: TextStyle) {
         append(text.take(stable))
         withStyle(SpanStyle(color = color.copy(alpha = color.alpha * (0.25f + 0.75f * fade.value)))) { append(text.drop(stable)) }
     }
-    val twoLines = with(LocalDensity.current) { (style.lineHeight * 2).toDp() }
+    val twoLines = with(LocalDensity.current) { (style.lineHeight * maxLines).toDp() }
     Box(Modifier.fillMaxWidth().heightIn(max = twoLines).clipToBounds()) {
         Text(shown, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true), style = style, color = color)
     }

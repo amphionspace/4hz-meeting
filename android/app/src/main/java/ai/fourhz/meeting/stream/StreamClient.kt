@@ -82,6 +82,7 @@ class StreamClient(
     private var attempt = 0
     private var nextDial = 0L
     private var sent = 0L
+    private var nextSendAt = 0L
     private var stopping = false
     private var stopSent = false
     private var done = false
@@ -314,13 +315,15 @@ class StreamClient(
             val ws = socket
             if (live && ws != null) {
                 val next = ledger.after(sent)
+                // 补发按截止时间限速：audio_ack 也会唤醒这里，不能醒了就发
+                if (next != null && t < nextSendAt) { lock.wait(maxOf(1L, nextSendAt - t)); continue }
                 if (next != null && ws.queueSize() < MAX_QUEUE) {
                     val frame = JSONObject().put("type", "audio").put("seq", next.first)
                         .put("pcm16_b64", Base64.getEncoder().encodeToString(next.second))
                     if (!ws.send(frame.toString())) { lock.wait(200); continue }
                     sent = next.first
-                    // 还落后两帧以上就是在补发：每 100 ms 发一帧 200 ms 的音频
-                    if (ledger.lastSeq - sent > 2) lock.wait(100)
+                    // 还落后两帧以上就是在补发：每 100 ms 发一帧 200 ms 的音频（约 2 倍速）；赶上后来一帧发一帧
+                    nextSendAt = if (ledger.lastSeq - sent > 2) now() + 100 else 0L
                     continue
                 }
                 if (next == null && stopping && !stopSent && ledger.allAcked) {

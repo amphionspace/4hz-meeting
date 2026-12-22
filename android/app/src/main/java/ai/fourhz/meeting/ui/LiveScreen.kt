@@ -97,10 +97,12 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
     val allLines = snap?.lines.orEmpty()
     val board = remember { SpeakingBoard() }
     var tick by remember { mutableStateOf(0) }
-    val speaking = remember(allLines, tick) { board.update(allLines, SystemClock.uptimeMillis()) }
+    // 转写停了（断开太久、服务中断）就不会再定稿：暂稿放回列表，不一直挂在「正在说」
+    val streaming = live.transcribing == Transcribing.ON || live.transcribing == Transcribing.RECONNECTING
+    val speaking = remember(allLines, tick, streaming) { if (streaming) board.update(allLines, SystemClock.uptimeMillis()) else emptyList() }
     LaunchedEffect(speaking) { board.nextChange()?.let { delay((it - SystemClock.uptimeMillis()).coerceAtLeast(16)); tick++ } }
-    val held = board.holding()
-    val lines = allLines.filter { !SpeakingBoard.draft(it) && it.key !in held }
+    val held = if (streaming) board.holding() else emptySet()
+    val lines = if (streaming) allLines.filter { !SpeakingBoard.draft(it) && it.key !in held } else allLines
     val unclaimedColor = MaterialTheme.colorScheme.outline
     val groups = groupByPerson(lines, { it.speakerId }, speakers.map { Triple(it.id, name(it), Palette.speaker(it.label)) }, unclaimedColor)
     val pager = androidx.compose.foundation.pager.rememberPagerState { groups.size }
@@ -155,7 +157,7 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
         if (byPerson && groups.size >= 2) ByPersonContent(groups, pager, live = true, Modifier.weight(1f), itemKey = { it.key }, tail = { it.text },
             onHeader = { g -> if (g.id != UNCLAIMED_GROUP) sheet = g.id }) { line -> LineRow(line, line.speakerId?.let { id -> speakers.firstOrNull { it.id == id } }, ::name, showName = false) }
         else Transcript(lines, speakers.associateBy { it.id }, ::name, Modifier.weight(1f), empty)
-        SpeakingNow(speaking, speakers.associateBy { it.id }, ::name)
+        SpeakingNow(speaking, speakers.associateBy { it.id }, ::name, compact)
     }
 
     if (pickingInput) InputDeviceDialog(settings, onDismiss = { pickingInput = false }) { MeetingController.selectInput(it) }
