@@ -132,7 +132,7 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
             // 横屏手机：切换按钮放在名字行末尾，不单占一行
             if (compact && groups.size >= 2) Box(Modifier.padding(end = 12.dp)) { ViewSwitch(byPerson) { byPerson = it; settings.transcriptByPerson = it } }
         }
-        val transcribing = live.transcribing == Transcribing.ON || live.transcribing == Transcribing.CONNECTING
+        val transcribing = live.transcribing == Transcribing.ON || live.transcribing == Transcribing.CONNECTING || live.transcribing == Transcribing.RECONNECTING
         if (!hintClosed && transcribing && speakers.none { it.enrolled })
             Banner("每个人说满约 ${readySeconds.toInt()} 秒清晰的话后，才会开始按人出文字。", "知道了", { hintClosed = true }, tone = Tone.BRAND)
         if (groups.size >= 2 && !compact) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +167,8 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
 
 private fun transcribingNote(live: LiveState): String? = when (live.transcribing) {
     Transcribing.CONNECTING, Transcribing.ON -> null
-    Transcribing.PAUSED_NETWORK -> "网络不稳，转写已暂停，录音继续保存"
+    Transcribing.RECONNECTING -> "网络断了，正在重新连接；录音继续保存，连上后接着转写"
+    Transcribing.PAUSED_NETWORK -> "网络断开太久，转写已停止，录音继续保存；会后可以重新转写"
     Transcribing.SERVICE_DOWN -> "转写中断（网络或服务问题），录音继续保存；会后可以重新转写"
     Transcribing.AUTH_FAILED -> "服务密钥无效，这场只录音；会后到设置里修改后可以重新转写"
     Transcribing.AUDIO_ONLY -> "没连上转写服务，这场只录音；会后可以重新转写"
@@ -188,7 +189,7 @@ private fun StatusBar(live: LiveState, onEnd: () -> Unit, onInput: () -> Unit) {
         Column(Modifier.weight(1f)) {
             val state = when {
                 live.imported -> "导入转写中"
-                live.transcribing == Transcribing.ON || live.transcribing == Transcribing.CONNECTING -> "录音中"
+                live.transcribing == Transcribing.ON || live.transcribing == Transcribing.CONNECTING || live.transcribing == Transcribing.RECONNECTING -> "录音中"
                 else -> "只录音"
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

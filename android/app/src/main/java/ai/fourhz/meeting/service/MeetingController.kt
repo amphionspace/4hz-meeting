@@ -13,6 +13,7 @@ import ai.fourhz.meeting.data.Settings
 import ai.fourhz.meeting.data.Voiceprints
 import ai.fourhz.meeting.stream.MeetingReducer
 import ai.fourhz.meeting.stream.MeetingSnapshot
+import ai.fourhz.meeting.data.StreamEndpoint
 import ai.fourhz.meeting.stream.StreamClient
 import ai.fourhz.meeting.stream.StreamFailure
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,8 @@ import java.util.UUID
 enum class Phase { IDLE, LIVE, FINISHING }
 
 /** 转写这一路的状态，状态条按它显示文字（不只靠颜色）。 */
-enum class Transcribing { CONNECTING, ON, PAUSED_NETWORK, SERVICE_DOWN, AUTH_FAILED, AUDIO_ONLY }
+/** RECONNECTING：网络断了，正在接回同一场会话（录音照常保存，连上后补发）。 */
+enum class Transcribing { CONNECTING, ON, RECONNECTING, PAUSED_NETWORK, SERVICE_DOWN, AUTH_FAILED, AUDIO_ONLY }
 
 data class LiveState(
     val phase: Phase = Phase.IDLE,
@@ -149,8 +151,8 @@ object MeetingController {
                     if (speaker.isNotBlank()) matcher.offer(speaker, event.optString("wav_b64"))
                 }
                 if (!audioAllowed.get() && event.optString("type") == "ready") {
-                    // 热词要在第一帧音频之前发。
-                    settings.hotwords.takeIf { it.isNotEmpty() }?.let { client?.sendHotwords(it) }
+                    // 热词要在第一帧音频之前发（实时协议已放在开场帧里）。
+                    if (!StreamEndpoint.realtime(settings.streamUrl)) settings.hotwords.takeIf { it.isNotEmpty() }?.let { client?.sendHotwords(it) }
                     snapshot().readySeconds.let { settings.readySeconds = it }
                     audioAllowed.set(true)
                     publish { it.copy(transcribing = Transcribing.ON) }
@@ -166,6 +168,11 @@ object MeetingController {
                 StreamFailure.CLOSED -> Transcribing.SERVICE_DOWN
             }) } },
             hotwords = settings.hotwords,
+            resumable = true,
+            onLink = { lost -> publish {
+                if (it.transcribing != Transcribing.ON && it.transcribing != Transcribing.RECONNECTING) it
+                else it.copy(transcribing = if (lost) Transcribing.RECONNECTING else Transcribing.ON)
+            } },
             onClosed = {
                 if (!snapshot().done) {
                     failure.set(StreamFailure.CLOSED)
@@ -182,6 +189,7 @@ object MeetingController {
         audioOffset = 0.0
         var frames = 0L
         val started = System.nanoTime()
+        var paused = 0L
         var sourceEnded = false
         recordingFile = store.pcm(id)
         FileOutputStream(store.pcm(id)).use { pcm ->
@@ -195,7 +203,7 @@ object MeetingController {
                     if (audioAllowed.get()) {
                         while (pending.isNotEmpty()) stream.sendAudio(pending.removeFirst())
                         stream.sendAudio(copy)
-                        if (stream.stalled) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
+                        if (stream.stalled && _state.value.transcribing != Transcribing.PAUSED_NETWORK) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
                     } else {
                         // 丢最旧的而不是最新的：发出去的音频保持连续，和录音文件只差一个固定的开头
                         if (pending.size >= 20) { pending.removeFirst(); audioOffset += 0.1 }
@@ -205,7 +213,12 @@ object MeetingController {
                 if (frames % 2 == 0L) publish { it.copy(elapsed = frames * 0.1) }
                 // 导入的文件按原速推：服务端按实时处理。麦克风本身就是实时的。
                 if (source.totalSeconds != null) {
-                    val due = started + frames * 100_000_000L
+                    // 断线重连期间先不读文件，接回后从这里接着推（不把整段文件攒在内存里）
+                    if (stream?.reconnecting == true) {
+                        while (stream.reconnecting && !stopRequested) Thread.sleep(200)
+                        paused = System.nanoTime() - (started + frames * 100_000_000L)
+                    }
+                    val due = started + paused.coerceAtLeast(0) + frames * 100_000_000L
                     val wait = due - System.nanoTime()
                     if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
                 }

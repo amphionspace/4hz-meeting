@@ -248,7 +248,8 @@ fun ImportScreen(live: LiveState) {
 
 fun transcribingIssue(live: LiveState): String? = when (live.transcribing) {
     Transcribing.CONNECTING, Transcribing.ON -> null
-    Transcribing.PAUSED_NETWORK -> "网络不稳，转写已暂停，录音继续保存"
+    Transcribing.RECONNECTING -> "网络断了，正在重新连接；连上后从断开处接着转写"
+    Transcribing.PAUSED_NETWORK -> "网络断开太久，转写已停止，录音继续保存"
     Transcribing.SERVICE_DOWN -> "转写中断（网络或服务问题），录音继续保存；之后可以重新转写"
     Transcribing.AUTH_FAILED -> "服务密钥无效，这场只录音；到设置里修改后可以重新转写"
     Transcribing.AUDIO_ONLY -> "没连上转写服务，这场只录音；之后可以重新转写"
