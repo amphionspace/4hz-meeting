@@ -53,13 +53,19 @@ class RealtimeTest {
 
     private fun t(json: String) = reducer.receive(json)
 
-    @Test fun startFrameSkipsHotwordsOnPreviewOnly() {
-        val preview = startFrame("wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime", "k", listOf("王凯"))
-        assertFalse(preview.has("hotwords"))
-        assertEquals("low", preview.getString("latency"))
-        val prod = startFrame("wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime", "k", listOf("王凯"))
-        assertEquals("王凯", prod.getJSONArray("hotwords").getString(0))
+    @Test fun startFrameCarriesHotwordsWhenSet() {
+        val start = startFrame("wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime", "k", listOf("王凯"))
+        assertEquals("王凯", start.getJSONArray("hotwords").getString(0))
+        assertEquals("low", start.getString("latency"))
         assertFalse(startFrame("wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime", "k", emptyList()).has("hotwords"))
+    }
+
+    /** 两个人的暂稿一句是另一句的开头时，会中只显示一份；结束保存时两份都保留，不因去重丢字。 */
+    @Test fun draftDedupeIsDisplayOnly() {
+        t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","text":"好的。","final":false,"enrollment_used":true}""")
+        t("""{"type":"transcript","segment_id":"s1","speaker_id":"b","text":"好的，我来做","final":false,"enrollment_used":true}""")
+        assertEquals(1, reducer.snapshot().lines.size)
+        assertEquals(2, reducer.snapshot(forSave = true).lines.size)
     }
 
     @Test fun latePartialAfterSegmentEndIsNotShownTwice() {
@@ -134,7 +140,11 @@ class RealtimeTest {
         t("""{"type":"speakers","speakers":[{"id":"a","speech":3,"enroll":{}},{"id":"b","speech":3,"enroll":{}}]}""")
         t("""{"type":"transcript","segment_id":"s1","speaker_id":"a","text":"好的，那下周三","final":false,"enrollment_used":true}""")
         t("""{"type":"transcript","segment_id":"s1","speaker_id":"b","text":"好的，那下周三之前","final":false,"enrollment_used":true}""")
-        assertEquals(listOf("b"), reducer.snapshot().lines.map { it.speakerId })
+        // 还看不出是谁时显示在编号较小的人名下，文字取较长的一份
+        assertEquals(listOf("a" to "好的，那下周三之前"), reducer.snapshot().lines.map { it.speakerId to it.text })
+        // 之后 a 的暂稿更长也好、更短也好，都不再换人
+        t("""{"type":"transcript","segment_id":"s1","speaker_id":"b","text":"好的，那下周三之前把","final":false,"enrollment_used":true}""")
+        assertEquals(listOf("a"), reducer.snapshot().lines.map { it.speakerId })
         // 轮次说明是 a 在说：显示 a 的那份
         t("""{"type":"segment","segment_id":"s1","turns":[{"speaker_id":"a","start":1,"end":3}]}""")
         assertEquals(listOf("a"), reducer.snapshot().lines.map { it.speakerId })

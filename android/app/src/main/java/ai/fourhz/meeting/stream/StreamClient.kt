@@ -14,20 +14,15 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 实时协议的第一帧。known_speakers 打开的是服务端的说话人指令（会中合并要用），本机不再发已知的人。
- * Preview 服务带热词时目标识别会退回成不看参考音频的普通识别，定稿出现空白和重复，所以对它不发热词；
- * 热词仍用于会后总结（SummaryPrompt）。
+ * 热词放在 start 里（实时协议没有单独的热词帧），会后总结也会用到（SummaryPrompt）。
  */
 internal fun startFrame(url: String, key: String, hotwords: List<String>): JSONObject {
     val start = JSONObject().put("type", "start").put("api_key", key)
         .put("sample_rate", 16000).put("latency", "low").put("long_session", true)
         .put("continue_on_target_error", true).put("known_speakers", true)
-    val host = runCatching { java.net.URI(url).host }.getOrNull()
-    if (hotwords.isNotEmpty() && host != PREVIEW_HOST) start.put("hotwords", JSONArray(hotwords.take(30)))
+    if (hotwords.isNotEmpty()) start.put("hotwords", JSONArray(hotwords.take(30)))
     return start
 }
-
-/** 带热词会让识别变差的服务（见 [startFrame]）。 */
-internal const val PREVIEW_HOST = "solution.preview.fourhz.cn"
 
 /** 连接失败的原因，界面按它给出可操作的中文提示。 */
 enum class StreamFailure { UNAUTHORIZED, UNREACHABLE, CLOSED }

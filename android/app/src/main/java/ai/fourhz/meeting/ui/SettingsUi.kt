@@ -202,7 +202,7 @@ private fun RecordingPage(s: Settings) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Tag, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp))
-                Text("会议里常出现的人名、产品名、术语，每行一个，最多 30 个。会后总结时按这里的写法改正同音字", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("会议里常出现的人名、产品名、术语，每行一个，最多 30 个。转写和会后总结都按这里的写法", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(hotwords, { hotwords = it; saved = false }, Modifier.fillMaxWidth().height(160.dp), placeholder = { Text("例如：\n4Hz\n季度预算\n王凯") })
             val count = hotwords.lines().count { it.isNotBlank() }

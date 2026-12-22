@@ -103,4 +103,4 @@
 {"end":36.448,"segment_id":"455168","speakers":["spk_2"],"start":28.448,"turns":[{"end":36.238,"speaker_id":"spk_2","start":28.658}],"type":"segment"}
 {"end":36.448,"enrollment_used":true,"final":true,"segment_id":"455168","speaker_id":"spk_2","start":28.448,"text":"测试这边已经完成了列表读取和下载，剩下载录音和断线重连，还要再验证。","type":"transcript"}
 {"end":36.448,"enrollment_used":true,"final":true,"segment_id":"455168","speaker_id":"spk_1","start":28.448,"text":"","type":"transcript"}
-{"audio_seconds":36.900125,"speakers":[{"enroll":{"speech":9.57,"version":"4982ac2af42303e8"},"id":"spk_1797918577236_8cf5dbb3c3ec409d803fe58b23c3d611","speech":16.81},{"enroll":{"speech":10,"version":"249301ee78d1819a"},"id":"spk_1797918585644_068d043d3a1e41c5adb6a1568b786f31","speech":15}],"type":"done"}
+{"audio_seconds":36.900125,"speakers":[{"enroll":{"speech":9.57,"version":"4982ac2af42303e8"},"id":"spk_1","speech":16.81},{"enroll":{"speech":10,"version":"249301ee78d1819a"},"id":"spk_2","speech":15}],"type":"done"}

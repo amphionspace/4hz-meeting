@@ -1,6 +1,7 @@
 package ai.fourhz.meeting.stream
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,19 +22,26 @@ class SolutionReplayTest {
         assertTrue(lines.none { it.partial || it.preliminary })
     }
 
-    /** 说话过程中，同一句话不会在「正在听」、两个候选说话人名下同时出现。 */
+    /** 说话过程中，同一句话（相同，或一句是另一句的开头）不会在「正在听」和几个候选说话人名下同时出现。 */
     @Test fun liveTextIsNotShownTwice() {
         val reducer = MeetingReducer(realtime = true)
-        var worst = 0
+        fun norm(t: String) = t.filter { it.isLetterOrDigit() }
+        val flips = HashMap<String, MutableList<String>>()
         for (e in events) {
             reducer.receive(e)
             val drafts = reducer.snapshot().lines.filter { it.partial }
-            val same = drafts.groupBy { it.segment }.values.maxOfOrNull { group ->
-                group.count { d -> group.any { o -> o !== d && o.text.take(8) == d.text.take(8) } }
-            } ?: 0
-            worst = maxOf(worst, same)
+            for (group in drafts.groupBy { it.segment }.values) {
+                for ((x, y) in group.flatMap { a -> group.filter { it !== a }.map { a to it } }) {
+                    val (p, q) = norm(x.text) to norm(y.text)
+                    assertFalse("同时出现：${x.text} / ${y.text}", p.startsWith(q) || q.startsWith(p))
+                }
+                val shown = flips.getOrPut(group.first().segment) { mutableListOf() }
+                val who = group.mapNotNull { it.speakerId }.sorted().joinToString("+")
+                if (shown.lastOrNull() != who) shown += who
+            }
         }
-        // 只剩一处：两个候选人的暂稿有一个字不同（「读取汉」与「读取和」），不当作同一句
-        assertTrue("同一段同一句的暂稿最多同时出现 $worst 份", worst <= 2)
+        // 同一段的暂稿归属最多变一次（分段后改成轮次里开口的人）。两份不同的暂稿同时显示（差一个字，不算同一句）不算换人
+        val owners = flips.mapValues { (_, seq) -> seq.filter { it.isNotEmpty() && "+" !in it }.fold(listOf<String>()) { acc, x -> if (acc.lastOrNull() == x) acc else acc + x } }
+        assertTrue("暂稿归属来回跳：$flips", owners.values.all { it.size <= 2 })
     }
 }

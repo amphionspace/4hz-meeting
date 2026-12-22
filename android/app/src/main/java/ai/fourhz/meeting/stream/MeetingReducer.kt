@@ -167,6 +167,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
     private val turnText = HashSet<String>()
     /** 实时协议：已收到定稿（含空定稿撤回）的「说话人:段号」。之后迟到的暂稿不再显示。 */
     private val finished = HashSet<String>()
+    /** 实时协议：同一段几个候选说话人的同一句暂稿，会中显示在谁名下（选定后保持，见 [oneDraft]）。 */
+    private val draftOwner = HashMap<String, String>()
     val enrollments = LinkedHashMap<String, Enrollment>()
     var profiles: JSONArray? = null
         private set
@@ -197,7 +199,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
         for ((segment, group) in bySegment) {
             val owned = group.filter { it.speakerId != null && !it.key.startsWith("plain:") && !it.key.startsWith("live:") }
                 .map { if (it.preliminary) it else it.copy(start = spokeAt(it)) }
-                .let { if (realtime) oneDraft(segment, it) else it }
+                .let { if (realtime && !settled) oneDraft(segment, it) else it }
             out += owned
             val plain = group.firstOrNull { it.key.startsWith("plain:") }
             val live = group.firstOrNull { it.key.startsWith("live:") }
@@ -246,20 +248,27 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
 
     /**
      * 实时协议：服务端会为同一段的几个候选说话人各识别一遍，定稿前常常几个人名下是同一句暂稿（最后只有一个人的会留下）。
-     * 内容相同（或一句是另一句的开头）的暂稿只显示一份：优先这一段轮次里真正开口的人，其次文字较长的，再次编号较小的。
+     * 内容相同（或一句是另一句的开头）的暂稿只显示一份：显示在这一段轮次里真正开口的人名下，没有轮次时保持上次显示的人，文字取最长的一份。
+     * 只用于会中显示；结束和保存时不去重（没等到定稿就断开时，两份都留着，由用户核对）。
      */
     private fun oneDraft(segment: String, lines: List<Line>): List<Line> {
         val drafts = lines.filter { it.partial && !it.preliminary && meaningful(it.text) > 0 }
-        if (drafts.size < 2) return lines
+        if (drafts.size < 2) { drafts.singleOrNull()?.speakerId?.let { draftOwner.putIfAbsent(segment, it) }; return lines }
         fun norm(t: String) = t.filter { it.isLetterOrDigit() }.lowercase()
+        fun same(x: Line, y: Line) = norm(x.text).let { p -> norm(y.text).let { q -> p.startsWith(q) || q.startsWith(p) } }
         val spoke = segmentStarts[segment].orEmpty()
-        val ranked = drafts.sortedWith(compareBy<Line>({ if (it.speakerId in spoke) 0 else 1 }, { -norm(it.text).length }, { labels[it.speakerId] ?: Int.MAX_VALUE }))
-        val kept = ArrayList<Line>()
-        for (d in ranked) {
-            val n = norm(d.text)
-            if (kept.none { k -> norm(k.text).let { it.startsWith(n) || n.startsWith(it) } }) kept += d
+        val shown = draftOwner[segment]
+        val out = lines.filter { it !in drafts }.toMutableList()
+        val left = drafts.toMutableList()
+        while (left.isNotEmpty()) {
+            val cluster = left.filter { same(it, left.first()) }
+            left.removeAll(cluster)
+            // 归属按「轮次里开口的人 > 上次显示的人 > 编号较小的」选，选定后不随两份暂稿谁更长来回跳；文字用最长的那份
+            val owner = cluster.minWith(compareBy<Line>({ if (it.speakerId in spoke) 0 else 1 }, { if (it.speakerId == shown) 0 else 1 }, { labels[it.speakerId] ?: Int.MAX_VALUE }))
+            owner.speakerId?.let { if (cluster.size > 1 || segment !in draftOwner) draftOwner[segment] = it }
+            out += owner.copy(text = cluster.maxBy { norm(it.text).length }.text)
         }
-        return lines.filter { it !in drafts || it in kept }
+        return out
     }
 
     /** 已知的最后时间（各行和轮次的结束时间），给只有实时文字、不带时间的行兜底。 */

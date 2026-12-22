@@ -399,8 +399,8 @@ class Session(BaseSession):
         if self.stopping.is_set() or self.finished.is_set():
             raise ValueError('session ended')
         if REALTIME:
-            # The realtime service has no hotwords frame, and hotwords there make per-speaker
-            # recognition ignore the speaker reference (blank and repeated lines): not sent.
+            # The realtime protocol takes hotwords only in `start`; it has no hotwords frame, so a
+            # frame sent mid-session would be an unknown command: not sent.
             return
         try:
             self.input.put_nowait(json.dumps({'type': 'hotwords', 'hotwords': [w.strip() for w in words]}, ensure_ascii=False))
