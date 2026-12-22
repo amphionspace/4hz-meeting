@@ -42,7 +42,9 @@ sealed interface Route {
     data class Connect(val fromSettings: Boolean) : Route
     data object Home : Route
     data object Settings : Route
-    data class Detail(val id: String, val summaryTab: Boolean = false) : Route
+    /** [line]/[query]：从搜索打开，定位到这句并只播这一句；[back] 为返回去处（默认首页）。 */
+    data class Detail(val id: String, val summaryTab: Boolean = false, val line: Int? = null, val query: String? = null, val back: Route? = null) : Route
+    data class Search(val query: String = "") : Route
 }
 
 @Composable
@@ -114,13 +116,15 @@ fun AppRoot(app: MeetingApp) {
             val parent = if (r.fromSettings) Route.Settings else Route.Home
             ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = parent }, onDone = { route = parent })
         }
-        is Route.Detail -> DetailScreen(app, r.id, r.summaryTab, onBack = { route = Route.Home; refresh++ }, onRetranscribe = { uri, title ->
+        is Route.Detail -> DetailScreen(app, r.id, r.summaryTab, r.line, r.query, onBack = { route = r.back ?: Route.Home; refresh++ }, onRetranscribe = { uri, title ->
             ask = Ask.ConfirmImport(uri, title, retranscribe = true)
         }, onOpenSettings = { route = Route.Settings })
         Route.Home -> MeetingListScreen(app, refresh, Modifier.navigationBarsPadding(), error = live.error, onDismissError = MeetingController::clearError,
             history = history,
             onStart = ::startMeeting, onImport = ::startImport, onOpen = { route = Route.Detail(it) }, onSettings = { route = Route.Settings },
-            onConnect = { route = Route.Connect(fromSettings = false) })
+            onConnect = { route = Route.Connect(fromSettings = false) }, onSearch = { route = Route.Search() })
+        is Route.Search -> SearchScreen(app, r.query, Modifier.navigationBarsPadding(), onBack = { route = Route.Home },
+            onOpen = { id, line, query -> route = Route.Detail(id, line = line, query = query, back = Route.Search(query)) })
         Route.Settings -> SettingsScreen(app, Modifier.navigationBarsPadding(), onStart = ::startMeeting, onBack = { route = Route.Home; refresh++ },
             onConnect = { route = Route.Connect(fromSettings = true) }, onCleared = { refresh++ })
     }

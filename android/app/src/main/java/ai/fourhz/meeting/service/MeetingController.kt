@@ -93,10 +93,16 @@ object MeetingController {
     fun merge(from: String, into: String) = client?.merge(from, into)
     fun rename(speaker: String, name: String) = publish { it.copy(names = it.names + (speaker to name.trim().take(20))) }
     @Volatile private var recordingFile: java.io.File? = null
+    /**
+     * 录音文件比发给服务的音频多出的开头秒数。连上服务（ready）之前只缓存最近 2 秒，更早的帧不发；
+     * 服务给的时间从它收到的第一帧算起，加上这个数才对得上录音文件。
+     */
+    @Volatile private var audioOffset = 0.0
+    private fun saved(l: ai.fourhz.meeting.stream.Line, offset: Double = audioOffset) =
+        SavedLine(l.speakerId.orEmpty(), l.start + offset, l.end + offset, l.text)
     fun registrationSamples(speaker: String): List<ByteArray> {
         val file = recordingFile ?: return emptyList()
-        val lines = snapshot().lines.filter { !it.failed && !it.partial && !it.preliminary }
-            .map { SavedLine(it.speakerId.orEmpty(), it.start, it.end, it.text) }
+        val lines = snapshot().lines.filter { !it.failed && !it.partial && !it.preliminary }.map { saved(it) }
         return VoiceSample.meeting(file, lines, speaker, maxSeconds = 18)?.let(VoiceSample::split).orEmpty()
     }
 
@@ -172,7 +178,8 @@ object MeetingController {
 
         val dir = store.dir(id).apply { mkdirs() }
         val frame = ByteArray(FRAME_BYTES)
-        val pending = ArrayDeque<ByteArray>() // ready 之前最多缓存 2 秒
+        val pending = ArrayDeque<ByteArray>() // ready 之前只留最近 2 秒，丢掉的计入 audioOffset
+        audioOffset = 0.0
         var frames = 0L
         val started = System.nanoTime()
         var sourceEnded = false
@@ -189,7 +196,11 @@ object MeetingController {
                         while (pending.isNotEmpty()) stream.sendAudio(pending.removeFirst())
                         stream.sendAudio(copy)
                         if (stream.stalled) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
-                    } else if (pending.size < 20) pending.addLast(copy)
+                    } else {
+                        // 丢最旧的而不是最新的：发出去的音频保持连续，和录音文件只差一个固定的开头
+                        if (pending.size >= 20) { pending.removeFirst(); audioOffset += 0.1 }
+                        pending.addLast(copy)
+                    }
                 }
                 if (frames % 2 == 0L) publish { it.copy(elapsed = frames * 0.1) }
                 // 导入的文件按原速推：服务端按实时处理。麦克风本身就是实时的。
@@ -220,11 +231,11 @@ object MeetingController {
         stream?.cancel(); client = null
 
         val snap = synchronized(reducer) { reducer.snapshot(forSave = true) }
-        matcher?.finish(store.audio(id), snap, skipWait)
+        matcher?.finish(store.audio(id), snap, skipWait, audioOffset)
         val names = _state.value.matchedNames + _state.value.names
         val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName()) }
         // 保存所有已出字的行（包括还没定稿的）；没认出是谁的话记在「未确认说话人」（空编号）名下，一个字都不丢。
-        val lines = snap.lines.filter { it.text.isNotBlank() && !it.failed }.map { SavedLine(it.speakerId ?: "", it.start, it.end, it.text) }
+        val lines = snap.lines.filter { it.text.isNotBlank() && !it.failed }.map { saved(it) }
         val (status, reason) = when {
             !audioAllowed.get() -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
             stream?.stalled == true -> MeetingStatus.INCOMPLETE to IncompleteReason.NETWORK

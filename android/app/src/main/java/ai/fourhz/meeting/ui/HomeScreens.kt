@@ -74,6 +74,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -240,7 +241,8 @@ fun statusLabel(m: Meeting): String? = when (m.status) {
 @Composable
 fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: String?, onDismissError: () -> Unit,
                       history: LazyListState,
-                      onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit, onSettings: () -> Unit, onConnect: () -> Unit = onSettings) {
+                      onStart: () -> Unit, onImport: () -> Unit, onOpen: (String) -> Unit, onSettings: () -> Unit, onConnect: () -> Unit = onSettings,
+                      onSearch: () -> Unit = {}) {
     var version by remember { mutableStateOf(0) }
     val jobs by ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle()
     // 总结跑完后刷新预览
@@ -280,6 +282,8 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(title = { Text("我的会议", fontWeight = FontWeight.SemiBold) }, actions = {
+            // 有文字的会议才能搜；没有时不放入口
+            if (meetings.orEmpty().any { it.first.lines.isNotEmpty() }) IconButton(onSearch) { Icon(Icons.Outlined.Search, "搜索会议内容") }
             if (app.settings.supportsVoices && app.settings.configured) VoicePicker(app.settings)
             TextButton(onImport) {
                 Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp))

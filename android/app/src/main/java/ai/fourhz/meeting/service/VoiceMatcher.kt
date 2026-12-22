@@ -41,13 +41,14 @@ internal class VoiceMatcher(
         report(id, result.getOrNull(), result.isFailure)
     }
 
-    fun finish(audio: File, snapshot: MeetingSnapshot, skip: Boolean) {
+    /** [offset]：录音文件比服务时间多出的开头秒数（见 MeetingController.audioOffset）。 */
+    fun finish(audio: File, snapshot: MeetingSnapshot, skip: Boolean, offset: Double = 0.0) {
         try {
             if (skip) return
             val pending = synchronized(this) {
                 finishing = true
                 val lines = snapshot.lines.filter { !it.failed && !it.partial && !it.preliminary }
-                    .map { SavedLine(it.speakerId.orEmpty(), it.start, it.end, it.text) }
+                    .map { SavedLine(it.speakerId.orEmpty(), it.start + offset, it.end + offset, it.text) }
                 for (sp in snapshot.speakers) {
                     if (sp.id in jobs) continue
                     jobs[sp.id] = scope.launch {

@@ -21,6 +21,21 @@ import ai.fourhz.meeting.data.IncompleteReason
 import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.data.MeetingStatus
 import ai.fourhz.meeting.data.SavedLine
+import ai.fourhz.meeting.data.TranscriptSearch
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.Color
 import ai.fourhz.meeting.stream.MeetingReducer
 import android.media.MediaPlayer
@@ -103,10 +118,14 @@ private fun reasonText(m: Meeting): String? = when (m.status) {
     }
 }
 
-/** 会议详情：回放（点一句从这句开始播）、按人筛选、改句子归属、导出、重新转写、删除。 */
+/**
+ * 会议详情：回放（点一句从这句开始播）、按人筛选、改句子归属、导出、重新转写、删除；
+ * 会议内搜索（命中处高亮、上一处/下一处、只播这一句）。
+ * [focusLine]/[initialQuery] 由跨会议搜索传入：打开后定位到这句并只播这一句。
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
+fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: Int? = null, initialQuery: String? = null, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
     // 会议在 IO 线程读，读的时候显示加载态；读不到（已被删除或文件损坏）给出说明和返回
     var meeting by remember(id) { mutableStateOf<Meeting?>(null) }
     var hasSummaries by remember(id) { mutableStateOf(false) }
@@ -137,6 +156,13 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () ->
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var lineAction by remember { mutableStateOf<SavedLine?>(null) }
+    // 会议内搜索：只在「文字」页、按时间顺序的视图里进行
+    var searching by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(initialQuery != null) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(initialQuery.orEmpty()) }
+    val hits = remember(m, query) { TranscriptSearch.find(m.lines, query) }
+    var hitAt by remember(m, query) { mutableIntStateOf(hits.indexOfFirst { it.line == focusLine }.coerceAtLeast(0)) }
+    fun closeSearch() { searching = false; query = "" }
+    BackHandler(enabled = searching && initialQuery == null) { closeSearch() }
     var moving by remember { mutableStateOf<SavedLine?>(null) }
     var naming by remember { mutableStateOf<ai.fourhz.meeting.data.SavedSpeaker?>(null) }
     var namedNote by remember { mutableStateOf<String?>(null) }
@@ -167,40 +193,72 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () ->
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableFloatStateOf(0f) }
     var speed by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(player, playing) { while (playing && player != null) { position = player.currentPosition / 1000f; if (!player.isPlaying) playing = false; delay(200) } }
-    fun seek(seconds: Double) { player ?: return; player.seekTo((seconds * 1000).toInt()); position = seconds.toFloat(); if (!playing) { player.start(); playing = true } }
+    // 只播一句时播到这里就停（秒）；手动播放、拖动、点句子都会清掉
+    var stopAt by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(player, playing) {
+        while (playing && player != null) {
+            position = player.currentPosition / 1000f
+            val stop = stopAt
+            if (stop != null && position >= stop) { player.pause(); playing = false; stopAt = null }
+            if (!player.isPlaying) playing = false
+            delay(if (stop != null) 50 else 200)
+        }
+    }
+    fun seek(seconds: Double) { player ?: return; stopAt = null; player.seekTo((seconds * 1000).toInt()); position = seconds.toFloat(); if (!playing) { player.start(); playing = true } }
+    fun segmentOf(i: Int) = player?.let { p -> m.lines.getOrNull(i)?.let { TranscriptSearch.segment(it, p.duration / 1000.0) } }
+    /** 只播第 [i] 句：从句首前一点播到句尾后一点。 */
+    fun playLine(i: Int) {
+        val p = player ?: return
+        val seg = segmentOf(i) ?: return
+        p.seekTo((seg.start * 1000).toInt()); position = seg.start.toFloat(); stopAt = seg.end
+        if (!playing) { p.start(); playing = true }
+    }
+    // 从跨会议搜索打开：录音加载好后只播命中的那句（每次打开只自动播一次）
+    var autoplayed by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(false) }
+    LaunchedEffect(player) { if (player != null && focusLine != null && !autoplayed) { autoplayed = true; playLine(focusLine) } }
 
     val lines = m.lines
     val current = lines.indexOfLast { it.start <= position }
     val list = rememberLazyListState()
-    LaunchedEffect(current, playing, byPerson) { if (playing && current >= 0 && !byPerson) list.animateScrollToItem(current) }
+    LaunchedEffect(current, playing, byPerson, searching) { if (playing && current >= 0 && (!byPerson || searching)) list.animateScrollToItem(current) }
+    val hit = hits.getOrNull(hitAt)
+    LaunchedEffect(searching, hit) { if (searching && hit != null) list.animateScrollToItem(hit.line) }
     // 分人：按句子在 m.lines 里的位置分组，位置也当列表的 key
     val unclaimedColor = MaterialTheme.colorScheme.outlineVariant
     val groups = remember(m) { groupByPerson(m.lines.indices.toList(), { m.lines[it].speakerId }, m.speakers.map { Triple(it.id, it.name, Palette.speaker(it.label)) }, unclaimedColor) }
     val pager = androidx.compose.foundation.pager.rememberPagerState { groups.size }
     val showSwitch = groups.size >= 2
+    val personView = byPerson && showSwitch && !searching
     // 横屏手机高度不够：提示收起，切换按钮和「文字 / 总结」放一行，日期行也收起
     val compact = isShortLayout()
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        TopAppBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        if (searching) SearchBar(query, { query = it }, autoFocus = initialQuery == null,
+            onClose = { if (initialQuery != null) onBack() else closeSearch() })
+        else TopAppBar(title = { Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
-            actions = { Box {
+            actions = {
+                if (m.lines.isNotEmpty()) IconButton({ searching = true; page = 0 }) { Icon(Icons.Outlined.Search, "搜索这场会议") }
+                Box {
                 IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作") }
                 MeetingMenu(menu, { menu = false }, onRename = { renaming = true }, onExport = { shareTranscript(context, m) }, onDelete = { deleting = true }) {
                     if (voicesEnabled && m.speakers.isNotEmpty()) DropdownMenuItem(text = { Text("注册说话人声纹") }, onClick = { menu = false; pickingVoice = true })
                     if (audioState != AudioState.MISSING) DropdownMenuItem(text = { Text("重新转写") }, onClick = { menu = false; onRetranscribe(Uri.fromFile(audio), m.title + "（重新转写）") })
                 }
             } })
-        if (!compact) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (searching) SearchStatus(query, hits, hitAt, m,
+            onMove = { step -> if (hits.isNotEmpty()) hitAt = (hitAt + step).mod(hits.size) },
+            canPlay = hit != null && segmentOf(hit.line) != null,
+            onPlay = { hit?.let { playLine(it.line) } })
+        else if (!compact) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(dateTimeLabel(m.createdAt) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · ${m.speakers.size} 人" else ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (m.imported) StatusTag("导入")
         }
         opError?.let { Banner(it, "知道了", { opError = null }, tone = Tone.ERROR) }
         namedNote?.let { Banner(it, "知道了", { namedNote = null }, ok = true) }
-        reasonText(m)?.let { Banner(it + if (audioState != AudioState.MISSING) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!searching) reasonText(m)?.let { Banner(it + if (audioState != AudioState.MISSING) "。可在右上角「重新转写」（需要和录音一样长的时间）" else "") }
+        if (!searching) Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.TabRow(page, Modifier.weight(1f), containerColor = MaterialTheme.colorScheme.surface) {
             androidx.compose.material3.Tab(page == 0, { page = 0 }, text = { Text("文字 · ${m.lines.count { it.text.isNotBlank() }} 句") })
             androidx.compose.material3.Tab(page == 1, { page = 1 }, text = {
@@ -213,15 +271,15 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () ->
         if (compact && page == 0 && showSwitch) Box(Modifier.padding(horizontal = 12.dp)) { ViewSwitch(byPerson) { byPerson = it; app.settings.transcriptByPerson = it } }
         }
         if (page == 1) { SummaryPane(app, m, Modifier.weight(1f), onOpenSettings); return@Column }
-        if (m.speakers.isNotEmpty() && !compact) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (m.speakers.isNotEmpty() && !compact && !searching) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (byPerson && showSwitch) "长按名字可以改名字" else "长按一句话可以复制、改说话人、改名字",
                 Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
             if (showSwitch) ViewSwitch(byPerson) { byPerson = it; app.settings.transcriptByPerson = it }
         }
         val nameOf: (PersonGroup<Int>) -> Unit = { g -> m.speakers.firstOrNull { it.id == g.id }?.let { naming = it } }
-        if (byPerson && showSwitch && !isWideLayout()) PersonTabs(groups, pager, onLongClick = nameOf)
+        if (personView && !isWideLayout()) PersonTabs(groups, pager, onLongClick = nameOf)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (byPerson && showSwitch) ByPersonContent(groups, pager, live = false, Modifier.weight(1f), itemKey = { it },
+        if (personView) ByPersonContent(groups, pager, live = false, Modifier.weight(1f), itemKey = { it },
             focus = { g -> if (playing) g.items.indexOfLast { lines[it].start <= position }.takeIf { it >= 0 } else null },
             onHeaderLong = nameOf) { i ->
             val l = lines[i]
@@ -231,15 +289,18 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () ->
             if (lines.isEmpty()) Text(if (m.status == MeetingStatus.COMPLETE) "没有识别到说话" else "这场没有文字", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(lines) { i, l ->
-                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, i == current && playing, showName = true, onClick = { seek(l.start) }, onLongClick = { lineAction = l })
+                    val marks = if (searching) hits.firstOrNull { it.line == i }?.ranges.orEmpty() else emptyList()
+                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, i == current && playing, showName = true,
+                        marks = marks, focused = searching && hit?.line == i,
+                        onClick = { seek(l.start) }, onLongClick = { lineAction = l })
                 }
             }
         }
         if (player != null) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.FilledIconButton({ if (playing) { player.pause(); playing = false } else { player.start(); playing = true } }) {
+            androidx.compose.material3.FilledIconButton({ stopAt = null; if (playing) { player.pause(); playing = false } else { player.start(); playing = true } }) {
                 Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "暂停" else "播放")
             }
-            Slider(position, { position = it; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f).padding(horizontal = 4.dp), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
+            Slider(position, { position = it; stopAt = null; player.seekTo((it * 1000).toInt()) }, Modifier.weight(1f).padding(horizontal = 4.dp), valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f))
             Text(MeetingReducer.clock(position.toDouble()) + " / " + MeetingReducer.clock(player.duration / 1000.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; runCatching { player.playbackParams = player.playbackParams.setSpeed(speed); if (!playing) player.pause() } }) { Text("${speed}x".replace(".0x", "x")) }
         } else when (audioState) {
@@ -302,6 +363,8 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, onBack: () ->
     lineAction?.let { l -> ModalBottomSheet(onDismissRequest = { lineAction = null }) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Text(l.text, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            val index = m.lines.indexOfFirst { it === l }
+            if (segmentOf(index) != null) SheetAction(Icons.Outlined.PlayArrow, "只播放这一句") { playLine(index); lineAction = null }
             SheetAction(Icons.Outlined.ContentCopy, "复制这句话") { clipboard.setText(AnnotatedString(l.text)); lineAction = null }
             if (m.speakers.size > 1) SheetAction(Icons.Outlined.SwapHoriz, "改成其他人说的") { moving = l; lineAction = null }
             m.speakers.firstOrNull { it.id == l.speakerId }?.let { sp ->
@@ -332,17 +395,74 @@ private fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 /** 会后的一句话：左侧说话人色条，点了从这句开始播放，长按复制 / 改说话人 / 起名字。分人视图里不重复写名字。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, highlighted: Boolean, showName: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun SavedLineRow(l: SavedLine, s: ai.fourhz.meeting.data.SavedSpeaker?, highlighted: Boolean, showName: Boolean,
+                         marks: List<IntRange> = emptyList(), focused: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
     val color = s?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(ControlShape)
         .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+        .then(if (focused) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, ControlShape) else Modifier)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(color))
         Spacer(Modifier.width(10.dp))
         Column {
             Text(if (showName) "${s?.name ?: "未确认说话人"}  ${MeetingReducer.clock(l.start)}" else MeetingReducer.clock(l.start),
                 style = MaterialTheme.typography.labelMedium, color = if (showName) color else MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(l.text, style = MaterialTheme.typography.bodyLarge)
+            if (marks.isEmpty()) Text(l.text, style = MaterialTheme.typography.bodyLarge)
+            else Text(marked(l.text, marks, MaterialTheme.colorScheme.primary.copy(alpha = if (focused) 0.32f else 0.16f)), style = MaterialTheme.typography.bodyLarge)
         }
     }
+}
+
+/** 给 [ranges] 处加底色。 */
+internal fun marked(text: String, ranges: List<IntRange>, background: Color) = buildAnnotatedString {
+    var at = 0
+    for (r in ranges) {
+        if (r.first < at || r.last >= text.length) continue
+        append(text.substring(at, r.first))
+        withStyle(SpanStyle(background = background, fontWeight = FontWeight.SemiBold)) { append(text.substring(r)) }
+        at = r.last + 1
+    }
+    append(text.substring(at))
+}
+
+/** 搜索时替换标题栏：输入框 + 关闭。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SearchBar(query: String, onQuery: (String) -> Unit, placeholder: String = "搜索这场会议的文字", autoFocus: Boolean = true, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // 用 TopAppBar 承载，状态栏留白和其他页面一致
+    TopAppBar(navigationIcon = { IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "关闭搜索") } }, title = {
+        TextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            // 结果随输入实时更新；按键盘「搜索」只收起键盘，让结果完整露出来
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+            trailingIcon = { if (query.isNotEmpty()) IconButton({ onQuery("") }) { Icon(Icons.Outlined.Close, "清空") } },
+            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+    })
+    if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+/** 会议内搜索的结果行：第几处、谁在几分几秒说的、上一处/下一处、只播这一句。 */
+@Composable
+private fun SearchStatus(query: String, hits: List<TranscriptSearch.Hit>, at: Int, m: Meeting, onMove: (Int) -> Unit, canPlay: Boolean, onPlay: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val hit = hits.getOrNull(at)
+        val text = when {
+            query.isBlank() -> "输入要找的话"
+            hit == null -> "没有找到「${query.trim()}」"
+            else -> m.lines[hit.line].let { l -> "第 ${at + 1} / ${hits.size} 处 · ${m.speakerName(l.speakerId)} ${MeetingReducer.clock(l.start)}" }
+        }
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (hits.size > 1) {
+            IconButton({ onMove(-1) }) { Icon(Icons.Outlined.KeyboardArrowUp, "上一处") }
+            IconButton({ onMove(1) }) { Icon(Icons.Outlined.KeyboardArrowDown, "下一处") }
+        }
+        if (hit != null) TextButton(onPlay, enabled = canPlay) {
+            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("播放这句")
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
