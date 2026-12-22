@@ -56,7 +56,7 @@ class MeetingService : Service() {
         Thread({
             try {
                 val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name, startedAt) {
-                    if (importUri != null) FileSource.decode(this, importUri) else MicSource(this, s.inputDevice)
+                    if (importUri != null) FileSource.decode(this, importUri) else ai.fourhz.meeting.DebugHooks.micStandIn(this) ?: MicSource(this, s.inputDevice)
                 }
                 if (plan != null && app.store.load(id)?.lines?.any { it.text.isNotBlank() } == true)
                     ai.fourhz.meeting.summary.SummaryJobs.start(app, id, plan.first, plan.second, auto = true)

@@ -60,6 +60,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import android.os.SystemClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +93,14 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
     // 查看方式：对话（按时间）/ 分人（竖屏一人一页，宽屏一人一栏）
     var byPerson by remember { mutableStateOf(settings.transcriptByPerson) }
     val wide = isWideLayout()
-    val lines = snap?.lines.orEmpty()
+    // 暂稿放在底部「正在说」，转写列表只放定稿；刚定稿的先在「正在说」停一下再进列表
+    val allLines = snap?.lines.orEmpty()
+    val board = remember { SpeakingBoard() }
+    var tick by remember { mutableStateOf(0) }
+    val speaking = remember(allLines, tick) { board.update(allLines, SystemClock.uptimeMillis()) }
+    LaunchedEffect(speaking) { board.nextChange()?.let { delay((it - SystemClock.uptimeMillis()).coerceAtLeast(16)); tick++ } }
+    val held = board.holding()
+    val lines = allLines.filter { !SpeakingBoard.draft(it) && it.key !in held }
     val unclaimedColor = MaterialTheme.colorScheme.outline
     val groups = groupByPerson(lines, { it.speakerId }, speakers.map { Triple(it.id, name(it), Palette.speaker(it.label)) }, unclaimedColor)
     val pager = androidx.compose.foundation.pager.rememberPagerState { groups.size }
@@ -141,11 +150,12 @@ fun LiveScreen(live: LiveState, readySeconds: Double, settings: ai.fourhz.meetin
             ViewSwitch(byPerson) { byPerson = it; settings.transcriptByPerson = it }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val empty = if (transcribing) "说话后文字会出现在这里" else "这场只录音，会后可以在详情里重新转写"
+        val empty = if (transcribing) "说完一句后会出现在这里" else "这场只录音，会后可以在详情里重新转写"
         // 所有识别出的文字都在列表里：没分到人的按段一行（「未确认说话人 · 识别中」），文字原地更新，分到人后让位
         if (byPerson && groups.size >= 2) ByPersonContent(groups, pager, live = true, Modifier.weight(1f), itemKey = { it.key }, tail = { it.text },
             onHeader = { g -> if (g.id != UNCLAIMED_GROUP) sheet = g.id }) { line -> LineRow(line, line.speakerId?.let { id -> speakers.firstOrNull { it.id == id } }, ::name, showName = false) }
         else Transcript(lines, speakers.associateBy { it.id }, ::name, Modifier.weight(1f), empty)
+        SpeakingNow(speaking, speakers.associateBy { it.id }, ::name)
     }
 
     if (pickingInput) InputDeviceDialog(settings, onDismiss = { pickingInput = false }) { MeetingController.selectInput(it) }
