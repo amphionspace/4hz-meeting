@@ -171,6 +171,9 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
 
     /** 背贴被移除：它上面还没取回的录音取不到了，从队列里去掉（本机已有副本的照常转写）。 */
     private fun forgotten(address: String) {
+        // 会议用的背贴被移除：这场会议没法再控制和取回了，录音留在背贴上
+        if (_state.value.live?.address == address) { attemptFor = null; setLive(null) }
+        if (unclaimed?.address == address) unclaimed = null
         _state.update { s -> s.copy(syncs = s.syncs.filter { it.address != address || it.phase == SyncPhase.TRANSCRIBING || it.phase == SyncPhase.WAITING_TRANSCRIBE || localCopy(it).exists() }) }
     }
 

@@ -57,7 +57,8 @@ internal class DeviceManager(
             if (field == value) return
             field = value
             // 正在等别的背贴时，改成只等会议那台
-            if (value != null && state.value.link is Link.Waiting && state.value.device?.address != value) { disconnect(); awaitKnown() }
+            val link = state.value.link
+            if (value != null && link is Link.Waiting && (link.device.address != value || link.others.isNotEmpty())) { disconnect(); awaitKnown() }
         }
     private var operationJob: Job? = null
     private var scanTimeout: Job? = null
@@ -163,7 +164,13 @@ internal class DeviceManager(
                 }
             }
             val all = launch { tries.forEach { it.join() }; winner.completeExceptionally(IllegalStateException("none woke")) }
-            val picked = runCatching { winner.await() }.getOrNull()
+            val picked = try {
+                winner.await()
+            } catch (e: Exception) {
+                // 取消等待（用户点取消、改连某一台、移除设备）：直接结束，不能再走断开，否则会断掉刚发起的新连接
+                if (e is CancellationException) { all.cancel(); tries.forEach { it.cancel() }; throw e }
+                null
+            }
             all.cancel()
             tries.forEach { it.cancel() }
             candidates.forEach { (_, s) -> if (s !== picked?.second) s.close() }

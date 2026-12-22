@@ -266,6 +266,7 @@
 | 字段 / action | 类型 | 含义 |
 |---|---|---|
 | `waiting` | boolean | 正在等设备唤醒：设备休眠不广播，按键后系统自动连上；页面显示「等待唤醒」卡片和「取消」（发 `disconnect`） |
+| `waitingFor` | string[] | 正在同时等待的背贴名称（保存了多台时不止一个）；多于一个时卡片显示「N 台背贴」，并在下方列出「我的设备」供指定连接或移除 |
 | `responsive` | boolean | 已连接但连续无应答时为 false，显示「无响应」 |
 | `switching` | number | 已发出录音控制、等待设备进入的模式 |
 | `status.at` | number（毫秒） | 本机收到状态的时刻，页面据此本地走秒；录音卡按 `mode/source/switching/responsive` 判断是否重建，秒数只改文字 |

@@ -490,7 +490,8 @@ function mountDevicePage(root, send) {
   }
   function render(next, local = false) {
     if (next.device !== state.device || !next.files) limit = 20;
-    if (next.device || !next.known?.some(d => d.id === confirmRemove)) confirmRemove = null;
+    // 等待唤醒时也列出「我的设备」，确认移除不能被清掉
+    if ((next.device && !next.waiting) || !next.known?.some(d => d.id === confirmRemove)) confirmRemove = null;
     if (next.progress == null) fetching = null;
     if (next.download?.name && next.device && (!next.download.source || next.download.source === next.device)) {
       if (!fetched.has(next.device)) fetched.set(next.device, new Set());
