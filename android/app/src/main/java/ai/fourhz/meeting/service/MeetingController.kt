@@ -71,6 +71,11 @@ object MeetingController {
     private var reducer = MeetingReducer()
 
     val busy get() = _state.value.phase != Phase.IDLE
+    /** 已经接下一场导入、正在解码音频（长 MP3 要十几秒），还没进入 LIVE。背贴同步据此判断「转写已开始」。 */
+    @Volatile var preparing = false
+        private set
+    /** 服务收下这一场、线程还没跑起来时就算「准备中」，避免背贴同步在这几毫秒里误判。 */
+    fun accepting() { preparing = true }
 
     fun requestStop() { stopRequested = true }
     fun skipWaiting() { skipWait = true }
@@ -123,7 +128,8 @@ object MeetingController {
         reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
         val id = UUID.randomUUID().toString()
         val createdAt = startedAt ?: System.currentTimeMillis()
-        val source = openSource()
+        preparing = true
+        val source = try { openSource() } finally { preparing = false }
         val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
         publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->

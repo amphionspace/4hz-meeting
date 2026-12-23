@@ -326,7 +326,8 @@ internal class PenMeetings(private val app: MeetingApp, private val scope: Corou
             .onFailure { return fail(id, SyncFailure.TRANSCRIBE) }
         set(id) { it.copy(phase = SyncPhase.TRANSCRIBING) }
         // 等导入真正开始（音频进入会议目录）：之后即使转写失败，也能在会议详情里重新转写，背贴上的这条算已同步。
-        val began = withTimeoutOrNull(15000L) { while (!MeetingController.busy) delay(200); true } == true
+        // 长录音解码要十几秒：解码期间 preparing 为真，也算已开始
+        val began = withTimeoutOrNull(15000L) { while (!MeetingController.busy && !MeetingController.preparing) delay(200); true } == true
         if (!began) return fail(id, SyncFailure.TRANSCRIBE)
         devices.store.markSynced(item.address, item.file)
         titles = titles - id - name

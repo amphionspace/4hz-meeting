@@ -53,6 +53,7 @@ class MeetingService : Service() {
         val chosen = summary?.takeIf { it != "off" }?.split('|')?.let { (t, m) -> s.templates.firstOrNull { it.id == t }?.let { tpl -> s.models.firstOrNull { it.id == m }?.let { tpl to it } } }
         val auto = if (summary == null && s.summaryAuto) s.templates.firstOrNull { it.id == s.summaryTemplateId }?.let { tpl -> s.models.firstOrNull { it.id == s.summaryModelId }?.let { tpl to it } } else null
         val plan = chosen ?: auto
+        MeetingController.accepting()
         Thread({
             try {
                 val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name, startedAt) {
