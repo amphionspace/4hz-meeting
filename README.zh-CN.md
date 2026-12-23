@@ -189,7 +189,7 @@ xcodebuild test -project FourHzMeeting.xcodeproj -scheme FourHzMeeting \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
 ```
 
-版本号、构建号和默认服务地址在 `ios/Config/Base.xcconfig`（`MEETING_VERSION`、`MEETING_BUILD`、`MEETING_HOST`）。每次上传 App Store Connect 都要把 `MEETING_BUILD` 加 1。Bundle ID 是 `ai.fourhz.meeting`，派生项目请换成自己的。
+版本号、构建号和默认服务地址在 `ios/Config/Base.xcconfig`（`MEETING_VERSION`、`MEETING_BUILD`、`MEETING_HOST`）。每次上传 App Store Connect 都要把 `MEETING_BUILD` 加 1。Bundle ID 是 `ai.fourhz.Openday`，派生项目请换成自己的。
 
 ## 网页版
 

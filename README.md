@@ -188,7 +188,7 @@ xcodebuild test -project FourHzMeeting.xcodeproj -scheme FourHzMeeting \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
 ```
 
-Version, build number and the default service host are in `ios/Config/Base.xcconfig` (`MEETING_VERSION`, `MEETING_BUILD`, `MEETING_HOST`). Increase `MEETING_BUILD` for every upload to App Store Connect. The bundle identifier is `ai.fourhz.meeting`; a fork should use its own.
+Version, build number and the default service host are in `ios/Config/Base.xcconfig` (`MEETING_VERSION`, `MEETING_BUILD`, `MEETING_HOST`). Increase `MEETING_BUILD` for every upload to App Store Connect. The bundle identifier is `ai.fourhz.Openday`; a fork should use its own.
 
 ## Web app
 

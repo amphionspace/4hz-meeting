@@ -6,12 +6,12 @@
 
 | 项 | 内容 |
 |---|---|
-| 名称（≤30） | 4Hz 会议 |
+| 名称（≤30） | Open-Source all day recorder（主要语言英语；简体中文本地化可另填「4Hz 会议」） |
 | 副标题（≤30） | 按人记录发言，随时回听原话 |
 | 类别 | 效率（主）、商务（次） |
 | 年龄分级 | 4+（无受限内容） |
-| Bundle ID | ai.fourhz.meeting |
-| SKU | fourhz-meeting-ios |
+| Bundle ID | ai.fourhz.Openday |
+| SKU | fourhz-openday-ios |
 | 价格 | 免费 |
 
 ## 关键词（≤100，英文逗号分隔）
