@@ -2,6 +2,10 @@ package ai.fourhz.meeting.ui
 
 import androidx.compose.foundation.layout.heightIn
 
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.tr
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import ai.fourhz.meeting.audio.FileSource
 import ai.fourhz.meeting.audio.MicSource
 import ai.fourhz.meeting.audio.VoiceSample
@@ -45,22 +49,22 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.*
 import java.io.File
 
-private fun Exception.feedback() = (this as? VoiceError)?.message ?: "请求未完成，请检查网络并刷新声纹库"
+private fun Exception.feedback() = (this as? VoiceError)?.message ?: tr(R.string.voice_error_request)
 
 @Composable
 fun VoicePicker(settings: Settings) {
     var open by remember { mutableStateOf(false) }
     val count = settings.voiceSelection.size
-    TextButton({ open = true }) { Text(if (count == 0) "声纹识别" else "识别 $count 人") }
+    TextButton({ open = true }) { Text(if (count == 0) stringResource(R.string.voice_picker) else pluralStringResource(R.plurals.voice_picker_count, count, count)) }
     if (open) {
         fun close() {
             open = false
         }
-        AlertDialog(onDismissRequest = ::close, title = { Text("开会时自动认出谁") }, text = {
+        AlertDialog(onDismissRequest = ::close, title = { Text(stringResource(R.string.voice_picker_title)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 VoiceLibrary(settings, manage = false)
             }
-        }, confirmButton = { TextButton(::close) { Text("完成") } })
+        }, confirmButton = { TextButton(::close) { Text(stringResource(R.string.voice_done)) } })
     }
 }
 
@@ -87,6 +91,7 @@ private fun VoiceAvatar(voice: Voiceprint) {
  */
 @Composable
 fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
+    val context = LocalContext.current
     val api = remember { Voiceprints(settings) }
     val scope = rememberCoroutineScope()
     var voices by remember { mutableStateOf<List<Voiceprint>?>(null) }
@@ -121,47 +126,47 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
     LaunchedEffect(Unit) { refresh() }
 
     if (manage) {
-        Hint("注册过声纹的人，开会或导入时会被自动认出，名字直接写进文字里。在会议详情里给说话人起名字时，也可以顺手存入声纹库。")
+        Hint(stringResource(R.string.voice_library_intro))
         Button({ registering = true }, Modifier.fillMaxWidth(), enabled = !busy) {
             Icon(Icons.Outlined.Add, null)
             Spacer(Modifier.width(8.dp))
-            Text("注册声纹")
+            Text(stringResource(R.string.voice_register))
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("自动识别 ${selected.size} / ${Voiceprints.MAX} 人", style = MaterialTheme.typography.titleSmall)
-            Hint("打开开关的人每场会议都会参与比对，一次最多 ${Voiceprints.MAX} 人。")
+            Text(stringResource(R.string.voice_selected_count, selected.size, Voiceprints.MAX), style = MaterialTheme.typography.titleSmall)
+            Hint(stringResource(R.string.voice_selected_hint, Voiceprints.MAX))
         }
-        TextButton({ refresh() }, enabled = !busy) { Text("刷新") }
+        TextButton({ refresh() }, enabled = !busy) { Text(stringResource(R.string.voice_refresh)) }
     }
-    if (error.isNotEmpty()) Banner(error, "重试", { refresh() }, tone = Tone.ERROR, inset = 0)
-    if (notice.isNotEmpty()) Banner(notice, "知道了", { notice = "" }, ok = true, inset = 0)
+    if (error.isNotEmpty()) Banner(error, stringResource(R.string.voice_retry), { refresh() }, tone = Tone.ERROR, inset = 0)
+    if (notice.isNotEmpty()) Banner(notice, stringResource(R.string.voice_got_it), { notice = "" }, ok = true, inset = 0)
     val entries = voices
     when {
         entries == null && busy -> Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
-            Text("正在读取声纹库…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.voice_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         entries == null -> Unit
         entries.isEmpty() -> SettingsGroup {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.RecordVoiceOver, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("声纹库还是空的", style = MaterialTheme.typography.titleSmall)
-                Hint(if (manage) "点上方「注册声纹」录三段话，或在会议详情里给说话人起名字时勾选「同时存入声纹库」。"
-                    else "到「我的 → 声纹管理」注册，或在会议详情里给说话人起名字时存入声纹库。")
+                Text(stringResource(R.string.voice_empty), style = MaterialTheme.typography.titleSmall)
+                Hint(stringResource(if (manage) R.string.voice_empty_manage else R.string.voice_empty_pick))
             }
         }
         else -> {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            SettingsGroup("声纹库 · ${entries.size} 人") {
+            SettingsGroup(stringResource(R.string.voice_library_count, entries.size)) {
                 entries.forEachIndexed { index, voice ->
                     if (index > 0) RowDivider()
                     val checked = voice.id in selected
                     val full = !checked && selected.size >= Voiceprints.MAX
                     val enabled = voice.usable && !busy && !full
                     fun toggle() = select(if (checked) selected - voice.id else selected + (voice.id to voice.name))
+                    val toggleDesc = stringResource(R.string.voice_toggle_desc, voice.name)
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = enabled) { toggle() }.padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         VoiceAvatar(voice)
@@ -169,19 +174,19 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
                         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                             Text(voice.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             when {
-                                !voice.usable -> Text("样本不完整，认不出来。请删除后重新注册", style = MaterialTheme.typography.bodySmall, color = Palette.danger)
-                                checked -> Text("开会时自动认出", style = MaterialTheme.typography.bodySmall, color = Palette.ok)
-                                full -> Hint("识别名单已满 ${Voiceprints.MAX} 人，先关掉一位")
-                                else -> Hint("不参与识别")
+                                !voice.usable -> Text(stringResource(R.string.voice_unusable), style = MaterialTheme.typography.bodySmall, color = Palette.danger)
+                                checked -> Text(stringResource(R.string.voice_on), style = MaterialTheme.typography.bodySmall, color = Palette.ok)
+                                full -> Hint(stringResource(R.string.voice_full, Voiceprints.MAX))
+                                else -> Hint(stringResource(R.string.voice_off))
                             }
                         }
-                        Switch(checked, { toggle() }, enabled = enabled, modifier = Modifier.semantics { contentDescription = "自动认出${voice.name}" })
+                        Switch(checked, { toggle() }, enabled = enabled, modifier = Modifier.semantics { contentDescription = toggleDesc })
                         if (manage) Box {
                             var menu by remember(voice.id) { mutableStateOf(false) }
-                            IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Outlined.MoreVert, "管理${voice.name}") }
+                            IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.voice_manage_desc, voice.name)) }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text("改名") }, onClick = { menu = false; rename = voice })
-                                DropdownMenuItem(text = { Text("删除声纹", color = Palette.danger) }, onClick = { menu = false; delete = voice })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.voice_rename)) }, onClick = { menu = false; rename = voice })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.voice_delete_voiceprint), color = Palette.danger) }, onClick = { menu = false; delete = voice })
                             }
                         } else Spacer(Modifier.width(12.dp))
                     }
@@ -191,7 +196,7 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
     }
     if (registering) RegisterVoice(settings, onDismiss = { registering = false }) {
         registering = false
-        notice = if (it.id in settings.voiceSelection) "已注册「${it.name}」，开会时会自动认出" else "已注册「${it.name}」。识别名单已满，需要时在下面打开开关"
+        notice = context.getString(if (it.id in settings.voiceSelection) R.string.voice_registered_on else R.string.voice_registered_full, it.name)
         refresh()
     }
     rename?.let { voice ->
@@ -202,14 +207,14 @@ fun VoiceLibrary(settings: Settings, manage: Boolean = true) {
         }
     }
     delete?.let { voice ->
-        AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除「${voice.name}」的声纹？") },
-            text = { Text("服务端会删除这条声纹和注册录音，删除后无法恢复，以后开会也认不出 TA。已有会议里的名字不受影响。") },
+        AlertDialog(onDismissRequest = { delete = null }, title = { Text(stringResource(R.string.voice_delete_title, voice.name)) },
+            text = { Text(stringResource(R.string.voice_delete_body)) },
             confirmButton = { TextButton({
                 delete = null
                 notice = ""
                 refresh { api.delete(voice.id) }
-            }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton({ delete = null }) { Text("取消") } })
+            }) { Text(stringResource(R.string.voice_delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ delete = null }) { Text(stringResource(R.string.voice_cancel)) } })
     }
 }
 
@@ -222,33 +227,28 @@ fun SpeakerNameDialog(settings: Settings, initial: String, canRegister: Boolean,
     var name by remember { mutableStateOf(initial) }
     var register by remember { mutableStateOf(settings.nameRegisters) }
     val valid = name.isNotBlank()
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("给说话人起名字") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.voice_name_title)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("名字") }, singleLine = true)
+            OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.voice_name_label)) }, singleLine = true)
             if (canRegister) {
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { register = !register }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(register, { register = it })
-                    Text("同时存入声纹库，以后开会自动认出 TA")
+                    Text(stringResource(R.string.voice_name_register))
                 }
-                Hint(if (register) "会用这场会议里 TA 说的话注册（需要约 18 秒清晰的单人发言）。请先取得本人同意：服务端会保存姓名和这段录音，可随时在声纹管理里删除。"
-                    else "不勾选只改这场会议里的名字。")
+                Hint(stringResource(if (register) R.string.voice_name_register_hint else R.string.voice_name_rename_only))
             }
         }
     }, confirmButton = {
         TextButton({
             if (canRegister) settings.nameRegisters = register
             onSave(name.trim(), canRegister && register)
-        }, enabled = valid) { Text(if (canRegister && register) "保存并注册" else "保存") }
-    }, dismissButton = { TextButton(onDismiss) { Text("取消") } })
+        }, enabled = valid) { Text(stringResource(if (canRegister && register) R.string.voice_save_register else R.string.voice_save)) }
+    }, dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.voice_cancel)) } })
 }
 
 /** 注册录音时给的朗读句子，三段各一句，说别的也行。 */
-private val PROMPTS = listOf(
-    "今天的会先过一下上周的进展，再讨论接下来两周的安排。",
-    "我这边负责的部分已经完成了大半，剩下的测试预计周四前做完。",
-    "如果大家没有其他问题，就按这个计划推进，周五再碰一次。",
-)
+private val PROMPTS = listOf(R.string.voice_prompt_1, R.string.voice_prompt_2, R.string.voice_prompt_3)
 
 private fun clock(seconds: Double) = "%02d:%02d".format(seconds.toInt() / 60, seconds.toInt() % 60)
 
@@ -327,7 +327,7 @@ fun RegisterVoice(
         for (bytes in samples) {
             if (clips.size == 3) break
             if (clips.none { it.contentEquals(bytes) }) clips = clips + listOf(bytes)
-            else error = "发现重复片段，请使用不同的发言"
+            else error = context.getString(R.string.voice_error_duplicate)
         }
     }
     fun load(label: String, read: suspend CoroutineScope.() -> List<ByteArray>) {
@@ -339,18 +339,18 @@ fun RegisterVoice(
             try {
                 add(withContext(Dispatchers.IO, read))
                 if (clips.size < 3 && sample != null && error.isEmpty()) {
-                    error = if (allowMic) "这场会里 TA 的清晰发言不够，还差 ${3 - clips.size} 段，可以现场补录或选择音频" else "这场会里 TA 的清晰发言还不够，请继续开会，或会后在详情页补录"
+                    error = if (allowMic) context.resources.getQuantityString(R.plurals.voice_error_meeting_short_mic, 3 - clips.size, 3 - clips.size) else context.getString(R.string.voice_error_meeting_short)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = (e as? VoiceError)?.message ?: "无法读取声音，请检查录音设备或更换文件"
+                error = (e as? VoiceError)?.message ?: context.getString(R.string.voice_error_read)
             } finally {
                 task = ""
             }
         }
     }
-    LaunchedEffect(Unit) { if (sample != null) load("正在从会议里提取 TA 的发言…") { sample() } }
+    LaunchedEffect(Unit) { if (sample != null) load(context.getString(R.string.voice_extracting)) { sample() } }
     fun record() {
         release()
         error = ""; notice = ""
@@ -367,11 +367,11 @@ fun RegisterVoice(
                     }
                 }
                 add(got)
-                notice = if (clips.size == 3) "三段都录好了，可以试听后确认注册" else "已保存 ${got.size} 段，还差 ${3 - clips.size} 段"
+                notice = if (clips.size == 3) context.getString(R.string.voice_all_recorded) else context.getString(R.string.voice_saved_clips, got.size, 3 - clips.size)
             } catch (e: CancellationException) {
-                if (cancelled) notice = "已取消，这次没有保存"
+                if (cancelled) notice = context.getString(R.string.voice_cancelled)
             } catch (e: Exception) {
-                error = (e as? VoiceError)?.message ?: "麦克风录音失败，请检查录音权限或换用「选择音频」"
+                error = (e as? VoiceError)?.message ?: context.getString(R.string.voice_error_mic)
             } finally {
                 control = null
                 recording = null
@@ -380,25 +380,25 @@ fun RegisterVoice(
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) record() else error = "请在应用设置中允许麦克风权限，或选择音频文件"
+        if (it) record() else error = context.getString(R.string.voice_error_permission)
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) load("正在读取录音…") { VoiceSample.read(FileSource.decode(context, uri), { isActive }) {} }
+        if (uri != null) load(context.getString(R.string.voice_reading)) { VoiceSample.read(FileSource.decode(context, uri), { isActive }) {} }
     }
     fun submit() {
         if (clips.size != 3 || task.isNotEmpty() || isRecording || name.isBlank()) return
         release()
-        task = "正在注册…"
+        task = context.getString(R.string.voice_registering)
         error = ""; notice = ""
         scope.launch {
             try {
                 val api = Voiceprints(settings)
                 val voice = withContext(Dispatchers.IO) {
                     val wanted = name.trim()
-                    if (api.list().any { it.name == wanted }) throw VoiceError("声纹库里已经有「$wanted」。是同一个人就不用再注册；不是的话换个名字")
+                    if (api.list().any { it.name == wanted }) throw VoiceError(context.getString(R.string.voice_error_exists, wanted))
                     val saved = api.register(wanted, clips)
                     // 回读一次，确认声纹库里真的有了
-                    if (api.list().none { it.id == saved.id }) throw VoiceError("注册结果没在声纹库里查到，请到声纹管理刷新后再试")
+                    if (api.list().none { it.id == saved.id }) throw VoiceError(context.getString(R.string.voice_error_not_found))
                     saved
                 }
                 settings.enlist(voice)
@@ -428,22 +428,22 @@ fun RegisterVoice(
         } catch (_: Exception) {
             mp.release()
             player = null
-            error = "试听失败，请删掉这段重录"
+            error = context.getString(R.string.voice_error_play)
         }
     }
     val need = 3 - clips.size
     AlertDialog(onDismissRequest = { if (free) onDismiss() }, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
-        title = { Text("注册声纹") }, text = {
+        title = { Text(stringResource(R.string.voice_register)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("姓名") }, singleLine = true, enabled = free)
+                OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.voice_person_name)) }, singleLine = true, enabled = free)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("声音样本", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        Text("${clips.size} / 3 段", style = MaterialTheme.typography.bodySmall,
+                        Text(stringResource(R.string.voice_samples), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.voice_clip_count, clips.size), style = MaterialTheme.typography.bodySmall,
                             color = if (clips.size == 3) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     ClipProgress(clips.size, if (isRecording) seconds else null)
-                    if (!isRecording && clips.size < 3) Hint("需要同一个人约 ${need * 6} 秒的清晰发言，每 6 秒存一段。可以连续说完，中途能暂停。")
+                    if (!isRecording && clips.size < 3) Hint(stringResource(R.string.voice_need_hint, need * 6))
                 }
                 // 录音面板：红点 + 计时 + 电平 + 朗读句子 + 暂停 / 取消 / 完成
                 if (isRecording) Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(14.dp),
@@ -451,29 +451,29 @@ fun RegisterVoice(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RecordingDot(!paused)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (paused) "已暂停" else "正在录音", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                        Text(stringResource(if (paused) R.string.voice_paused else R.string.voice_recording), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
                             color = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else Palette.danger)
                         Text("${clock(seconds)} / ${clock(need * 6.0)}", style = MaterialTheme.typography.titleSmall)
                     }
                     Bar(level, if (level < 0.25f) MaterialTheme.colorScheme.outline else Palette.ok, Modifier.fillMaxWidth(), height = 8)
-                    Text(when {
-                        paused -> "点「继续」接着录，暂停期间的声音不会保存"
-                        quietFor > 1.5 -> "声音有点小，请靠近手机说话"
-                        else -> "请自然地说话，可以读下面这句："
-                    }, style = MaterialTheme.typography.bodySmall,
+                    Text(stringResource(when {
+                        paused -> R.string.voice_paused_hint
+                        quietFor > 1.5 -> R.string.voice_quiet
+                        else -> R.string.voice_speak_hint
+                    }), style = MaterialTheme.typography.bodySmall,
                         color = if (!paused && quietFor > 1.5) Palette.danger else MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!paused) Text("「${PROMPTS[(clips.size + (seconds / 6).toInt()).coerceIn(0, 2)]}」", style = MaterialTheme.typography.bodyLarge)
+                    if (!paused) Text(stringResource(R.string.voice_quote, stringResource(PROMPTS[(clips.size + (seconds / 6).toInt()).coerceIn(0, 2)])), style = MaterialTheme.typography.bodyLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton({ val c = control ?: return@OutlinedButton; c.paused = !c.paused; paused = c.paused }, Modifier.weight(1f)) {
                             Icon(if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (paused) "继续" else "暂停", maxLines = 1)
+                            Text(stringResource(if (paused) R.string.voice_resume else R.string.voice_pause), maxLines = 1)
                         }
-                        Button({ control?.finish = true }, Modifier.weight(1f), enabled = seconds >= 5) { Text("完成", maxLines = 1) }
+                        Button({ control?.finish = true }, Modifier.weight(1f), enabled = seconds >= 5) { Text(stringResource(R.string.voice_done), maxLines = 1) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Hint(if (seconds < 5) "至少录 5 秒才能保存" else "「完成」保存已录的整段", Modifier.weight(1f))
-                        TextButton({ cancelled = true; recording?.cancel() }) { Text("放弃这次录音", maxLines = 1) }
+                        Hint(stringResource(if (seconds < 5) R.string.voice_min_hint else R.string.voice_finish_hint), Modifier.weight(1f))
+                        TextButton({ cancelled = true; recording?.cancel() }) { Text(stringResource(R.string.voice_discard), maxLines = 1) }
                     }
                 } else if (allowMic && clips.size < 3) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button({
@@ -482,9 +482,9 @@ fun RegisterVoice(
                     }, enabled = free) {
                         Icon(Icons.Outlined.Mic, null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (clips.isEmpty()) "开始录音" else "继续录剩下 ${need} 段")
+                        Text(if (clips.isEmpty()) stringResource(R.string.voice_start) else stringResource(R.string.voice_continue_n, need))
                     }
-                    TextButton({ picker.launch(arrayOf("audio/*")) }, enabled = free) { Text("选择音频") }
+                    TextButton({ picker.launch(arrayOf("audio/*")) }, enabled = free) { Text(stringResource(R.string.voice_choose_audio)) }
                 }
                 if (task.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -498,21 +498,22 @@ fun RegisterVoice(
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.CheckCircle, null, tint = Palette.ok, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("第 ${index + 1} 段 · ${(bytes.size - 44) / 32000} 秒", Modifier.weight(1f))
-                            TextButton({ play(index) }, enabled = free || playing == index) { Text(if (playing == index) "停止" else "试听") }
+                            Text(stringResource(R.string.voice_clip_label, index + 1, (bytes.size - 44) / 32000), Modifier.weight(1f))
+                            TextButton({ play(index) }, enabled = free || playing == index) { Text(stringResource(if (playing == index) R.string.voice_stop else R.string.voice_play)) }
                             if (allowMic || sample == null) TextButton({
                                 release()
                                 clips = clips.filterIndexed { i, _ -> i != index }
                                 error = ""; notice = ""
-                            }, enabled = free) { Text("删除") }
+                            }, enabled = free) { Text(stringResource(R.string.voice_delete)) }
                         }
                     }
                 }
                 if (notice.isNotEmpty()) Text(notice, color = Palette.ok, style = MaterialTheme.typography.bodyMedium)
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-                Hint("请确认已取得本人同意。注册后，服务端会保存姓名和这几段录音，用于识别；可随时在声纹管理里删除。")
+                Hint(stringResource(R.string.voice_consent))
             }
         }, confirmButton = {
-            TextButton(::submit, enabled = free && name.isNotBlank() && clips.size == 3) { Text("确认注册") }
-        }, dismissButton = { TextButton(onDismiss, enabled = free) { Text("取消") } })
+            TextButton(::submit, enabled = free && name.isNotBlank() && clips.size == 3) { Text(stringResource(R.string.voice_confirm)) }
+        }, dismissButton = { TextButton(onDismiss, enabled = free) { Text(stringResource(R.string.voice_cancel)) } })
+
 }

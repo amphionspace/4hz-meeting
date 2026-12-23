@@ -1,6 +1,8 @@
 package ai.fourhz.meeting.data
 
 import ai.fourhz.meeting.BuildConfig
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -39,16 +41,16 @@ object Updates {
         return Release(o.getString("tag_name").removePrefix("v"), o.optString("html_url", "https://github.com/$REPO/releases/latest"), apk)
     }
 
-    /** 失败时抛出带中文说明的异常。 */
+    /** 失败时抛出带说明（按界面语言）的异常。 */
     suspend fun latest(): Release = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
             .header("Accept", "application/vnd.github+json").header("User-Agent", "4hz-meeting-android").build()
         val body = try {
             http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw IllegalStateException(if (r.code == 403 || r.code == 429) "查询太频繁，稍后再试" else "暂时查不到版本信息（${r.code}）")
+                if (!r.isSuccessful) throw IllegalStateException(if (r.code == 403 || r.code == 429) tr(R.string.data_update_rate) else tr(R.string.data_update_failed, r.code))
                 r.body?.string().orEmpty()
             }
-        } catch (e: IllegalStateException) { throw e } catch (e: Exception) { throw IllegalStateException("连不上网络，检查网络后重试") }
-        try { parse(body) } catch (e: Exception) { throw IllegalStateException("版本信息格式不对，稍后再试") }
+        } catch (e: IllegalStateException) { throw e } catch (e: Exception) { throw IllegalStateException(tr(R.string.data_update_offline)) }
+        try { parse(body) } catch (e: Exception) { throw IllegalStateException(tr(R.string.data_update_bad)) }
     }
 }

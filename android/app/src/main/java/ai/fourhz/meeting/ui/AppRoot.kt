@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.ui.res.stringResource
+import ai.fourhz.meeting.R
 import ai.fourhz.meeting.MeetingApp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ai.fourhz.meeting.service.MeetingController
@@ -132,20 +134,20 @@ fun AppRoot(app: MeetingApp) {
     when (val a = ask) {
         null -> Unit
         Ask.MicDenied -> AlertDialog(onDismissRequest = { ask = null },
-            title = { Text("需要麦克风权限") }, text = { Text("开会录音要用麦克风。请在系统设置里打开「麦克风」权限后再试。") },
-            confirmButton = { TextButton({ ask = null; context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }) { Text("去系统设置") } },
-            dismissButton = { TextButton({ ask = null }) { Text("取消") } })
+            title = { Text(stringResource(R.string.app_mic_title)) }, text = { Text(stringResource(R.string.app_mic_text)) },
+            confirmButton = { TextButton({ ask = null; context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }) { Text(stringResource(R.string.app_open_settings)) } },
+            dismissButton = { TextButton({ ask = null }) { Text(stringResource(R.string.app_cancel)) } })
         Ask.Offline -> AlertDialog(onDismissRequest = { ask = null },
-            title = { Text("现在连不上转写服务") }, text = { Text("可以先只录音，之后可以在会议详情里用「重新转写」补上文字（需要和录音一样长的时间）。") },
-            confirmButton = { TextButton({ ask = null; MeetingService.startMeeting(context) }) { Text("只录音") } },
-            dismissButton = { TextButton({ ask = null }) { Text("取消") } })
+            title = { Text(stringResource(R.string.app_offline_title)) }, text = { Text(stringResource(R.string.app_offline_text)) },
+            confirmButton = { TextButton({ ask = null; MeetingService.startMeeting(context) }) { Text(stringResource(R.string.app_record_only)) } },
+            dismissButton = { TextButton({ ask = null }) { Text(stringResource(R.string.app_cancel)) } })
         Ask.PenAsleep -> {
             // 背贴连上就直接开始，不用再点一次。
             LaunchedEffect(device.link) { if (device.connected) { ask = null; app.penMeetings.begin() } }
             AlertDialog(onDismissRequest = { ask = null },
-                title = { Text("按一下背贴按键") }, text = { Text("背贴已休眠。按一下背贴上的按键唤醒，连上后会自动开始用背贴录音。") },
-                confirmButton = { TextButton({ ask = null; startPhoneMeeting() }) { Text("改用手机录音") } },
-                dismissButton = { TextButton({ ask = null }) { Text("取消") } })
+                title = { Text(stringResource(R.string.app_pen_title)) }, text = { Text(stringResource(R.string.app_pen_text)) },
+                confirmButton = { TextButton({ ask = null; startPhoneMeeting() }) { Text(stringResource(R.string.app_use_phone)) } },
+                dismissButton = { TextButton({ ask = null }) { Text(stringResource(R.string.app_cancel)) } })
         }
         is Ask.ConfirmImport -> ImportSheet(app, a.uri, a.title, a.retranscribe, onDismiss = { ask = null }, onOpenSettings = { ask = null; route = Route.Settings })
     }
@@ -168,5 +170,5 @@ private fun displayName(context: android.content.Context, uri: Uri): String {
     try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
     return context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0)?.substringBeforeLast('.') else null
-    } ?: "导入的录音"
+    } ?: context.getString(R.string.import_default_title)
 }

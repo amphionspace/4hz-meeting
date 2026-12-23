@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 声纹库与注册 -->
+    <string name="voice_error_request">Request didn\'t finish. Check your network and refresh the voiceprint library</string>
+    <string name="voice_picker">Voiceprints</string>
+    <plurals name="voice_picker_count">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <string name="voice_picker_title">Who to recognize in meetings</string>
+    <string name="voice_done">Done</string>
+    <string name="voice_library_intro">People with a registered voiceprint are recognized automatically in meetings and imports, and their names go straight into the transcript. You can also save someone to the library when naming a speaker in meeting details.</string>
+    <string name="voice_register">Register voiceprint</string>
+    <string name="voice_selected_count">Auto-recognize %1$d / %2$d</string>
+    <string name="voice_selected_hint">People switched on are matched in every meeting, up to %1$d at a time.</string>
+    <string name="voice_refresh">Refresh</string>
+    <string name="voice_retry">Retry</string>
+    <string name="voice_got_it">Got it</string>
+    <string name="voice_loading">Loading voiceprint library…</string>
+    <string name="voice_empty">No voiceprints yet</string>
+    <string name="voice_empty_manage">Tap “Register voiceprint” above to record three clips, or check “Also save to voiceprint library” when naming a speaker in meeting details.</string>
+    <string name="voice_empty_pick">Register in Me → Voiceprints, or save one when naming a speaker in meeting details.</string>
+    <string name="voice_library_count">Voiceprint library · %1$d</string>
+    <string name="voice_unusable">Incomplete sample, can\'t be recognized. Delete it and register again</string>
+    <string name="voice_on">Recognized in meetings</string>
+    <string name="voice_full">List is full (%1$d). Turn someone off first</string>
+    <string name="voice_off">Not recognized</string>
+    <string name="voice_toggle_desc">Recognize %1$s automatically</string>
+    <string name="voice_manage_desc">Manage %1$s</string>
+    <string name="voice_rename">Rename</string>
+    <string name="voice_delete_voiceprint">Delete voiceprint</string>
+    <string name="voice_registered_on">Registered “%1$s”. They\'ll be recognized in meetings</string>
+    <string name="voice_registered_full">Registered “%1$s”. The recognition list is full; turn them on below when needed</string>
+    <string name="voice_delete_title">Delete the voiceprint for “%1$s”?</string>
+    <string name="voice_delete_body">The server will delete this voiceprint and its recordings. This can\'t be undone, and they won\'t be recognized in future meetings. Names in existing meetings stay the same.</string>
+    <string name="voice_delete">Delete</string>
+    <string name="voice_cancel">Cancel</string>
+    <string name="voice_name_title">Name speaker</string>
+    <string name="voice_name_label">Name</string>
+    <string name="voice_name_register">Also save to voiceprint library to recognize them in future meetings</string>
+    <string name="voice_name_register_hint">Uses what they said in this meeting (about 18 s of clear solo speech). Get their consent first: the server stores their name and this recording, and you can delete it anytime in Voiceprints.</string>
+    <string name="voice_name_rename_only">If unchecked, only the name in this meeting changes.</string>
+    <string name="voice_save_register">Save and register</string>
+    <string name="voice_save">Save</string>
+    <string name="voice_prompt_1">Let\'s start by reviewing last week\'s progress, then plan the next two weeks.</string>
+    <string name="voice_prompt_2">Most of my part is already done, and I expect to finish testing by Thursday.</string>
+    <string name="voice_prompt_3">If nobody has other questions, let\'s go with this plan and check in again on Friday.</string>
+    <string name="voice_error_duplicate">Duplicate clip found. Use different speech</string>
+    <plurals name="voice_error_meeting_short_mic">
+        <item quantity="one">Not enough clear speech from them in this meeting. %1$d more clip needed: record now or choose audio</item>
+        <item quantity="other">Not enough clear speech from them in this meeting. %1$d more clips needed: record now or choose audio</item>
+    </plurals>
+    <string name="voice_error_meeting_short">Not enough clear speech from them yet. Keep the meeting going, or record more in meeting details afterward</string>
+    <string name="voice_error_read">Couldn\'t read the audio. Check the recording device or try another file</string>
+    <string name="voice_extracting">Extracting their speech from the meeting…</string>
+    <string name="voice_all_recorded">All three clips recorded. Play them back, then confirm</string>
+    <string name="voice_saved_clips">%1$d saved, %2$d to go</string>
+    <string name="voice_cancelled">Cancelled. Nothing was saved</string>
+    <string name="voice_error_mic">Recording failed. Check microphone permission or use “Choose audio”</string>
+    <string name="voice_error_permission">Allow microphone access in app settings, or choose an audio file</string>
+    <string name="voice_reading">Reading recording…</string>
+    <string name="voice_registering">Registering…</string>
+    <string name="voice_error_exists">“%1$s” is already in the voiceprint library. If it\'s the same person, there\'s no need to register again; otherwise use a different name</string>
+    <string name="voice_error_not_found">The new voiceprint wasn\'t found in the library. Refresh Voiceprints and try again</string>
+    <string name="voice_error_play">Playback failed. Delete this clip and record again</string>
+    <string name="voice_person_name">Name</string>
+    <string name="voice_samples">Voice samples</string>
+    <string name="voice_clip_count">%1$d / 3 clips</string>
+    <string name="voice_need_hint">About %1$d s of clear speech from one person is needed, saved in 6 s clips. You can speak continuously and pause anytime.</string>
+    <string name="voice_paused">Paused</string>
+    <string name="voice_recording">Recording</string>
+    <string name="voice_paused_hint">Tap “Resume” to continue. Audio while paused isn\'t saved</string>
+    <string name="voice_quiet">Too quiet. Move closer to the phone</string>
+    <string name="voice_speak_hint">Speak naturally. You can read this:</string>
+    <string name="voice_quote">“%1$s”</string>
+    <string name="voice_resume">Resume</string>
+    <string name="voice_pause">Pause</string>
+    <string name="voice_min_hint">Record at least 5 s to save</string>
+    <string name="voice_finish_hint">“Done” saves everything recorded</string>
+    <string name="voice_discard">Discard</string>
+    <string name="voice_start">Start recording</string>
+    <string name="voice_continue_n">Record %1$d more</string>
+    <string name="voice_choose_audio">Choose audio</string>
+    <string name="voice_clip_label">Clip %1$d · %2$d s</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_play">Play</string>
+    <string name="voice_consent">Make sure you have their consent. After registering, the server stores the name and these clips for recognition; you can delete them anytime in Voiceprints.</string>
+    <string name="voice_confirm">Register</string>
+
+    <!-- 搜索 -->
+    <string name="ui_search_placeholder">Search everything said in meetings</string>
+    <string name="ui_search_failed_title">Couldn\'t load meetings</string>
+    <string name="ui_search_failed_body">Phone storage may be temporarily unavailable. Try again later.</string>
+    <string name="ui_retry">Retry</string>
+    <string name="ui_search_empty_title">Search what was said in meetings</string>
+    <string name="ui_search_empty_body">Enter a name, product, or phrase. Tap a result to open that meeting and play just that line.</string>
+    <string name="ui_search_none_title">No results for “%1$s”</string>
+    <string name="ui_search_none_body">Try different words. Only meetings with transcripts are searched.</string>
+    <plurals name="ui_meetings_count">
+        <item quantity="one">%1$d meeting</item>
+        <item quantity="other">%1$d meetings</item>
+    </plurals>
+    <plurals name="ui_matches_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="ui_search_more">View %1$d more in meeting</string>
+    <string name="ui_play_line">Play this line</string>
+
+    <!-- 分人视图 -->
+    <string name="ui_view_conversation">Transcript</string>
+    <string name="ui_view_by_person">By person</string>
+    <string name="ui_more_actions">More actions</string>
+    <plurals name="ui_lines_count">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <string name="ui_no_unclaimed">No unconfirmed lines</string>
+    <string name="ui_no_speech">Nothing said yet</string>
+    <string name="ui_back_to_latest">↓ Latest</string>
+
+    <!-- 正在说 -->
+    <string name="ui_speaking_now">Speaking</string>
+    <string name="ui_identifying">Identifying…</string>
+
+    <!-- 通用组件 -->
+    <string name="ui_today">Today</string>
+    <string name="ui_yesterday">Yesterday</string>
+    <string name="ui_duration_s">%1$d s</string>
+    <string name="ui_duration_ms">%1$d min %2$d s</string>
+    <string name="ui_duration_m">%1$d min</string>
+    <string name="ui_duration_hm">%1$d h %2$d min</string>
+    <string name="ui_cancel">Cancel</string>
+    <string name="ui_owner_tag">Owner · %1$s</string>
+    <string name="ui_due_tag">Due · %1$s</string>
+</resources>

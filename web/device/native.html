@@ -12,6 +12,11 @@
 <body class="device-shell">
   <main id="devices" class="device-page"></main>
   <script nonce="device">
+    // 安卓壳在英文界面加载 native.html?lang=en：同步页面语言和标题
+    if (new URLSearchParams(location.search).get('lang') === 'en') {
+      document.documentElement.lang = 'en';
+      document.title = 'Devices';
+    }
     window.renderDevices = mountDevicePage(document.getElementById('devices'), (action, id) => {
       const payload = JSON.stringify({action, id});
       if (window.webkit?.messageHandlers?.devices) window.webkit.messageHandlers.devices.postMessage(payload);

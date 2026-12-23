@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_back">返回</string>
+    <string name="action_show">显示</string>
+    <string name="action_hide">隐藏</string>
+    <string name="action_skip">先跳过</string>
+    <string name="speaker_n">说话人 %1$d</string>
+    <string name="speaker_unassigned">未确认说话人</string>
+
+    <string name="region_cn">中国大陆</string>
+    <string name="region_global">海外</string>
+    <string name="region_custom">自建服务</string>
+    <string name="connect_title">连接转写服务</string>
+    <string name="connect_region">服务地区</string>
+    <string name="connect_service_cn">4Hz（中国大陆）</string>
+    <string name="connect_service_global">4Hz（海外）</string>
+    <string name="connect_custom">自建转写服务</string>
+    <string name="connect_in_use">正在使用</string>
+    <string name="connect_saved_not_used">已保存 Key，测试并保存后切换到这个地区</string>
+    <string name="connect_not_set">未配置</string>
+    <string name="connect_use_custom">使用自建服务</string>
+    <string name="connect_use_official">使用 4Hz 服务</string>
+    <string name="connect_address">服务地址</string>
+    <string name="connect_key_hint">使用%1$s服务签发的 API Key，中国大陆和海外的 Key 不通用。密钥加密保存在本机。</string>
+    <string name="connect_key_hint_custom">使用这个服务签发的 API Key，密钥加密保存在本机。</string>
+    <string name="connect_get_key">没有 Key？查看获取方式</string>
+    <string name="connect_busy">会议或导入进行中，结束后再切换服务。</string>
+    <string name="connect_error_address">请输入有效的 wss:// 服务地址</string>
+    <string name="connect_error_save">密钥保存失败，请解锁手机后重试</string>
+    <string name="connect_error_key">服务密钥无效，请检查后重试</string>
+    <string name="connect_error_unreachable">连不上服务：检查地址是否正确、网络是否可用</string>
+    <string name="connect_testing">正在测试…</string>
+    <string name="connect_save">测试并保存</string>
+</resources>

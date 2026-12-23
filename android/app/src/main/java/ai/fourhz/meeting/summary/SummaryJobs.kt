@@ -1,6 +1,9 @@
 package ai.fourhz.meeting.summary
 
 import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.Lang
+import ai.fourhz.meeting.i18n.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,24 +33,24 @@ object SummaryJobs {
         update(meetingId, SummaryJob(template.name, model.name))
         scope.launch {
             try {
-                val meeting = app.store.load(meetingId) ?: throw LlmException("这场会议已经删除")
+                val meeting = app.store.load(meetingId) ?: throw LlmException(tr(R.string.summary_job_deleted))
                 val transcript = SummaryPrompt.transcript(meeting)
-                if (transcript.isBlank()) throw LlmException("这场会议没有文字，没法总结")
+                if (transcript.isBlank()) throw LlmException(tr(R.string.summary_job_empty))
                 val parts = SummaryPrompt.chunks(transcript)
                 val glossary = app.settings.hotwords
                 val body = if (parts.size == 1) parts[0] else parts.mapIndexed { i, part ->
-                    update(meetingId, SummaryJob(template.name, model.name, step = "长会议分段整理 ${i + 1}/${parts.size}"))
-                    "### 第 ${i + 1} 段\n" + LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.condense(meeting, i, parts.size, part, glossary))
+                    update(meetingId, SummaryJob(template.name, model.name, step = tr(R.string.summary_job_step_part, i + 1, parts.size)))
+                    Lang.pick("### 第 ${i + 1} 段\n", "### Part ${i + 1}\n") + LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.condense(meeting, i, parts.size, part, glossary))
                 }.joinToString("\n\n")
-                if (parts.size > 1) update(meetingId, SummaryJob(template.name, model.name, step = "合并成总结"))
+                if (parts.size > 1) update(meetingId, SummaryJob(template.name, model.name, step = tr(R.string.summary_job_step_merge)))
                 val text = LlmClient.chat(model, SummaryPrompt.SYSTEM, SummaryPrompt.final(meeting, template, body, condensed = parts.size > 1, glossary = glossary))
-                if (app.store.load(meetingId) == null) throw LlmException("这场会议已经删除")
+                if (app.store.load(meetingId) == null) throw LlmException(tr(R.string.summary_job_deleted))
                 app.store.addSummary(meetingId, MeetingSummary(UUID.randomUUID().toString(), template.name, model.name, text, System.currentTimeMillis(), auto))
                 update(meetingId, null)
             } catch (e: LlmException) {
                 update(meetingId, SummaryJob(template.name, model.name, error = e.userMessage, running = false))
             } catch (e: Exception) {
-                update(meetingId, SummaryJob(template.name, model.name, error = "生成总结失败，请再试一次", running = false))
+                update(meetingId, SummaryJob(template.name, model.name, error = tr(R.string.summary_job_failed), running = false))
             }
         }
     }

@@ -1,5 +1,10 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import ai.fourhz.meeting.i18n.tr
+import ai.fourhz.meeting.i18n.Speakers
+import ai.fourhz.meeting.R
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.service.LiveState
 import ai.fourhz.meeting.service.MeetingController
@@ -100,7 +105,7 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
     val tooLong = s.realtime && (seconds ?: 0.0) > 10800
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (retranscribe) "重新转写" else "导入录音", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(if (retranscribe) R.string.import_retranscribe else R.string.import_title), style = MaterialTheme.typography.titleLarge)
             if (s.supportsVoices && s.configured) VoicePicker(s)
             Row(Modifier.fillMaxWidth().clip(ControlShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(ControlShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
@@ -109,40 +114,40 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    Hint(seconds?.let { "时长 ${MeetingReducer.clock(it)} · 转写约需 ${durationLabel(it)}" } ?: if (durationUnknown) "时长未知，仍可导入；转写用时和录音一样长" else "正在读取时长…")
+                    Hint(seconds?.let { stringResource(R.string.import_duration, MeetingReducer.clock(it), durationLabel(it)) } ?: stringResource(if (durationUnknown) R.string.import_duration_unknown else R.string.import_reading_duration))
                 }
             }
-            OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("会议名称") }, singleLine = true)
-            if (tooLong) Text("当前服务单次最多转写 3 小时，请分段后导入。", color = MaterialTheme.colorScheme.error)
-            else Hint("转写按录音原速进行，期间可以锁屏或切到其他应用，完成后会通知你。")
+            OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.import_meeting_name)) }, singleLine = true)
+            if (tooLong) Text(stringResource(R.string.import_too_long), color = MaterialTheme.colorScheme.error)
+            else Hint(stringResource(R.string.import_realtime_hint))
 
             Card(padding = 14) {
                 Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("转写完成后生成总结")
-                        Hint(if (models.isEmpty()) "还没有配置大模型" else "会议文字会发给所选的大模型")
+                        Text(stringResource(R.string.import_summarize))
+                        Hint(stringResource(if (models.isEmpty()) R.string.import_no_model else R.string.import_model_hint))
                     }
                     Switch(summarize, { summarize = it }, enabled = models.isNotEmpty())
                 }
-                if (models.isEmpty()) TextButton({ onDismiss(); onOpenSettings() }, Modifier.padding(top = 4.dp)) { Text("去设置添加大模型") }
+                if (models.isEmpty()) TextButton({ onDismiss(); onOpenSettings() }, Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.import_add_model)) }
                 if (summarize && model != null) {
                     Gap(8)
-                    PickRow("模板", template.name) { picking = "template" }
-                    PickRow("大模型", model!!.name) { picking = "model" }
+                    PickRow(stringResource(R.string.import_template), template.name) { picking = "template" }
+                    PickRow(stringResource(R.string.import_model), model!!.name) { picking = "model" }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onDismiss, Modifier.weight(1f).height(48.dp)) { Text("取消") }
+                OutlinedButton(onDismiss, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.app_cancel)) }
                 Button({
                     onDismiss()
                     MeetingService.startImport(context, uri, title.trim().ifEmpty { fileName }, if (summarize && model != null) "${template.id}|${model!!.id}" else "off")
-                }, Modifier.weight(1f).height(48.dp), enabled = !tooLong) { Text("开始转写") }
+                }, Modifier.weight(1f).height(48.dp), enabled = !tooLong) { Text(stringResource(R.string.import_start)) }
             }
         }
     }
     when (picking) {
-        "template" -> ChoiceDialog("总结模板", templates.map { it.id to it.name }, template.id, { picking = null }) { id -> templates.firstOrNull { it.id == id }?.let { template = it }; picking = null }
-        "model" -> ChoiceDialog("大模型", models.map { it.id to it.name }, model?.id ?: "", { picking = null }) { id -> models.firstOrNull { it.id == id }?.let { model = it }; picking = null }
+        "template" -> ChoiceDialog(stringResource(R.string.import_summary_template), templates.map { it.id to it.name }, template.id, { picking = null }) { id -> templates.firstOrNull { it.id == id }?.let { template = it }; picking = null }
+        "model" -> ChoiceDialog(stringResource(R.string.import_model), models.map { it.id to it.name }, model?.id ?: "", { picking = null }) { id -> models.firstOrNull { it.id == id }?.let { model = it }; picking = null }
     }
 }
 
@@ -164,18 +169,19 @@ fun ImportScreen(live: LiveState) {
     val total = live.total ?: 0.0
     val progress by animateFloatAsState(if (finishing || total <= 0) 1f else (live.elapsed / total).toFloat().coerceIn(0f, 1f), label = "import")
     val speakers = snap?.speakers.orEmpty()
-    fun name(id: String?) = speakers.firstOrNull { it.id == id }?.let { live.names[it.id]?.takeIf { n -> n.isNotBlank() } ?: live.matchedNames[it.id] ?: it.displayName() }
+    // 存的默认名是「说话人N」标记，显示时按当前语言换掉
+    fun name(id: String?) = speakers.firstOrNull { it.id == id }?.let { Speakers.display(live.names[it.id]?.takeIf { n -> n.isNotBlank() } ?: live.matchedNames[it.id] ?: it.displayName(), it.label) }
     val finals = snap?.lines.orEmpty().filter { !it.partial && !it.preliminary && !it.failed && it.text.isNotBlank() }
     val pending = snap?.pendingTargets
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-        TopAppBar(title = { Text(live.title.ifBlank { "导入的录音" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton({ leaving = true }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
+        TopAppBar(title = { Text(live.title.ifBlank { stringResource(R.string.import_default_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton({ leaving = true }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(if (finishing) "整理中" else "${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    Text(if (finishing) stringResource(R.string.import_finishing) else "${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(10.dp))
                     Text("${MeetingReducer.clock(minOf(live.elapsed, total))} / ${MeetingReducer.clock(total)}", Modifier.padding(bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -184,22 +190,23 @@ fun ImportScreen(live: LiveState) {
                 Gap(10)
                 val left = ((total - live.elapsed) / 60).toInt().coerceAtLeast(0)
                 Hint(when {
-                    finishing -> "录音已转写完，正在等最后几句的结果"
-                    left < 1 -> "预计还要不到 1 分钟 · 可以锁屏或切到后台"
-                    else -> "预计还要约 $left 分钟 · 可以锁屏或切到后台"
+                    finishing -> stringResource(R.string.import_finishing_hint)
+                    left < 1 -> stringResource(R.string.import_less_than_minute)
+                    else -> stringResource(R.string.import_minutes_left, left)
                 })
             }
             transcribingIssue(live)?.let { Banner(it, tone = transcribingTone(live), inset = 0) }
 
             Card {
-                Step("转写录音", if (finishing) "已完成" else "按原速转写，已识别 ${speakers.count { it.enrolled }} 位说话人", if (finishing) StepState.DONE else StepState.ACTIVE)
-                Step("整理最后几句", if (!finishing) null else if (pending != null && pending > 0) "还剩 $pending 段" else "马上就好", if (finishing) StepState.ACTIVE else StepState.WAITING, last = live.summaryPlan == null)
-                live.summaryPlan?.let { Step("生成总结", "模板「$it」，保存后在详情页查看进度", StepState.WAITING, last = true) }
-                if (finishing && live.canSkipWait) TextButton(MeetingController::skipWaiting, Modifier.padding(start = 26.dp)) { Text("不等了，先保存") }
+                val identified = speakers.count { it.enrolled }
+                Step(stringResource(R.string.import_step_transcribe), if (finishing) stringResource(R.string.import_step_done) else pluralStringResource(R.plurals.import_step_progress, identified, identified), if (finishing) StepState.DONE else StepState.ACTIVE)
+                Step(stringResource(R.string.live_step_finalize), if (!finishing) null else if (pending != null && pending > 0) stringResource(R.string.live_segments_left, pending) else stringResource(R.string.live_almost_done), if (finishing) StepState.ACTIVE else StepState.WAITING, last = live.summaryPlan == null)
+                live.summaryPlan?.let { Step(stringResource(R.string.live_step_summary), stringResource(R.string.import_summary_detail, it), StepState.WAITING, last = true) }
+                if (finishing && live.canSkipWait) TextButton(MeetingController::skipWaiting, Modifier.padding(start = 26.dp)) { Text(stringResource(R.string.live_skip_wait)) }
             }
 
             if (speakers.any { it.enrolled }) {
-                SectionTitle("说话人")
+                SectionTitle(stringResource(R.string.import_speakers))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     speakers.filter { it.enrolled }.forEach { sp ->
                         Row(Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -209,8 +216,8 @@ fun ImportScreen(live: LiveState) {
                 }
             }
 
-            SectionTitle(if (finals.isEmpty()) "转写内容" else "转写内容 · ${finals.size} 句")
-            if (finals.isEmpty()) Hint(if (live.elapsed < 20) "每个人说满约 2 秒后，会按人出文字" else "还没有分好人的句子，转写完会补齐")
+            SectionTitle(if (finals.isEmpty()) stringResource(R.string.import_transcript) else pluralStringResource(R.plurals.import_transcript_count, finals.size, finals.size))
+            if (finals.isEmpty()) Hint(stringResource(if (live.elapsed < 20) R.string.import_ready_hint else R.string.import_no_assigned))
             finals.takeLast(4).forEach { l ->
                 androidx.compose.runtime.key(l.key) {
                     var shown by remember { mutableStateOf(false) }
@@ -221,36 +228,36 @@ fun ImportScreen(live: LiveState) {
                             Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
                             Spacer(Modifier.width(10.dp))
                             Column {
-                                Text("${name(l.speakerId) ?: "未确认说话人"} · ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${name(l.speakerId) ?: stringResource(R.string.speaker_unassigned)} · ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(l.text, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }
                 }
             }
-            if (finals.size > 4) Hint("只显示最近 4 句，完成后在详情页查看全部")
+            if (finals.size > 4) Hint(stringResource(R.string.import_recent_only))
             Gap(8)
         }
         if (!finishing) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).height(48.dp)) { Text("停止导入", color = Palette.danger) }
-            Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).height(48.dp)) { Text("后台继续") }
+            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
+            Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.live_continue_background)) }
         }
     }
-    if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false }, title = { Text("停止导入？") },
-        text = { Text("已转写的部分会保存，这场会标为「转写不完整」，之后可以在详情页重新转写。") },
-        confirmButton = { TextButton({ confirmStop = false; MeetingService.stop(context) }) { Text("停止", color = Palette.danger) } },
-        dismissButton = { TextButton({ confirmStop = false }) { Text("继续转写") } })
-    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("正在导入转写") },
-        text = { Text("可以退到后台继续，通知栏能看到进度。完成后点通知回来查看。") },
-        confirmButton = { TextButton({ leaving = false; (context as Activity).moveTaskToBack(true) }) { Text("后台继续") } },
-        dismissButton = { TextButton({ leaving = false }) { Text("留在这里") } })
+    if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false }, title = { Text(stringResource(R.string.import_stop_title)) },
+        text = { Text(stringResource(R.string.import_stop_text)) },
+        confirmButton = { TextButton({ confirmStop = false; MeetingService.stop(context) }) { Text(stringResource(R.string.live_stop), color = Palette.danger) } },
+        dismissButton = { TextButton({ confirmStop = false }) { Text(stringResource(R.string.live_keep_transcribing)) } })
+    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text(stringResource(R.string.live_importing)) },
+        text = { Text(stringResource(R.string.import_leave_text)) },
+        confirmButton = { TextButton({ leaving = false; (context as Activity).moveTaskToBack(true) }) { Text(stringResource(R.string.live_continue_background)) } },
+        dismissButton = { TextButton({ leaving = false }) { Text(stringResource(R.string.import_stay)) } })
 }
 
 fun transcribingIssue(live: LiveState): String? = when (live.transcribing) {
     Transcribing.CONNECTING, Transcribing.ON -> null
-    Transcribing.RECONNECTING -> "网络断了，正在重新连接；连上后从断开处接着转写"
-    Transcribing.PAUSED_NETWORK -> "网络断开太久，转写已停止，录音继续保存"
-    Transcribing.SERVICE_DOWN -> "转写中断（网络或服务问题），录音继续保存；之后可以重新转写"
-    Transcribing.AUTH_FAILED -> "服务密钥无效，这场只录音；到设置里修改后可以重新转写"
-    Transcribing.AUDIO_ONLY -> "没连上转写服务，这场只录音；之后可以重新转写"
+    Transcribing.RECONNECTING -> tr(R.string.import_reconnecting)
+    Transcribing.PAUSED_NETWORK -> tr(R.string.import_paused_network)
+    Transcribing.SERVICE_DOWN -> tr(R.string.import_service_down)
+    Transcribing.AUTH_FAILED -> tr(R.string.import_auth_failed)
+    Transcribing.AUDIO_ONLY -> tr(R.string.import_audio_only)
 }

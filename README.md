@@ -96,9 +96,11 @@ Requires Android 8.0 or later. The app UI is in Chinese.
 
 ### First run
 
-1. Open the app, read the privacy note and enter your **API key** on the *Connect* screen. The service address rarely needs changing.
+1. Open the app, read the privacy note, then on the *Transcription service* screen pick the **service region** — *Mainland China* (fourhz.cn) or *International* (fourhz.ai) — and enter an **API key** issued for that region. Keys from one region don't work in the other.
 2. Tap **Test and save**.
 3. Allow the microphone and notification permissions when asked. Without notifications you cannot see recording progress while the screen is locked.
+
+The interface language is under *Me → Language* (system default, 简体中文 or English). The service region can be changed later in *Me → Transcription service*; each region keeps its own key and voiceprint recognition list.
 
 ### Recording a meeting
 
@@ -186,9 +188,10 @@ The web app offers the same core flow: record, import, browse past meetings, mer
 |---|---|
 | Preview | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
 | Test | `wss://solution.test.fourhz.cn/v1/multi-speaker-separation/realtime` |
-| Production (Android default) | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Production, Mainland China (Android default region) | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Production, International | `wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime` |
 
-Each environment issues its own keys. On Android, change the address in *Me → Transcription service → Change address*; voiceprints follow the service, existing meetings are kept.
+Each environment and region issues its own keys. On Android, choose the region in *Me → Transcription service*, or *Use self-hosted* to enter another address; voiceprints follow the service, existing meetings are kept. The International region is only offered in production builds.
 
 ### Web server environment variables
 

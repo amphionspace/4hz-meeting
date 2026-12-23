@@ -1,6 +1,10 @@
 package ai.fourhz.meeting.ui
 
 import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.Speakers
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.data.TranscriptSearch
 import ai.fourhz.meeting.stream.MeetingReducer
@@ -78,19 +82,20 @@ fun SearchScreen(app: MeetingApp, initial: String, modifier: Modifier, onBack: (
     val q = query.trim()
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SearchBar(query, { query = it }, placeholder = "搜索所有会议里说过的话", autoFocus = initial.isEmpty(), onClose = onBack)
+        SearchBar(query, { query = it }, placeholder = stringResource(R.string.ui_search_placeholder), autoFocus = initial.isEmpty(), onClose = onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val found = results
         when {
-            failed -> EmptyState(Icons.Outlined.WarningAmber, "会议没有读出来", "可能是手机存储暂时不可用，稍后再试。", tone = Tone.ERROR) {
-                Button({ attempt++ }, Modifier.heightIn(min = 48.dp)) { Text("重试") }
+            failed -> EmptyState(Icons.Outlined.WarningAmber, stringResource(R.string.ui_search_failed_title), stringResource(R.string.ui_search_failed_body), tone = Tone.ERROR) {
+                Button({ attempt++ }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_retry)) }
             }
             meetings == null || found == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            q.isEmpty() -> EmptyState(Icons.Outlined.Search, "搜索会议里说过的话", "输入人名、产品名或一句话。点结果会打开那场会议，并只播放那一句。")
-            found.isEmpty() -> EmptyState(Icons.Outlined.Search, "没有找到「$q」", "换个说法试试。只搜索已经转写出文字的会议。")
+            q.isEmpty() -> EmptyState(Icons.Outlined.Search, stringResource(R.string.ui_search_empty_title), stringResource(R.string.ui_search_empty_body))
+            found.isEmpty() -> EmptyState(Icons.Outlined.Search, stringResource(R.string.ui_search_none_title, q), stringResource(R.string.ui_search_none_body))
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
-                    Text("${found.size} 场会议 · ${found.sumOf { it.hits.size }} 处", Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    val hits = found.sumOf { it.hits.size }
+                    Text(pluralStringResource(R.plurals.ui_meetings_count, found.size, found.size) + " · " + pluralStringResource(R.plurals.ui_matches_count, hits, hits), Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(found, key = { it.meeting.id }) { group -> MeetingResult(group, q, onOpen) }
@@ -104,11 +109,11 @@ private fun MeetingResult(group: TranscriptSearch.MeetingHits, query: String, on
     val m = group.meeting
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(m.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(dateTimeLabel(m.createdAt) + " · ${group.hits.size} 处", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(dateTimeLabel(m.createdAt) + " · " + pluralStringResource(R.plurals.ui_matches_count, group.hits.size, group.hits.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.size(4.dp))
         for (hit in group.hits.take(HITS_PER_MEETING)) HitRow(m, hit) { onOpen(m.id, hit.line, query) }
         val more = group.hits.size - HITS_PER_MEETING
-        if (more > 0) TextButton({ onOpen(m.id, group.hits[HITS_PER_MEETING].line, query) }) { Text("还有 $more 处，在会议里查看") }
+        if (more > 0) TextButton({ onOpen(m.id, group.hits[HITS_PER_MEETING].line, query) }) { Text(stringResource(R.string.ui_search_more, more)) }
     }
     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
@@ -121,14 +126,15 @@ private fun HitRow(m: Meeting, hit: TranscriptSearch.Hit, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("${m.speakerName(line.speakerId)}  ${MeetingReducer.clock(line.start)}", style = MaterialTheme.typography.labelMedium,
+            Text("${Speakers.display(m.speakerName(line.speakerId), speaker?.label)}  ${MeetingReducer.clock(line.start)}", style = MaterialTheme.typography.labelMedium,
                 color = speaker?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
             Text(marked(snippet, listOf(range), Palette.mark), style = MaterialTheme.typography.bodyLarge,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.PlayArrow, "播放这一句", tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Outlined.PlayArrow, stringResource(R.string.ui_play_line), 
+tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

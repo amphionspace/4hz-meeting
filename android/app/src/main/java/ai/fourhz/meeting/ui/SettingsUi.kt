@@ -6,8 +6,16 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import ai.fourhz.meeting.BuildConfig
 import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.R
 import ai.fourhz.meeting.data.Settings
+import ai.fourhz.meeting.i18n.Lang
+import ai.fourhz.meeting.i18n.Locales
+import ai.fourhz.meeting.i18n.tr
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import androidx.annotation.StringRes
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -37,6 +45,7 @@ import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
@@ -71,13 +80,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** 设置的子页面。 */
-private enum class SettingsPage(val title: String) { RECORDING("录音"), PEN("设备管理"), VOICES("声纹管理"), MODELS("大模型"), SUMMARY("会议总结"), TEMPLATE("模板"), PRIVACY("数据与隐私"), ABOUT("关于"), CHANGELOG("更新记录") }
+private enum class SettingsPage(@StringRes val title: Int) {
+    RECORDING(R.string.settings_page_recording), PEN(R.string.settings_page_devices), VOICES(R.string.settings_page_voices), MODELS(R.string.settings_page_models),
+    SUMMARY(R.string.settings_page_summary), TEMPLATE(R.string.settings_page_template), PRIVACY(R.string.settings_page_privacy), ABOUT(R.string.settings_page_about), CHANGELOG(R.string.settings_page_changelog)
+}
 
 /**
  * 设置首页：分组列表，每行写清当前状态，点进去是子页面。
@@ -109,17 +123,17 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onB
     fun back() { leaveGuard?.invoke() ?: leave() }
     BackHandler { back() }
     val title = when (page) {
-        null -> "我的"
+        null -> stringResource(R.string.settings_title)
         SettingsPage.TEMPLATE -> when {
-            templateKey == "new" || templateKey.startsWith("copy:") -> "新建模板"
-            else -> s.templates.firstOrNull { it.id == templateKey }?.let { if (it.builtIn) it.name else "编辑模板" } ?: "模板"
+            templateKey == "new" || templateKey.startsWith("copy:") -> stringResource(R.string.settings_template_new)
+            else -> s.templates.firstOrNull { it.id == templateKey }?.let { if (it.builtIn) it.name else stringResource(R.string.settings_template_edit) } ?: stringResource(R.string.settings_page_template)
         }
-        else -> page.title
+        else -> stringResource(page.title)
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { if (page != null) IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
+            navigationIcon = { if (page != null) IconButton(::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         val content = if (page == SettingsPage.PEN) Modifier.weight(1f)
             else Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 0.dp).padding(bottom = 24.dp)
@@ -129,7 +143,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onB
                 SettingsPage.PEN -> ai.fourhz.meeting.ui.device.DevicePage(app, onConnect, ::leave)
                 SettingsPage.RECORDING -> RecordingPage(s)
                 SettingsPage.VOICES -> if (s.configured) VoiceLibrary(s)
-                    else SettingsGroup { SettingRow(null, "连接转写服务", "配置转写服务后即可管理声纹", onClick = onConnect) }
+                    else SettingsGroup { SettingRow(null, stringResource(R.string.settings_voices_connect), stringResource(R.string.settings_voices_connect_hint), onClick = onConnect) }
                 SettingsPage.MODELS -> ModelsPage(s)
                 SettingsPage.SUMMARY -> SummaryPage(s, onOpenModels = { open(SettingsPage.MODELS) }, onOpenTemplate = ::openTemplate)
                 SettingsPage.TEMPLATE -> TemplatePage(s, templateKey, onGuard = { leaveGuard = it }, onDone = ::leave, onCopy = { openTemplate("copy:$it") })
@@ -147,40 +161,75 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
     val s = app.settings
     val inputs = rememberInputDevices()
     val models = remember(version) { s.models }
-    val summaryText = remember(version) {
-        when {
-            models.isEmpty() -> "未配置大模型"
-            s.summaryAuto -> "会后自动 · " + (s.templates.firstOrNull { it.id == s.summaryTemplateId }?.name ?: "")
-            else -> "手动生成"
-        }
+    val autoTemplate = remember(version) { s.templates.firstOrNull { it.id == s.summaryTemplateId }?.name ?: "" }
+    val summaryText = when {
+        models.isEmpty() -> stringResource(R.string.settings_summary_no_model)
+        s.summaryAuto -> stringResource(R.string.settings_summary_auto, autoTemplate)
+        else -> stringResource(R.string.settings_summary_manual)
     }
-    SettingsGroup("转写") {
-        SettingRow(Icons.Outlined.Cloud, "转写服务", if (s.configured) "开会时实时转写" else "填写服务密钥后才能转写",
-            value = if (s.configured) "已配置" else "未配置", valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
+    SettingsGroup(stringResource(R.string.settings_group_transcription)) {
+        SettingRow(Icons.Outlined.Cloud, stringResource(R.string.settings_transcription),
+            stringResource(if (s.configured) R.string.settings_transcription_on else R.string.settings_transcription_off),
+            value = if (s.configured) stringResource(regionName(s.region)) else stringResource(R.string.settings_not_configured),
+            valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
     }
-    SettingsGroup("录音") {
-        SettingRow(Icons.Outlined.Mic, "录音与热词", remember(version, inputs) { inputChoiceLabel(s, inputs) + " · 热词 ${s.hotwords.size} 个" }) { open(SettingsPage.RECORDING) }
+    SettingsGroup(stringResource(R.string.settings_group_recording)) {
+        val inputLabel = remember(version, inputs) { inputChoiceLabel(s, inputs) }
+        val hotwordCount = remember(version) { s.hotwords.size }
+        SettingRow(Icons.Outlined.Mic, stringResource(R.string.settings_recording_hotwords),
+            inputLabel + " · " + pluralStringResource(R.plurals.settings_hotwords_count, hotwordCount, hotwordCount)) { open(SettingsPage.RECORDING) }
         RowDivider()
         val device by app.devices.state.collectAsState()
-        SettingRow(Icons.Outlined.Bluetooth, "设备管理",
-            device.device?.label ?: device.known.singleOrNull()?.label ?: "连接录音背贴、管理录音",
+        SettingRow(Icons.Outlined.Bluetooth, stringResource(R.string.settings_page_devices),
+            device.device?.label ?: device.known.singleOrNull()?.label ?: stringResource(R.string.settings_devices_hint),
             value = device.connectionText, valueTone = if (device.connected) Tone.OK else null) { open(SettingsPage.PEN) }
     }
-    SettingsGroup("智能") {
-        SettingRow(Icons.Outlined.SmartToy, "大模型", if (models.isEmpty()) "用于会议总结" else models.joinToString("、") { it.name }, value = if (models.isEmpty()) "未添加" else "${models.size} 个",
+    SettingsGroup(stringResource(R.string.settings_group_ai)) {
+        SettingRow(Icons.Outlined.SmartToy, stringResource(R.string.settings_page_models),
+            if (models.isEmpty()) stringResource(R.string.settings_models_hint) else models.joinToString(stringResource(R.string.settings_list_separator)) { it.name },
+            value = if (models.isEmpty()) stringResource(R.string.settings_models_none) else pluralStringResource(R.plurals.settings_models_count, models.size, models.size),
             valueTone = if (models.isEmpty()) Tone.WARN else null) { open(SettingsPage.MODELS) }
         RowDivider()
-        SettingRow(Icons.Outlined.Summarize, "会议总结", "模板与自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
+        SettingRow(Icons.Outlined.Summarize, stringResource(R.string.settings_page_summary), stringResource(R.string.settings_summary_hint), value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
         // 声纹管理常驻；服务不支持时行内说明原因，不隐藏入口
-        SettingRow(Icons.Outlined.Badge, "声纹管理", if (s.supportsVoices) "注册声纹，开会时自动认出" else "当前转写服务不支持声纹",
+        SettingRow(Icons.Outlined.Badge, stringResource(R.string.settings_page_voices),
+            stringResource(if (s.supportsVoices) R.string.settings_voices_hint else R.string.settings_voices_unsupported),
             enabled = s.supportsVoices) { open(SettingsPage.VOICES) }
     }
-    SettingsGroup("其他") {
-        SettingRow(Icons.Outlined.PrivacyTip, "数据与隐私", "数据去向、清除本机数据") { open(SettingsPage.PRIVACY) }
+    SettingsGroup(stringResource(R.string.settings_group_other)) {
+        LanguageRow()
         RowDivider()
-        SettingRow(Icons.Outlined.Info, "关于", "版本、更新记录、源码", value = BuildConfig.VERSION_NAME) { open(SettingsPage.ABOUT) }
+        SettingRow(Icons.Outlined.PrivacyTip, stringResource(R.string.settings_page_privacy), stringResource(R.string.settings_privacy_hint)) { open(SettingsPage.PRIVACY) }
+        RowDivider()
+        SettingRow(Icons.Outlined.Info, stringResource(R.string.settings_page_about), stringResource(R.string.settings_about_hint), value = BuildConfig.VERSION_NAME) { open(SettingsPage.ABOUT) }
     }
+}
+
+/** 语言：跟随系统、简体中文、English。语言名用各自的语言写，选错了也认得出来。 */
+@Composable
+private fun LanguageRow() {
+    val context = LocalContext.current
+    var choice by remember { mutableStateOf(Locales.choice(context)) }
+    var picking by remember { mutableStateOf(false) }
+    val system = stringResource(R.string.settings_language_system)
+    fun label(c: Locales.Choice) = when (c) { Locales.Choice.SYSTEM -> system; Locales.Choice.ZH -> "简体中文"; Locales.Choice.EN -> "English" }
+    SettingRow(Icons.Outlined.Language, stringResource(R.string.settings_language), null, value = label(choice)) { picking = true }
+    if (picking) ChoiceDialog(stringResource(R.string.settings_language), Locales.Choice.entries.map { it.name to label(it) }, choice.name, { picking = false }) { name ->
+        picking = false
+        val picked = Locales.Choice.valueOf(name)
+        if (picked != choice) {
+            choice = picked
+            if (Locales.set(context, picked)) context.findActivity()?.recreate()
+        }
+    }
+}
+
+/** 从 Compose 的 Context 找到所在的 Activity（可能被 ContextWrapper 包了几层）。 */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** 设置 → 录音：收音设备、屏幕常亮、热词。 */
@@ -193,23 +242,23 @@ private fun RecordingPage(s: Settings) {
     var hotwords by remember { mutableStateOf(s.hotwords.joinToString("\n")) }
     var saved by remember { mutableStateOf(true) }
     SettingsGroup {
-        SettingRow(Icons.Outlined.Mic, "收音设备", "录音笔、领夹麦、录音背贴用 USB-C 连上后可以选", value = remember(inputVersion, inputs) { inputChoiceLabel(s, inputs) }) { picking = true }
+        SettingRow(Icons.Outlined.Mic, stringResource(R.string.settings_input_device), stringResource(R.string.settings_input_device_hint), value = remember(inputVersion, inputs) { inputChoiceLabel(s, inputs) }) { picking = true }
         RowDivider()
-        SwitchRow("录音时屏幕常亮", "关掉后锁屏也会继续录音", keepOn, icon = Icons.Outlined.ScreenLockPortrait) { keepOn = it; s.keepScreenOn = it }
+        SwitchRow(stringResource(R.string.settings_keep_screen_on), stringResource(R.string.settings_keep_screen_on_hint), keepOn, icon = Icons.Outlined.ScreenLockPortrait) { keepOn = it; s.keepScreenOn = it }
     }
-    SectionTitle("热词", Modifier.padding(horizontal = 4.dp))
+    SectionTitle(stringResource(R.string.settings_hotwords), Modifier.padding(horizontal = 4.dp))
     SettingsGroup {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Tag, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp))
-                Text("会议里常出现的人名、产品名、术语，每行一个，最多 30 个。转写和会后总结都按这里的写法", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.settings_hotwords_hint), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedTextField(hotwords, { hotwords = it; saved = false }, Modifier.fillMaxWidth().height(160.dp), placeholder = { Text("例如：\n4Hz\n季度预算\n王凯") })
+            OutlinedTextField(hotwords, { hotwords = it; saved = false }, Modifier.fillMaxWidth().height(160.dp), placeholder = { Text(stringResource(R.string.settings_hotwords_placeholder)) })
             val count = hotwords.lines().count { it.isNotBlank() }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (saved) "已保存 · $count / 30" else "$count / 30", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Text(if (saved) stringResource(R.string.settings_hotwords_saved, count) else "$count / 30", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     color = if (count > 30) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                Button({ s.hotwords = hotwords.lines(); hotwords = s.hotwords.joinToString("\n"); saved = true }, enabled = !saved) { Text("保存") }
+                Button({ s.hotwords = hotwords.lines(); hotwords = s.hotwords.joinToString("\n"); saved = true }, enabled = !saved) { Text(stringResource(R.string.settings_save)) }
             }
         }
     }
@@ -220,12 +269,12 @@ private fun RecordingPage(s: Settings) {
 @Composable
 private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
     var clearing by remember { mutableStateOf(false) }
-    SettingsGroup("数据去向") { Column(Modifier.padding(16.dp)) { PrivacyText() } }
+    SettingsGroup(stringResource(R.string.settings_privacy_where)) { Column(Modifier.padding(16.dp)) { PrivacyText() } }
     SettingsGroup {
-        SettingRow(Icons.Outlined.DeleteForever, "清除所有本机数据", "会议、录音、总结、大模型、Key 和已连接的背贴", titleTone = Tone.ERROR) { clearing = true }
+        SettingRow(Icons.Outlined.DeleteForever, stringResource(R.string.settings_clear_all), stringResource(R.string.settings_clear_all_hint), titleTone = Tone.ERROR) { clearing = true }
     }
-    if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清除所有本机数据？") },
-        text = { Text("所有会议录音、文字、总结、大模型和 Key 都会删除，已连接的背贴也会忘记，不能恢复。背贴上的录音不受影响。") },
+    if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text(stringResource(R.string.settings_clear_title)) },
+        text = { Text(stringResource(R.string.settings_clear_text)) },
         confirmButton = { TextButton({
             val s = app.settings
             app.store.list().forEach { app.store.delete(it.id) }
@@ -235,12 +284,13 @@ private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
             app.penMeetings.reset(); app.devices.reset()
             s.clearConnection(); s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false
             clearing = false; onCleared()
-        }) { Text("清除", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ clearing = false }) { Text("取消") } })
+        }) { Text(stringResource(R.string.settings_clear), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ clearing = false }) { Text(stringResource(R.string.settings_cancel)) } })
 }
 
 /** 一行文字的版本信息，复制给反馈用。 */
-fun versionInfo() = "4Hz 会议 ${BuildConfig.VERSION_NAME}（构建 ${BuildConfig.VERSION_CODE}，${BuildConfig.GIT_SHA}，${BuildConfig.BUILD_TIME}）· Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}"
+fun versionInfo() = tr(R.string.settings_version_info, tr(R.string.app_name), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.GIT_SHA, BuildConfig.BUILD_TIME) +
+    " · Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}"
 
 /** 设置 → 关于：版本标识、更新记录、源码、许可证。 */
 @Composable
@@ -252,12 +302,12 @@ private fun AboutPage(onChangelog: () -> Unit) {
     // 检查更新：null 未查；checking 查询中；否则是结果或错误说明
     var checking by remember { mutableStateOf(false) }
     var latest by remember { mutableStateOf<ai.fourhz.meeting.data.Release?>(null) }
-    var checkError by remember { mutableStateOf<String?>(null) }
+    var checkError by remember { mutableStateOf(false) }
     fun check() {
         if (checking) return
-        checking = true; checkError = null
+        checking = true; checkError = false
         scope.launch {
-            try { latest = ai.fourhz.meeting.data.Updates.latest() } catch (e: Exception) { checkError = "检查失败" }
+            try { latest = ai.fourhz.meeting.data.Updates.latest() } catch (e: Exception) { checkError = true }
             checking = false
         }
     }
@@ -266,33 +316,38 @@ private fun AboutPage(onChangelog: () -> Unit) {
             Text("4Hz", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Gap(12)
-        Text("4Hz 会议", style = MaterialTheme.typography.titleLarge)
-        Text("版本 ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2000); copied = false } }
     // 顶部只显示版本号；构建号、代码版本、构建时间和系统信息收进「复制版本信息」，反馈问题时粘贴
     SettingsGroup {
-        SettingRow(null, "复制版本信息", if (copied) "已复制，反馈问题时粘贴即可" else "包含构建信息和手机型号，反馈问题时用") {
+        SettingRow(null, stringResource(R.string.settings_copy_version), stringResource(if (copied) R.string.settings_copy_version_done else R.string.settings_copy_version_hint)) {
             clipboard.setText(AnnotatedString(versionInfo())); copied = true
         }; RowDivider()
         val newer = latest?.takeIf { ai.fourhz.meeting.data.Updates.isNewer(it.version) }
-        SettingRow(null, "检查新版本",
-            when { checking -> "正在检查…"; checkError != null -> "检查失败，点这里重试"; newer != null -> "点这里打开发布页下载，覆盖安装后会议记录都保留"; latest != null -> "已是最新版本"; else -> "查看是否有新的正式版本" },
-            value = newer?.let { "新版本 ${it.version}" }, valueTone = newer?.let { Tone.BRAND }, enabled = !checking) {
+        SettingRow(null, stringResource(R.string.settings_check_update),
+            stringResource(when { checking -> R.string.settings_update_checking; checkError -> R.string.settings_update_failed; newer != null -> R.string.settings_update_available
+                latest != null -> R.string.settings_update_latest; else -> R.string.settings_update_hint }),
+            value = newer?.let { stringResource(R.string.settings_update_new_version, it.version) }, valueTone = newer?.let { Tone.BRAND }, enabled = !checking) {
             if (newer != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.pageUrl))) else check()
         }; RowDivider()
-        SettingRow(null, "更新记录", "每个版本改了什么", onClick = onChangelog); RowDivider()
-        SettingRow(null, "源码", SOURCE_URL.removePrefix("https://")) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL))) }; RowDivider()
-        InfoRow("开源许可", "Apache-2.0")
+        SettingRow(null, stringResource(R.string.settings_page_changelog), stringResource(R.string.settings_changelog_hint), onClick = onChangelog); RowDivider()
+        SettingRow(null, stringResource(R.string.settings_source), SOURCE_URL.removePrefix("https://")) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL))) }; RowDivider()
+        InfoRow(stringResource(R.string.settings_license), "Apache-2.0")
     }
 }
 
-/** 设置 → 关于 → 更新记录：读打包进 assets 的 CHANGELOG.md。 */
+/** 设置 → 关于 → 更新记录：读打包进 assets 的 CHANGELOG.md；英文界面优先读 CHANGELOG.en.md，没有时退回中文版。 */
 @Composable
 private fun ChangelogPage() {
     val context = LocalContext.current
-    val text = remember { runCatching { context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrNull() }
-    if (text == null) Hint("这个安装包没有带更新记录，可以在源码仓库的 CHANGELOG.md 查看。")
+    val zh = Lang.zh
+    val text = remember(zh) {
+        fun read(name: String) = runCatching { context.assets.open(name).bufferedReader().use { it.readText() } }.getOrNull()
+        (if (zh) null else read("CHANGELOG.en.md")) ?: read("CHANGELOG.md")
+    }
+    if (text == null) Hint(stringResource(R.string.settings_changelog_missing))
     else Card { MarkdownText(text.lines().dropWhile { it.startsWith("# ") || it.isBlank() }.joinToString("\n")) }
 }
 

@@ -20,39 +20,87 @@ import javax.crypto.spec.GCMParameterSpec
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    // 只有手动切换并验证过的地址覆盖构建默认值。旧版官方地址继续随环境迁移。
-    private val savedUrl get() = prefs.getString("stream_url", null)
-    val streamUrl get() = StreamEndpoint.resolve(savedUrl, BuildConfig.DEFAULT_STREAM_URL,
-        explicit = prefs.getBoolean("stream_override", false))
+    init { migrateRegion() }
+
+    /** 构建是否提供海外服务（只有正式环境有）。 */
+    val hasGlobal get() = BuildConfig.GLOBAL_STREAM_URL.isNotEmpty()
+
+    private val regionState = androidx.compose.runtime.mutableStateOf(Region.of(prefs.getString("region", null)) ?: Region.CN)
+    /** 当前服务地区。切换只换用哪套地址和 Key，另一个地区的 Key、识别名单都保留。 */
+    var region: Region
+        get() = regionState.value
+        set(value) {
+            regionState.value = value
+            prefs.edit().putString("region", value.id).apply()
+            candidates.value = readSelection()
+        }
+
+    /** 自定义（自建或其他环境）地址；没填过时为空。 */
+    val customUrl get() = prefs.getString("custom_url", null).orEmpty()
+
+    fun urlOf(r: Region): String = when (r) {
+        Region.CN -> BuildConfig.DEFAULT_STREAM_URL
+        Region.GLOBAL -> BuildConfig.GLOBAL_STREAM_URL.ifEmpty { BuildConfig.DEFAULT_STREAM_URL }
+        Region.CUSTOM -> customUrl.ifEmpty { BuildConfig.DEFAULT_STREAM_URL }
+    }
+    fun keyOf(r: Region): String = decrypt(prefs.getString("key_${r.id}", null))
+    fun configured(r: Region) = keyOf(r).isNotEmpty() && (r != Region.CUSTOM || customUrl.isNotEmpty())
+
+    val streamUrl get() = urlOf(region)
     val realtime get() = StreamEndpoint.realtime(streamUrl)
-    val apiKey get() = if (savedUrl == streamUrl) decrypt(prefs.getString("api_key", null)) else ""
+    val apiKey get() = keyOf(region)
 
-    fun saveConnection(url: String, key: String) {
-        if (url.trim() != savedUrl || key.trim() != apiKey) voiceSelection = emptyMap()
-        prefs.edit().putString("stream_url", url.trim())
-            .putBoolean("stream_override", url.trim() != BuildConfig.DEFAULT_STREAM_URL)
-            .putString("api_key", encrypt(key.trim())).apply()
+    /** 测试通过后保存某个地区的连接并切换到它。换了 Key 或地址时，这个地区的识别名单清空（声纹编号只在同一个账号下有效）。 */
+    fun saveConnection(r: Region, url: String, key: String) {
+        val changed = key.trim() != keyOf(r) || (r == Region.CUSTOM && url.trim() != customUrl)
+        val e = prefs.edit().putString("key_${r.id}", encrypt(key.trim()))
+        if (r == Region.CUSTOM) e.putString("custom_url", url.trim())
+        if (changed) e.remove("voice_selection_${r.id}")
+        e.apply()
+        region = r
     }
 
+    /** 清空所有地区的连接（清除数据时用）。 */
     fun clearConnection() {
-        voiceSelection = emptyMap()
-        prefs.edit().remove("stream_url").remove("stream_override").remove("api_key").apply()
+        val e = prefs.edit().remove("custom_url")
+        Region.entries.forEach { e.remove("key_${it.id}").remove("voice_selection_${it.id}") }
+        e.apply()
+        candidates.value = emptyMap()
     }
 
-    val configured get() = apiKey.isNotEmpty()
+    val configured get() = configured(region)
 
     val supportsVoices get() = StreamEndpoint.voiceRoot(streamUrl) != null
 
-    // 识别名单：开会和导入时比对的声纹（编号 → 姓名），最多 8 人。保存在本机，每场都用；切换服务或凭据即清空。
+    /** 老版本只有一组地址和 Key：按地址归到对应地区，Key 原样（仍是密文）挪过去，识别名单跟着走。只做一次。 */
+    private fun migrateRegion() {
+        if (prefs.contains("region")) return
+        val saved = prefs.getString("stream_url", null)
+        val key = prefs.getString("api_key", null)
+        val e = prefs.edit()
+        val r = if (key.isNullOrEmpty() && saved.isNullOrEmpty()) {
+            val locale = java.util.Locale.getDefault()
+            Region.initial(locale.language, locale.country, hasGlobal)
+        } else Region.legacy(saved, prefs.getBoolean("stream_override", false), BuildConfig.DEFAULT_STREAM_URL, BuildConfig.GLOBAL_STREAM_URL)
+        // 老版本里 Key 只在「存的地址 = 实际使用的地址」时有效；随环境迁走的旧官方地址的 Key 本来就不再使用，不搬过来
+        val keyValid = r != Region.CN || saved.isNullOrEmpty() || saved == BuildConfig.DEFAULT_STREAM_URL
+        if (!key.isNullOrEmpty() && keyValid) e.putString("key_${r.id}", key)
+        if (r == Region.CUSTOM && !saved.isNullOrEmpty()) e.putString("custom_url", saved)
+        if (keyValid) prefs.getString("voice_selection", null)?.let { e.putString("voice_selection_${r.id}", it) }
+        e.remove("stream_url").remove("stream_override").remove("api_key").remove("voice_selection")
+            .putString("region", r.id).apply()
+    }
+
+    // 识别名单：开会和导入时比对的声纹（编号 → 姓名），最多 8 人。按地区保存在本机，每场都用；换 Key 或地址即清空。
     private val candidates = androidx.compose.runtime.mutableStateOf(readSelection())
     var voiceSelection: Map<String, String>
         get() = candidates.value
         set(value) {
             candidates.value = value
-            prefs.edit().putString("voice_selection", JSONObject(value).toString()).apply()
+            prefs.edit().putString("voice_selection_${region.id}", JSONObject(value).toString()).apply()
         }
     private fun readSelection(): Map<String, String> = runCatching {
-        val o = JSONObject(prefs.getString("voice_selection", null) ?: return emptyMap())
+        val o = JSONObject(prefs.getString("voice_selection_${region.id}", null) ?: return emptyMap())
         o.keys().asSequence().associateWith { o.getString(it) }
     }.getOrDefault(emptyMap())
 
@@ -88,7 +136,7 @@ class Settings(context: Context) {
 
     private fun migrateLegacyModel(): List<LlmModel> {
         val url = prefs.getString("llm_base_url", "") ?: ""
-        val list = if (url.isBlank()) emptyList() else listOf(LlmModel("default", "默认模型", url, prefs.getString("llm_model", "") ?: "", decrypt(prefs.getString("llm_key", null))))
+        val list = if (url.isBlank()) emptyList() else listOf(LlmModel("default", ai.fourhz.meeting.i18n.Lang.pick("默认模型", "Default model"), url, prefs.getString("llm_model", "") ?: "", decrypt(prefs.getString("llm_key", null))))
         models = list
         prefs.edit().remove("llm_base_url").remove("llm_model").remove("llm_key").apply()
         return list

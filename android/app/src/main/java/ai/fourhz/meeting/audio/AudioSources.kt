@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.audio
 
+import ai.fourhz.meeting.i18n.tr
+import ai.fourhz.meeting.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
@@ -68,12 +70,12 @@ class MicSource @SuppressLint("MissingPermission") constructor(private val conte
                 val keys = now.map { it.key }.toSet()
                 val wantedDevice = now.firstOrNull { it.key == wanted }
                 when {
-                    wanted != InputDevices.AUTO && wanted in known && wanted !in keys -> { applyPreference(); report("所选收音设备已断开，改用手机麦克风；重新连上后自动切回") }
-                    wantedDevice != null && wanted !in known -> { applyPreference(); report("已切回${wantedDevice.label}") }
+                    wanted != InputDevices.AUTO && wanted in known && wanted !in keys -> { applyPreference(); report(tr(R.string.input_disconnected)) }
+                    wantedDevice != null && wanted !in known -> { applyPreference(); report(tr(R.string.input_switched_back, wantedDevice.label)) }
                 }
                 known = keys
             }
-            report(InputDevices.find(context, wanted).let { if (wanted != InputDevices.AUTO && it == null) "所选收音设备没有连接，先用手机麦克风；连上后自动切换" else null })
+            report(InputDevices.find(context, wanted).let { if (wanted != InputDevices.AUTO && it == null) tr(R.string.input_missing) else null })
         }
     }
 
@@ -108,7 +110,7 @@ class MicSource @SuppressLint("MissingPermission") constructor(private val conte
     }
 
     private fun report(notice: String?) {
-        val label = record.routedDevice?.let(InputDevices::describe)?.label ?: InputDevices.find(context, wanted)?.label ?: "手机麦克风"
+        val label = record.routedDevice?.let(InputDevices::describe)?.label ?: InputDevices.find(context, wanted)?.label ?: tr(R.string.input_builtin)
         if (label == lastLabel && notice == null) return
         lastLabel = label
         onInput(label, notice)

@@ -96,9 +96,11 @@ python3 -m venv .venv
 
 ### 第一次使用
 
-1. 打开 App，看完说明后进入「连接服务」，填入 **API Key**，服务地址一般不用改。
+1. 打开 App，看完说明后进入「连接转写服务」，先选**服务地区**：中国大陆（fourhz.cn）或海外（fourhz.ai），再填这个地区签发的 **API Key**。两个地区的 Key 不通用。
 2. 点「测试并保存」。
 3. 按提示允许麦克风和通知权限。没有通知权限，锁屏后就看不到录音进度。
+
+界面语言在「我的 → 语言」里选（跟随系统、简体中文或 English）。服务地区之后可以在「我的 → 转写服务」里改，每个地区单独保存 Key 和声纹识别名单。
 
 ### 开会
 
@@ -187,9 +189,10 @@ python3 -m venv .venv
 |---|---|
 | Preview | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
 | 测试 | `wss://solution.test.fourhz.cn/v1/multi-speaker-separation/realtime` |
-| 正式（安卓默认） | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| 正式 · 中国大陆（安卓默认地区） | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| 正式 · 海外 | `wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime` |
 
-各环境使用各自签发的密钥。安卓在「我的 → 转写服务 → 修改地址」切换；声纹库跟随转写服务，原有会议保留。
+各环境、各地区使用各自签发的密钥。安卓在「我的 → 转写服务」选地区，或点「使用自建服务」填其他地址；声纹库跟随转写服务，原有会议保留。海外地区只在正式构建里提供。
 
 ### 网页版环境变量
 

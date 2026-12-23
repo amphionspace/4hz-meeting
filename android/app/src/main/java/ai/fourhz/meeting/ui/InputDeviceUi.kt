@@ -1,5 +1,8 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.ui.res.stringResource
+import ai.fourhz.meeting.i18n.tr
+import ai.fourhz.meeting.R
 import ai.fourhz.meeting.audio.InputDevice
 import ai.fourhz.meeting.audio.InputDevices
 import ai.fourhz.meeting.data.Settings
@@ -30,9 +33,9 @@ import androidx.compose.ui.unit.dp
 
 /** 当前选择的文字：自动 / 设备名 / 设备名（未连接）。 */
 fun inputChoiceLabel(settings: Settings, connected: List<InputDevice>): String = when {
-    settings.inputDevice == InputDevices.AUTO -> "自动（跟随系统）"
+    settings.inputDevice == InputDevices.AUTO -> tr(R.string.input_auto)
     connected.any { it.key == settings.inputDevice } -> connected.first { it.key == settings.inputDevice }.label
-    else -> "${settings.inputDeviceLabel.ifEmpty { "所选设备" }}（未连接）"
+    else -> tr(R.string.input_not_connected, settings.inputDeviceLabel.ifEmpty { tr(R.string.input_selected_device) })
 }
 
 /** 跟着插拔刷新的已连接收音设备列表。 */
@@ -59,20 +62,20 @@ fun InputDeviceDialog(settings: Settings, onDismiss: () -> Unit, onSelected: (St
         onSelected(key)
         onDismiss()
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("收音设备") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.input_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Choice("自动（跟随系统）", "插上 USB 设备或耳机时，系统一般会自动改用它", selected == InputDevices.AUTO) { choose(InputDevices.AUTO, "") }
+            Choice(stringResource(R.string.input_auto), stringResource(R.string.input_auto_hint), selected == InputDevices.AUTO) { choose(InputDevices.AUTO, "") }
             devices.forEach { d -> Choice(d.label, hint(d), selected == d.key) { choose(d.key, d.label) } }
             if (selected != InputDevices.AUTO && devices.none { it.key == selected })
-                Choice("${settings.inputDeviceLabel.ifEmpty { "所选设备" }}（未连接）", "连上后自动使用，没连上时用手机麦克风", true) {}
+                Choice(stringResource(R.string.input_not_connected, settings.inputDeviceLabel.ifEmpty { stringResource(R.string.input_selected_device) }), stringResource(R.string.input_offline_hint), true) {}
             Spacer(Modifier.height(8.dp))
-            Text("录音笔、领夹麦、录音背贴等用 USB-C 线或转接头连到手机后会出现在这里。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.input_footer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
+    }, confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.app_cancel)) } })
 }
 
 private fun hint(d: InputDevice): String? = when (d.kind) {
-    InputDevice.Kind.BLUETOOTH -> "走通话链路，音质不如 USB 设备；录音期间耳机会切到通话模式"
+    InputDevice.Kind.BLUETOOTH -> tr(R.string.input_bluetooth_hint)
     else -> null
 }
 

@@ -1,6 +1,9 @@
 package ai.fourhz.meeting.ui
 
 import ai.fourhz.meeting.MeetingApp
+import ai.fourhz.meeting.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import ai.fourhz.meeting.data.Meeting
 import ai.fourhz.meeting.summary.LlmModel
 import ai.fourhz.meeting.summary.MeetingSummary
@@ -81,38 +84,38 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("正在用「${job.templateName}」生成总结 · ${job.modelName}", style = MaterialTheme.typography.bodyMedium)
-                    Text(job.step ?: "一般要几十秒，可以先离开这个页面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.summary_generating, job.templateName, job.modelName), style = MaterialTheme.typography.bodyMedium)
+                    Text(job.step ?: stringResource(R.string.summary_generating_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             job?.error != null -> {
-                Banner("「${job.templateName}」没有生成：${job.error}", "重试", onAction = { SummaryJobs.dismiss(m.id); generating = true })
-                TextButton({ SummaryJobs.dismiss(m.id) }, Modifier.padding(start = 8.dp)) { Text("知道了") }
+                Banner(stringResource(R.string.summary_failed, job.templateName, job.error.orEmpty()), stringResource(R.string.home_retry), onAction = { SummaryJobs.dismiss(m.id); generating = true })
+                TextButton({ SummaryJobs.dismiss(m.id) }, Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.home_got_it)) }
             }
             !hasText -> Unit
             models.isEmpty() -> if (summaries.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("添加大模型后可以再生成", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onOpenSettings) { Text("去设置添加") }
+                Text(stringResource(R.string.summary_add_model_to_regen), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onOpenSettings) { Text(stringResource(R.string.summary_go_add)) }
             }
             else -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (summaries.isEmpty()) "还没有总结" else "${summaries.size} 份总结", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button({ generating = true }) { Text(if (summaries.isEmpty()) "生成总结" else "再生成一份") }
+                Text(if (summaries.isEmpty()) stringResource(R.string.summary_none) else pluralStringResource(R.plurals.summary_count, summaries.size, summaries.size), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button({ generating = true }) { Text(stringResource(if (summaries.isEmpty()) R.string.summary_generate else R.string.summary_generate_another)) }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                !hasText && summaries.isEmpty() -> Empty("这场没有文字，没法总结")
+                !hasText && summaries.isEmpty() -> Empty(stringResource(R.string.summary_no_text))
                 models.isEmpty() && summaries.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("还没有配置大模型", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.summary_no_model_title), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("总结由你自己的大模型生成（支持常见服务商和兼容接口）。添加后可以选模板生成，也可以设成会后自动总结。",
+                    Text(stringResource(R.string.summary_no_model_detail),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
-                    OutlinedButton(onOpenSettings) { Text("去设置添加") }
+                    OutlinedButton(onOpenSettings) { Text(stringResource(R.string.summary_go_add)) }
                 }
-                summaries.isEmpty() && job?.running == true -> Empty("总结生成后会出现在这里。\n可以先切到「文字」看完整转写。")
-                summaries.isEmpty() -> Empty("选一个模板，用你配置的大模型生成会议总结")
+                summaries.isEmpty() && job?.running == true -> Empty(stringResource(R.string.summary_pending))
+                summaries.isEmpty() -> Empty(stringResource(R.string.summary_pick_template))
                 else -> LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), state = list, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(summaries, key = { it.id }) { s -> Card(Modifier.animateItem(), padding = 18) { SummaryItem(s, m, onDelete = { deleting = s }) } }
                 }
@@ -124,9 +127,9 @@ fun SummaryPane(app: MeetingApp, m: Meeting, modifier: Modifier, onOpenSettings:
         generating = false
         SummaryJobs.start(app, m.id, t, model)
     }
-    deleting?.let { s -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除这份总结？") }, text = { Text("「${s.templateName}」· ${s.modelName}，删除后不能恢复，可以重新生成。") },
-        confirmButton = { TextButton({ app.store.deleteSummary(m.id, s.id); deleting = null; version++ }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ deleting = null }) { Text("取消") } }) }
+    deleting?.let { s -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.summary_delete_title)) }, text = { Text(stringResource(R.string.summary_delete_text, s.templateName, s.modelName)) },
+        confirmButton = { TextButton({ app.store.deleteSummary(m.id, s.id); deleting = null; version++ }) { Text(stringResource(R.string.home_delete), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.home_cancel)) } }) }
 }
 
 @Composable
@@ -146,21 +149,21 @@ private fun SummaryItem(s: MeetingSummary, m: Meeting, onDelete: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.templateName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (s.auto) { Spacer(Modifier.width(8.dp)); StatusTag("会后自动") }
+                    if (s.auto) { Spacer(Modifier.width(8.dp)); StatusTag(stringResource(R.string.summary_auto)) }
                 }
             }
-            IconButton({ clipboard.setText(AnnotatedString("${m.title} · ${s.templateName}\n\n${s.text}")); copied = true }) { Icon(Icons.Outlined.ContentCopy, "复制总结", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconButton({ clipboard.setText(AnnotatedString("${m.title} · ${s.templateName}\n\n${s.text}")); copied = true }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.summary_copy), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             IconButton({
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "${m.title} · ${s.templateName}").putExtra(Intent.EXTRA_TEXT, "${m.title} · ${s.templateName}\n\n${s.text}"), "分享总结"))
-            }) { Icon(Icons.Outlined.Share, "分享总结", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "${m.title} · ${s.templateName}").putExtra(Intent.EXTRA_TEXT, "${m.title} · ${s.templateName}\n\n${s.text}"), context.getString(R.string.summary_share)))
+            }) { Icon(Icons.Outlined.Share, stringResource(R.string.summary_share), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.home_more_actions), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("删除这份总结", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.summary_delete), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
                 }
             }
         }
-        Text(if (copied) "已复制到剪贴板" else "${s.modelName} · ${dateTimeLabel(s.createdAt)}",
+        Text(if (copied) stringResource(R.string.summary_copied) else "${s.modelName} · ${dateTimeLabel(s.createdAt)}",
             style = MaterialTheme.typography.bodySmall, color = if (copied) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
         MarkdownText(s.text)
@@ -172,17 +175,17 @@ private fun SummaryItem(s: MeetingSummary, m: Meeting, onDelete: () -> Unit) {
 fun GenerateDialog(templates: List<SummaryTemplate>, models: List<LlmModel>, templateId: String, modelId: String, onDismiss: () -> Unit, onGenerate: (SummaryTemplate, LlmModel) -> Unit) {
     var t by remember { mutableStateOf(templates.firstOrNull { it.id == templateId } ?: templates.first()) }
     var model by remember { mutableStateOf(models.firstOrNull { it.id == modelId && it.valid } ?: models.firstOrNull { it.valid }) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("生成总结") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.summary_generate)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("模板", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.summary_template), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             templates.forEach { x -> Choice(x.name, x.summaryLine.ifEmpty { null }, t.id == x.id, true) { t = x } }
             Spacer(Modifier.height(12.dp))
-            Text("大模型", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            models.forEach { x -> Choice(x.name, if (x.valid) x.detail else "没填完整，到设置里补全", model?.id == x.id, x.valid) { model = x } }
+            Text(stringResource(R.string.summary_model), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            models.forEach { x -> Choice(x.name, if (x.valid) x.detail else stringResource(R.string.summary_model_incomplete), model?.id == x.id, x.valid) { model = x } }
             Spacer(Modifier.height(8.dp))
-            Text("会议文字会发给所选的大模型。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.summary_data_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton({ model?.let { onGenerate(t, it) } }, enabled = model != null) { Text("生成") } },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } })
+    }, confirmButton = { TextButton({ model?.let { onGenerate(t, it) } }, enabled = model != null) { Text(stringResource(R.string.summary_generate_action)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.home_cancel)) } })
 }
 

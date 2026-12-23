@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.data
 
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.tr
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -31,15 +33,15 @@ class Voiceprints(settings: Settings) {
     }
 
     private fun request(path: String, method: String = "GET", body: RequestBody? = null): JSONObject {
-        if (key.isBlank()) throw VoiceError("请先连接转写服务")
+        if (key.isBlank()) throw VoiceError(tr(R.string.data_voice_need_connect))
         val request = Request.Builder().url(root + path).header("Authorization", key).method(method, body).build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw VoiceError(when (response.code) {
-                401, 403 -> "请检查转写密钥和声纹服务权限"
-                404 -> "找不到这条声纹，请刷新声纹库"
-                400, 422 -> "样本或候选声纹无效，请使用清晰的单人录音并刷新声纹库"
-                429 -> "请求过于频繁，请稍后重试"
-                else -> "声纹服务暂时不可用，请稍后重试"
+                401, 403 -> tr(R.string.data_voice_auth)
+                404 -> tr(R.string.data_voice_not_found)
+                400, 422 -> tr(R.string.data_voice_invalid)
+                429 -> tr(R.string.data_voice_rate)
+                else -> tr(R.string.data_voice_unavailable)
             })
             if (method == "DELETE" || method == "PATCH") return JSONObject()
             return JSONObject(response.body!!.string())
@@ -55,7 +57,7 @@ class Voiceprints(settings: Settings) {
                 val entry = items.getJSONObject(i)
                 val id = entry.getString("enrollment_id")
                 val usable = entry.optInt("member_count") == 3 && entry.optBoolean("speaker_identity_available", true)
-                voices += Voiceprint(id, entry.optString("name").ifBlank { "未命名 · ${id.takeLast(6)}" }, usable)
+                voices += Voiceprint(id, entry.optString("name").ifBlank { tr(R.string.data_voice_unnamed, id.takeLast(6)) }, usable)
             }
         } while (items.length() > 0 && voices.size < page.getInt("total"))
         return voices.distinctBy { it.id }
@@ -77,9 +79,9 @@ class Voiceprints(settings: Settings) {
             try {
                 delete(id)
             } catch (_: IOException) {
-                throw VoiceError("样本未通过一致性校验，请刷新声纹库并删除刚才的记录")
+                throw VoiceError(tr(R.string.data_voice_cleanup_failed))
             }
-            throw VoiceError("三段语音未通过校验，请确保是同一人清晰、不同的发言")
+            throw VoiceError(tr(R.string.data_voice_rejected))
         }
         return Voiceprint(id, name)
     }

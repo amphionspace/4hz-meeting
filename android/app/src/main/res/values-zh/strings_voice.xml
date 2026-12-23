@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 声纹库与注册 -->
+    <string name="voice_error_request">请求未完成，请检查网络并刷新声纹库</string>
+    <string name="voice_picker">声纹识别</string>
+    <plurals name="voice_picker_count">
+        <item quantity="other">识别 %1$d 人</item>
+    </plurals>
+    <string name="voice_picker_title">开会时自动认出谁</string>
+    <string name="voice_done">完成</string>
+    <string name="voice_library_intro">注册过声纹的人，开会或导入时会被自动认出，名字直接写进文字里。在会议详情里给说话人起名字时，也可以顺手存入声纹库。</string>
+    <string name="voice_register">注册声纹</string>
+    <string name="voice_selected_count">自动识别 %1$d / %2$d 人</string>
+    <string name="voice_selected_hint">打开开关的人每场会议都会参与比对，一次最多 %1$d 人。</string>
+    <string name="voice_refresh">刷新</string>
+    <string name="voice_retry">重试</string>
+    <string name="voice_got_it">知道了</string>
+    <string name="voice_loading">正在读取声纹库…</string>
+    <string name="voice_empty">声纹库还是空的</string>
+    <string name="voice_empty_manage">点上方「注册声纹」录三段话，或在会议详情里给说话人起名字时勾选「同时存入声纹库」。</string>
+    <string name="voice_empty_pick">到「我的 → 声纹管理」注册，或在会议详情里给说话人起名字时存入声纹库。</string>
+    <string name="voice_library_count">声纹库 · %1$d 人</string>
+    <string name="voice_unusable">样本不完整，认不出来。请删除后重新注册</string>
+    <string name="voice_on">开会时自动认出</string>
+    <string name="voice_full">识别名单已满 %1$d 人，先关掉一位</string>
+    <string name="voice_off">不参与识别</string>
+    <string name="voice_toggle_desc">自动认出%1$s</string>
+    <string name="voice_manage_desc">管理%1$s</string>
+    <string name="voice_rename">改名</string>
+    <string name="voice_delete_voiceprint">删除声纹</string>
+    <string name="voice_registered_on">已注册「%1$s」，开会时会自动认出</string>
+    <string name="voice_registered_full">已注册「%1$s」。识别名单已满，需要时在下面打开开关</string>
+    <string name="voice_delete_title">删除「%1$s」的声纹？</string>
+    <string name="voice_delete_body">服务端会删除这条声纹和注册录音，删除后无法恢复，以后开会也认不出 TA。已有会议里的名字不受影响。</string>
+    <string name="voice_delete">删除</string>
+    <string name="voice_cancel">取消</string>
+    <string name="voice_name_title">给说话人起名字</string>
+    <string name="voice_name_label">名字</string>
+    <string name="voice_name_register">同时存入声纹库，以后开会自动认出 TA</string>
+    <string name="voice_name_register_hint">会用这场会议里 TA 说的话注册（需要约 18 秒清晰的单人发言）。请先取得本人同意：服务端会保存姓名和这段录音，可随时在声纹管理里删除。</string>
+    <string name="voice_name_rename_only">不勾选只改这场会议里的名字。</string>
+    <string name="voice_save_register">保存并注册</string>
+    <string name="voice_save">保存</string>
+    <string name="voice_prompt_1">今天的会先过一下上周的进展，再讨论接下来两周的安排。</string>
+    <string name="voice_prompt_2">我这边负责的部分已经完成了大半，剩下的测试预计周四前做完。</string>
+    <string name="voice_prompt_3">如果大家没有其他问题，就按这个计划推进，周五再碰一次。</string>
+    <string name="voice_error_duplicate">发现重复片段，请使用不同的发言</string>
+    <plurals name="voice_error_meeting_short_mic">
+        <item quantity="other">这场会里 TA 的清晰发言不够，还差 %1$d 段，可以现场补录或选择音频</item>
+    </plurals>
+    <string name="voice_error_meeting_short">这场会里 TA 的清晰发言还不够，请继续开会，或会后在详情页补录</string>
+    <string name="voice_error_read">无法读取声音，请检查录音设备或更换文件</string>
+    <string name="voice_extracting">正在从会议里提取 TA 的发言…</string>
+    <string name="voice_all_recorded">三段都录好了，可以试听后确认注册</string>
+    <string name="voice_saved_clips">已保存 %1$d 段，还差 %2$d 段</string>
+    <string name="voice_cancelled">已取消，这次没有保存</string>
+    <string name="voice_error_mic">麦克风录音失败，请检查录音权限或换用「选择音频」</string>
+    <string name="voice_error_permission">请在应用设置中允许麦克风权限，或选择音频文件</string>
+    <string name="voice_reading">正在读取录音…</string>
+    <string name="voice_registering">正在注册…</string>
+    <string name="voice_error_exists">声纹库里已经有「%1$s」。是同一个人就不用再注册；不是的话换个名字</string>
+    <string name="voice_error_not_found">注册结果没在声纹库里查到，请到声纹管理刷新后再试</string>
+    <string name="voice_error_play">试听失败，请删掉这段重录</string>
+    <string name="voice_person_name">姓名</string>
+    <string name="voice_samples">声音样本</string>
+    <string name="voice_clip_count">%1$d / 3 段</string>
+    <string name="voice_need_hint">需要同一个人约 %1$d 秒的清晰发言，每 6 秒存一段。可以连续说完，中途能暂停。</string>
+    <string name="voice_paused">已暂停</string>
+    <string name="voice_recording">正在录音</string>
+    <string name="voice_paused_hint">点「继续」接着录，暂停期间的声音不会保存</string>
+    <string name="voice_quiet">声音有点小，请靠近手机说话</string>
+    <string name="voice_speak_hint">请自然地说话，可以读下面这句：</string>
+    <string name="voice_quote">「%1$s」</string>
+    <string name="voice_resume">继续</string>
+    <string name="voice_pause">暂停</string>
+    <string name="voice_min_hint">至少录 5 秒才能保存</string>
+    <string name="voice_finish_hint">「完成」保存已录的整段</string>
+    <string name="voice_discard">放弃这次录音</string>
+    <string name="voice_start">开始录音</string>
+    <string name="voice_continue_n">继续录剩下 %1$d 段</string>
+    <string name="voice_choose_audio">选择音频</string>
+    <string name="voice_clip_label">第 %1$d 段 · %2$d 秒</string>
+    <string name="voice_stop">停止</string>
+    <string name="voice_play">试听</string>
+    <string name="voice_consent">请确认已取得本人同意。注册后，服务端会保存姓名和这几段录音，用于识别；可随时在声纹管理里删除。</string>
+    <string name="voice_confirm">确认注册</string>
+
+    <!-- 搜索 -->
+    <string name="ui_search_placeholder">搜索所有会议里说过的话</string>
+    <string name="ui_search_failed_title">会议没有读出来</string>
+    <string name="ui_search_failed_body">可能是手机存储暂时不可用，稍后再试。</string>
+    <string name="ui_retry">重试</string>
+    <string name="ui_search_empty_title">搜索会议里说过的话</string>
+    <string name="ui_search_empty_body">输入人名、产品名或一句话。点结果会打开那场会议，并只播放那一句。</string>
+    <string name="ui_search_none_title">没有找到「%1$s」</string>
+    <string name="ui_search_none_body">换个说法试试。只搜索已经转写出文字的会议。</string>
+    <plurals name="ui_meetings_count">
+        <item quantity="other">%1$d 场会议</item>
+    </plurals>
+    <plurals name="ui_matches_count">
+        <item quantity="other">%1$d 处</item>
+    </plurals>
+    <string name="ui_search_more">还有 %1$d 处，在会议里查看</string>
+    <string name="ui_play_line">播放这一句</string>
+
+    <!-- 分人视图 -->
+    <string name="ui_view_conversation">对话</string>
+    <string name="ui_view_by_person">分人</string>
+    <string name="ui_more_actions">更多操作</string>
+    <plurals name="ui_lines_count">
+        <item quantity="other">%1$d 句</item>
+    </plurals>
+    <string name="ui_no_unclaimed">没有未确认的话</string>
+    <string name="ui_no_speech">还没有发言</string>
+    <string name="ui_back_to_latest">↓ 回到最新</string>
+
+    <!-- 正在说 -->
+    <string name="ui_speaking_now">正在说</string>
+    <string name="ui_identifying">识别中</string>
+
+    <!-- 通用组件 -->
+    <string name="ui_today">今天</string>
+    <string name="ui_yesterday">昨天</string>
+    <string name="ui_duration_s">%1$d 秒</string>
+    <string name="ui_duration_ms">%1$d 分 %2$d 秒</string>
+    <string name="ui_duration_m">%1$d 分钟</string>
+    <string name="ui_duration_hm">%1$d 小时 %2$d 分</string>
+    <string name="ui_cancel">取消</string>
+    <string name="ui_owner_tag">负责人 · %1$s</string>
+    <string name="ui_due_tag">时间 · %1$s</string>
+</resources>

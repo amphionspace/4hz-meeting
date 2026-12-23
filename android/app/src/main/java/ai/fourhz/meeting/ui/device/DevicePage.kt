@@ -3,6 +3,7 @@ package ai.fourhz.meeting.ui.device
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.device.PenButtonPolicy
 import ai.fourhz.meeting.device.RecorderAction
+import ai.fourhz.meeting.i18n.Lang
 import ai.fourhz.meeting.ui.ImportSheet
 import android.Manifest
 import android.annotation.SuppressLint
@@ -47,7 +48,7 @@ private class DeviceAssets(private val ready: () -> Unit) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-        val name = request.url.toString().removePrefix(DEVICE_ORIGIN)
+        val name = request.url.toString().removePrefix(DEVICE_ORIGIN).substringBefore('?') // 页面带 ?lang= 语言参数
         val mime = when (name) {
             "native.html" -> "text/html"
             "device-page.js" -> "application/javascript"
@@ -58,7 +59,7 @@ private class DeviceAssets(private val ready: () -> Unit) : WebViewClient() {
     }
 
     override fun onPageFinished(view: WebView, url: String) {
-        if (url == DEVICE_ORIGIN + "native.html") ready()
+        if (url.substringBefore('?') == DEVICE_ORIGIN + "native.html") ready()
     }
 }
 
@@ -142,7 +143,8 @@ internal fun DevicePage(app: MeetingApp, onConnect: () -> Unit, onOpenSettings: 
                     post { if (isAttachedToWindow) handle(message.optString("action"), message.optString("id")) }
                 }
             }, "Devices")
-            loadUrl(DEVICE_ORIGIN + "native.html")
+            // 页面默认中文；英文界面时带 lang=en
+            loadUrl(DEVICE_ORIGIN + "native.html" + (if (Lang.zh) "" else "?lang=en"))
         }
     }, onRelease = { it.removeJavascriptInterface("Devices"); it.destroy() }) { view ->
         if (ready) view.evaluateJavascript("window.renderDevices($json)", null)

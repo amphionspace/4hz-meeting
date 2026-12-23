@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.service
 
+import ai.fourhz.meeting.i18n.tr
+import ai.fourhz.meeting.R
 import ai.fourhz.meeting.audio.AudioSource
 import ai.fourhz.meeting.audio.VoiceSample
 import ai.fourhz.meeting.audio.FRAME_BYTES
@@ -88,10 +90,10 @@ object MeetingController {
     /** 开始前就失败了（还没有录音文件）。 */
     fun failed(e: Exception) {
         val message = when (e.message) {
-            "mic unavailable", "mic busy" -> "麦克风正被其他应用使用，关掉它再试一次"
-            "too long" -> "录音超过 4 小时，请先剪短再导入"
-            "too short" -> "录音太短（不到 1 秒），换一个文件试试"
-            else -> if (_state.value.imported || e is IllegalArgumentException || e is java.io.IOException) "这个文件读不出来，换一个试试" else "没能开始录音，请再试一次"
+            "mic unavailable", "mic busy" -> tr(R.string.service_mic_busy)
+            "too long" -> tr(R.string.service_too_long)
+            "too short" -> tr(R.string.service_too_short)
+            else -> tr(if (_state.value.imported || e is IllegalArgumentException || e is java.io.IOException) R.string.service_unreadable else R.string.service_start_failed)
         }
         client?.cancel(); client = null
         publish { LiveState(error = message) }

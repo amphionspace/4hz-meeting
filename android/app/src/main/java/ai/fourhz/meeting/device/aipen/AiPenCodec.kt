@@ -1,6 +1,7 @@
 package ai.fourhz.meeting.device.aipen
 
 import ai.fourhz.meeting.device.RecorderMode
+import ai.fourhz.meeting.i18n.Lang
 import ai.fourhz.meeting.device.RecordingFile
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -58,7 +59,7 @@ internal object AiPenCodec {
     /** 录音控制、热点走 FFE0 服务（FFE1 写 / FFE2 通知），其余命令走 FFF0。 */
     fun onSecondary(code: Int) = code == Cmd.RECORD || code == Cmd.WIFI
 
-    fun formatName(code: Int) = listOf("MP3", "WAV", "OPUSv1", "OPUSv2").getOrNull(code) ?: "未知格式"
+    fun formatName(code: Int) = listOf("MP3", "WAV", "OPUSv1", "OPUSv2").getOrNull(code) ?: Lang.pick("未知格式", "Unknown format")
 
     /** 0x14 应答第 17 字节是录音格式。 */
     fun format(deviceId: ByteArray) = deviceId.getOrNull(16)?.unsigned()?.let(::formatName)

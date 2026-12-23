@@ -1,6 +1,11 @@
 package ai.fourhz.meeting.ui
 
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.Speakers
+import ai.fourhz.meeting.stream.MeetingReducer
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -69,7 +74,7 @@ fun <T> groupByPerson(items: List<T>, speakerOf: (T) -> String?, people: List<Tr
     val ids = people.map { it.first }.toSet()
     val by = items.groupBy { speakerOf(it)?.takeIf { id -> id in ids } ?: UNCLAIMED_GROUP }
     return people.map { (id, name, color) -> PersonGroup(id, name, color, by[id].orEmpty()) } +
-        listOfNotNull(by[UNCLAIMED_GROUP]?.let { PersonGroup(UNCLAIMED_GROUP, "未确认说话人", unclaimedColor, it) })
+        listOfNotNull(by[UNCLAIMED_GROUP]?.let { PersonGroup(UNCLAIMED_GROUP, MeetingReducer.UNASSIGNED, unclaimedColor, it) })
 }
 
 @Composable
@@ -84,8 +89,8 @@ fun isShortLayout() = LocalConfiguration.current.screenHeightDp < 500
 @Composable
 fun ViewSwitch(byPerson: Boolean, onChange: (Boolean) -> Unit) {
     SingleChoiceSegmentedButtonRow {
-        SegmentedButton(!byPerson, { onChange(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("对话") }
-        SegmentedButton(byPerson, { onChange(true) }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("分人") }
+        SegmentedButton(!byPerson, { onChange(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text(stringResource(R.string.ui_view_conversation)) }
+        SegmentedButton(byPerson, { onChange(true) }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text(stringResource(R.string.ui_view_by_person)) }
     }
 }
 
@@ -93,17 +98,18 @@ fun ViewSwitch(byPerson: Boolean, onChange: (Boolean) -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PersonPill(name: String, color: Color, count: Int, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val moreLabel = stringResource(R.string.ui_more_actions)
     Row(Modifier.height(36.dp).clip(ControlShape)
         .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
         .border(1.dp, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outlineVariant, ControlShape)
-        .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClick?.let { "更多操作" })
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClick?.let { moreLabel })
         .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(8.dp))
-        Text(name, Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(Speakers.display(name), Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         Spacer(Modifier.width(6.dp))
-        Text("$count 句", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(pluralStringResource(R.plurals.ui_lines_count, count, count), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -159,15 +165,15 @@ private fun <T> ColumnHeader(g: PersonGroup<T>, onClick: ((PersonGroup<T>) -> Un
         .padding(horizontal = 16.dp, vertical = if (isShortLayout()) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(g.color))
         Spacer(Modifier.width(8.dp))
-        Text(g.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(Speakers.display(g.name), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
-        Text("${g.items.size} 句", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(pluralStringResource(R.plurals.ui_lines_count, g.items.size, g.items.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun <T> PersonList(g: PersonGroup<T>, live: Boolean, modifier: Modifier, itemKey: (T) -> Any, tail: (T) -> Any?, focus: Int?, row: @Composable (T) -> Unit) {
-    FollowingList(g.items.size, g.items.lastOrNull()?.let(tail), live, focus, modifier, if (g.id == UNCLAIMED_GROUP) "没有未确认的话" else "还没有发言") {
+    FollowingList(g.items.size, g.items.lastOrNull()?.let(tail), live, focus, modifier, stringResource(if (g.id == UNCLAIMED_GROUP) R.string.ui_no_unclaimed else R.string.ui_no_speech)) {
         for (item in g.items) item(key = itemKey(item)) { row(item) }
     }
 }
@@ -191,6 +197,7 @@ fun FollowingList(count: Int, tail: Any?, live: Boolean, focus: Int?, modifier: 
     Box(modifier) {
         if (count == 0) Text(empty, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        if (live && !follow && count > 0) SmallFloatingActionButton(onClick = { follow = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("↓ 回到最新", Modifier.padding(horizontal = 12.dp)) }
+        if (live && !follow && count > 0) SmallFloatingActionButton(onClick = { follow = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text(stringResource(R.string.ui_back_to_latest), 
+Modifier.padding(horizontal = 12.dp)) }
     }
 }

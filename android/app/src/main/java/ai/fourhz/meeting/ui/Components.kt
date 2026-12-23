@@ -1,5 +1,9 @@
 package ai.fourhz.meeting.ui
 
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.Lang
+import ai.fourhz.meeting.i18n.tr
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -121,9 +125,11 @@ fun dayLabel(time: Long): String {
     val day = 24 * 3600 * 1000L
     val sameYear = java.util.Calendar.getInstance().apply { timeInMillis = time }.get(java.util.Calendar.YEAR) == year
     return when {
-        time >= today && time < today + day -> "今天"
-        time >= today - day && time < today -> "昨天"
-        else -> java.text.SimpleDateFormat(if (sameYear) "M月d日 EEE" else "yyyy年M月d日", java.util.Locale.CHINA).format(java.util.Date(time))
+        time >= today && time < today + day -> tr(R.string.ui_today)
+        time >= today - day && time < today -> tr(R.string.ui_yesterday)
+        else -> java.text.SimpleDateFormat(
+            if (sameYear) Lang.pick("M月d日 EEE", "EEE, MMM d") else Lang.pick("yyyy年M月d日", "MMM d, yyyy"),
+            Lang.pick(java.util.Locale.CHINA, java.util.Locale.ENGLISH)).format(java.util.Date(time))
     }
 }
 
@@ -135,10 +141,10 @@ fun dateTimeLabel(time: Long): String = dayLabel(time) + " " + timeOfDay(time)
 fun durationLabel(seconds: Double): String {
     val s = seconds.toInt().coerceAtLeast(1)
     return when {
-        s < 60 -> "$s 秒"
-        s < 600 -> "${s / 60} 分 ${s % 60} 秒"
-        s < 3600 -> "${Math.round(s / 60.0)} 分钟"
-        else -> "${s / 3600} 小时 ${(s % 3600) / 60} 分"
+        s < 60 -> tr(R.string.ui_duration_s, s)
+        s < 600 -> tr(R.string.ui_duration_ms, s / 60, s % 60)
+        s < 3600 -> tr(R.string.ui_duration_m, Math.round(s / 60.0))
+        else -> tr(R.string.ui_duration_hm, s / 3600, (s % 3600) / 60)
     }
 }
 
@@ -152,14 +158,18 @@ fun plainPreview(markdown: String): String {
     var inSummary = false
     var firstText: String? = null
     for (b in blocks) when (b) {
-        is Block.Heading -> inSummary = listOf("概要", "结论", "摘要", "总结", "要点").any { it in b.text }
+        is Block.Heading -> inSummary = listOf("概要", "结论", "摘要", "总结", "要点", "Summary", "Overview", "Conclusion", "Key points", "Highlights").any { b.text.contains(it, ignoreCase = true) }
         is Block.Paragraph -> { if (inSummary) return clean(b.text); if (firstText == null) firstText = clean(b.text) }
         is Block.Bullet -> { if (inSummary) return clean(b.text); if (firstText == null) firstText = clean(b.text) }
         else -> Unit
     }
     firstText?.let { return it }
     val todos = blocks.filterIsInstance<Block.Todo>()
-    if (todos.isNotEmpty()) return "待办：" + todos.take(3).joinToString("；") { t -> clean(t.task) + (t.owner?.let { "（$it）" } ?: "") } + if (todos.size > 3) " 等 ${todos.size} 项" else ""
+    if (todos.isNotEmpty()) {
+        val items = todos.take(3).joinToString(Lang.pick("；", "; ")) { t -> t.owner?.let { Lang.pick("${clean(t.task)}（$it）", "${clean(t.task)} ($it)") } ?: clean(t.task) }
+        // 单测在 JVM 上直接调用，这里不能取资源
+        return if (todos.size > 3) Lang.pick("待办：$items 等 ${todos.size} 项", "To-do: $items (${todos.size} total)") else Lang.pick("待办：$items", "To-do: $items")
+    }
     return ""
 }
 
@@ -211,7 +221,8 @@ fun Choice(title: String, hint: String?, checked: Boolean, enabled: Boolean = tr
 fun ChoiceDialog(title: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) { options.forEach { (id, name) -> Choice(name, null, id == selected, true) { onPick(id) } } }
-    }, confirmButton = { TextButton(onDismiss) { Text("取消") } })
+    }, confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.ui_cancel)) } })
+
 }
 
 /** 「标签 …… 当前值 ›」一行，点开选择。 */

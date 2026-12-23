@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
  * 通知栏常驻进度和「结束」按钮。
  */
 class MeetingService : Service() {
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(ai.fourhz.meeting.i18n.Locales.wrap(newBase))
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -44,8 +46,8 @@ class MeetingService : Service() {
         val startedAt = intent?.getLongExtra(EXTRA_STARTED, 0L)?.takeIf { it > 0 }
         createChannel()
         val type = if (importUri != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, notification(if (importUri != null) "正在准备导入的录音" else "会议录音中", 0, 0), type)
-        else startForeground(NOTIFICATION, notification("会议录音中", 0, 0))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, notification(getString(if (importUri != null) R.string.service_preparing_import else R.string.service_recording), 0, 0), type)
+        else startForeground(NOTIFICATION, notification(getString(R.string.service_recording), 0, 0))
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "meeting:recording").apply { acquire(5 * 3600 * 1000L) }
 
         val app = application as MeetingApp
@@ -73,9 +75,9 @@ class MeetingService : Service() {
             MeetingController.state.collect { s ->
                 if (s.phase == Phase.IDLE) return@collect
                 val text = when {
-                    s.phase == Phase.FINISHING -> "正在整理最后几句"
-                    s.imported -> "导入转写中 ${MeetingReducer.clock(s.elapsed)} / ${MeetingReducer.clock(s.total ?: 0.0)}"
-                    else -> "会议录音中 ${MeetingReducer.clock(s.elapsed)}"
+                    s.phase == Phase.FINISHING -> getString(R.string.service_finishing)
+                    s.imported -> getString(R.string.service_importing, MeetingReducer.clock(s.elapsed), MeetingReducer.clock(s.total ?: 0.0))
+                    else -> getString(R.string.service_recording_time, MeetingReducer.clock(s.elapsed))
                 }
                 val total = s.total?.toInt() ?: 0
                 // 状态每秒会发布多次，只在通知内容变化时更新，避免超过系统每秒 5 次的上限被丢弃
@@ -98,7 +100,7 @@ class MeetingService : Service() {
 
     private fun createChannel() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "会议录音", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.service_channel_meeting), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
     }
 
     private fun notification(text: String, progress: Int, max: Int): Notification {
@@ -111,7 +113,7 @@ class MeetingService : Service() {
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .apply { if (max > 0) setProgress(max, progress, false) }
-            .addAction(Notification.Action.Builder(null, "结束", stop).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.service_end), stop).build())
             .build()
     }
 

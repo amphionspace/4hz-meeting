@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.audio
 
+import ai.fourhz.meeting.i18n.tr
+import ai.fourhz.meeting.R
 import android.content.Context
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -39,10 +41,10 @@ object InputDevices {
             else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.type == AudioDeviceInfo.TYPE_BLE_HEADSET) InputDevice.Kind.BLUETOOTH else return null
         }
         val label = when (kind) {
-            InputDevice.Kind.BUILT_IN -> "手机麦克风"
-            InputDevice.Kind.WIRED -> "有线耳机麦克风"
-            InputDevice.Kind.USB -> if (name.isEmpty() || name == Build.MODEL) "USB 收音设备" else "$name（USB）"
-            InputDevice.Kind.BLUETOOTH -> if (name.isEmpty() || name == Build.MODEL) "蓝牙耳机" else "$name（蓝牙）"
+            InputDevice.Kind.BUILT_IN -> tr(R.string.input_builtin)
+            InputDevice.Kind.WIRED -> tr(R.string.input_wired)
+            InputDevice.Kind.USB -> if (name.isEmpty() || name == Build.MODEL) tr(R.string.input_usb) else tr(R.string.input_usb_named, name)
+            InputDevice.Kind.BLUETOOTH -> if (name.isEmpty() || name == Build.MODEL) tr(R.string.input_bluetooth) else tr(R.string.input_bluetooth_named, name)
         }
         val key = if (kind == InputDevice.Kind.BUILT_IN) "builtin" else "${kind.name.lowercase()}:$name"
         return InputDevice(key, label, kind, info)

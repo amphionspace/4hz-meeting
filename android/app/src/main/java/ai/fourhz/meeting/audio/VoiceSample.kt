@@ -3,6 +3,7 @@ package ai.fourhz.meeting.audio
 import ai.fourhz.meeting.data.MeetingStore
 import ai.fourhz.meeting.data.SavedLine
 import ai.fourhz.meeting.data.VoiceError
+import ai.fourhz.meeting.i18n.Lang
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
@@ -132,7 +133,7 @@ object VoiceSample {
                 onFrame(pcm.size() / 32000.0, if (control.paused) 0f else level(frame, n))
             }
             val result = clips(pcm.toByteArray())
-            if (result.isEmpty()) throw VoiceError("录到的不到 5 秒，这段没有保存，请再录一次")
+            if (result.isEmpty()) throw VoiceError(Lang.pick("录到的不到 5 秒，这段没有保存，请再录一次", "Recorded less than 5 s, so nothing was saved. Please record again"))
             return result
         } finally {
             source.close()
@@ -150,7 +151,8 @@ object VoiceSample {
                 pcm.write(frame, 0, minOf(n, limit - pcm.size()))
                 progress(pcm.size() / 32000)
             }
-            if (pcm.size() < 160000) throw VoiceError("有效录音不足 5 秒，请重新录制或选择其他音频")
+            if (pcm.size() < 160000) throw VoiceError(Lang.pick("有效录音不足 5 秒，请重新录制或选择其他音频", "Less than 5 s of usable audio. Record again or choose other audio"))
+
             return split(MeetingStore.wavHeader(pcm.size().toLong()) + pcm.toByteArray())
         } finally {
             source.close()

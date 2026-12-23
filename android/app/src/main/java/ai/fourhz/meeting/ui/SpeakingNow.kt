@@ -1,6 +1,9 @@
 package ai.fourhz.meeting.ui
 
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.Speakers
 import ai.fourhz.meeting.stream.Line
+import androidx.compose.ui.res.stringResource
 import ai.fourhz.meeting.stream.Speaker
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -110,7 +113,7 @@ internal fun SpeakingNow(rows: List<SpeakingBoard.Row>, speakers: Map<String, Sp
         if (rows.isEmpty()) return@Column
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("正在说", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.ui_speaking_now), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // 横屏手机高度有限：最多两段，每段一行
             for (r in rows.takeLast(if (compact) 2 else 3)) key(r.line.key) { SpeakingRow(r, r.line.speakerId?.let(speakers::get), name, if (compact) 1 else 2) }
         }
@@ -127,7 +130,8 @@ private fun SpeakingRow(row: SpeakingBoard.Row, speaker: Speaker?, name: (Speake
         Box(Modifier.padding(top = 8.dp).size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (speaker == null) "识别中" else name(speaker), style = MaterialTheme.typography.labelMedium,
+            Text(if (speaker == null) stringResource(R.string.ui_identifying) else Speakers.display(name(speaker), speaker.label), 
+style = MaterialTheme.typography.labelMedium,
                 color = if (speaker == null) MaterialTheme.colorScheme.onSurfaceVariant else dot)
             FadingTail(row.line.text, textColor, MaterialTheme.typography.bodyLarge, maxLines)
         }

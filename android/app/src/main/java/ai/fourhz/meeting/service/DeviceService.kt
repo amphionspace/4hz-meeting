@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
  * 没有需要保活的事情时自行结束。
  */
 class DeviceService : Service() {
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(ai.fourhz.meeting.i18n.Locales.wrap(newBase))
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
 
@@ -36,8 +38,8 @@ class DeviceService : Service() {
         if (!started) {
             started = true
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(NotificationChannel(CHANNEL, "录音背贴", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-            val first = notification("录音背贴")
+                .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.service_channel_pen), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            val first = notification(getString(R.string.service_channel_pen))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(NOTIFICATION, first)
             scope.launch {
@@ -46,11 +48,11 @@ class DeviceService : Service() {
                     if (!pen.active) return@combine null
                     val downloading = pen.syncs.firstOrNull { it.phase == SyncPhase.DOWNLOADING }
                     when {
-                        pen.live != null && device.recorder?.mode?.name == "PAUSED" -> "背贴录音已暂停"
-                        pen.live != null && !device.connected -> "背贴录音中 · 背贴未连接"
-                        pen.live != null -> "背贴录音中"
-                        downloading != null -> "正在从背贴取回录音 ${((downloading.progress ?: 0f) * 20).toInt() * 5}%"
-                        else -> "等待从背贴取回录音"
+                        pen.live != null && device.recorder?.mode?.name == "PAUSED" -> getString(R.string.service_pen_paused)
+                        pen.live != null && !device.connected -> getString(R.string.service_pen_disconnected)
+                        pen.live != null -> getString(R.string.service_pen_recording)
+                        downloading != null -> getString(R.string.service_pen_downloading, ((downloading.progress ?: 0f) * 20).toInt() * 5)
+                        else -> getString(R.string.service_pen_waiting)
                     }
                 }.distinctUntilChanged().collect { text ->
                     if (text == null) stopSelf()

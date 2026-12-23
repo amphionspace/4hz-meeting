@@ -1,5 +1,6 @@
 package ai.fourhz.meeting.stream
 
+import ai.fourhz.meeting.i18n.Lang
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -286,16 +287,17 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
     // 只在收尾保留重复出现且附近没有对应定稿的完整句，明确标注待核对。
     private fun reviewLines(finals: List<Line>): List<Line> {
         val result = mutableListOf<Line>()
+        val mark = Lang.pick("【待核对】", "[Check] ") // 标记写进句子文字，按生成时的界面语言
         for (copies in provisional.values.groupBy { it.text }.values) {
             val sorted = copies.sortedBy { it.start }
             for ((a, b) in sorted.zipWithNext()) {
                 if (a.segment == b.segment || b.start - a.start > 2.0) continue
-                if (result.any { it.text == "【待核对】" + a.text && it.start <= b.end && it.end >= a.start }) continue
+                if (result.any { it.text == mark + a.text && it.start <= b.end && it.end >= a.start }) continue
                 val nearby = finals.filter { it.end >= a.start - 1 && it.start <= b.end + 1 }
                 if (nearby.any { it.segment == a.segment || it.segment == b.segment }) continue
                 if (nearby.any { Coverage.remainder(a.text, it.text).isBlank() }) continue
                 result += a.copy(key = "review:${a.segment}", speakerId = null, partial = false,
-                    text = "【待核对】" + a.text, end = maxOf(a.end, b.end))
+                    text = mark + a.text, end = maxOf(a.end, b.end))
             }
         }
         return result

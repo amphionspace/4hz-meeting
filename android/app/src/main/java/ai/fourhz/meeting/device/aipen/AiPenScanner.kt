@@ -1,7 +1,9 @@
 package ai.fourhz.meeting.device.aipen
 
+import ai.fourhz.meeting.R
 import ai.fourhz.meeting.device.Candidate
 import ai.fourhz.meeting.device.SavedDevice
+import ai.fourhz.meeting.i18n.tr
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -63,6 +65,6 @@ internal class AiPenScanner(private val context: Context) : PenRadio {
         if (!prefixed && !named && adv.serviceUuids?.any { it.uuid == penUuid(0xfff0) } != true) return null
         val serial = if (prefixed) manufacturer.drop(6).take(16).takeWhile { it.isLetterOrDigit() } else ""
         val suffix = serial.ifEmpty { result.device.address.takeLast(5) }
-        return Candidate(SavedDevice(result.device.address, "${name.ifBlank { "录音背贴" }} · $suffix"), prefixed || named)
+        return Candidate(SavedDevice(result.device.address, "${name.ifBlank { tr(R.string.pen_default_name) }} · $suffix"), prefixed || named)
     }
 }

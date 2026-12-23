@@ -6,65 +6,67 @@ import ai.fourhz.meeting.device.Notice
 import ai.fourhz.meeting.device.Problem
 import ai.fourhz.meeting.device.RecordingFile
 import ai.fourhz.meeting.device.Task
+import ai.fourhz.meeting.R
+import ai.fourhz.meeting.i18n.tr
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 
 /*
  * 设备状态 → 共享设备页（web/device/device-page.js）的状态 JSON。
- * 中文文案只在这里出现；字段契约见 docs/ui-redesign.md 第 8 节。
+ * 文案只在这里出现（按界面语言取字符串资源）；字段契约见 docs/ui-redesign.md 第 8 节。
  */
 
 internal val DeviceState.connectionText get() = when (val l = link) {
-    is Link.Connected -> if (l.responsive) "已连接" else "无响应"
-    is Link.Waiting -> "等待唤醒"
-    is Link.Connecting -> "连接中"
-    Link.Idle -> "未连接"
+    is Link.Connected -> if (l.responsive) tr(R.string.pen_link_connected) else tr(R.string.pen_link_unresponsive)
+    is Link.Waiting -> tr(R.string.pen_link_waiting)
+    is Link.Connecting -> tr(R.string.pen_link_connecting)
+    Link.Idle -> tr(R.string.pen_link_idle)
 }
 
 private fun Task.label() = when (this) {
-    Task.CONNECT -> "正在连接背贴"
-    Task.REFRESH -> "正在读取状态"
-    Task.START -> "正在开始录音"
-    Task.STOP -> "正在停止录音"
-    Task.PAUSE -> "正在暂停"
-    Task.RESUME -> "正在继续录音"
-    Task.LIST -> "正在读取录音列表"
-    Task.DOWNLOAD -> "正在下载录音"
-    Task.CONFIRM_SYNC -> "正在确认同步结果"
-    Task.USB_ON -> "正在开启 USB"
-    Task.USB_OFF -> "正在关闭 USB"
-    Task.SAVE -> "正在保存录音"
+    Task.CONNECT -> tr(R.string.pen_task_connect)
+    Task.REFRESH -> tr(R.string.pen_task_refresh)
+    Task.START -> tr(R.string.pen_task_start)
+    Task.STOP -> tr(R.string.pen_task_stop)
+    Task.PAUSE -> tr(R.string.pen_task_pause)
+    Task.RESUME -> tr(R.string.pen_task_resume)
+    Task.LIST -> tr(R.string.pen_task_list)
+    Task.DOWNLOAD -> tr(R.string.pen_task_download)
+    Task.CONFIRM_SYNC -> tr(R.string.pen_task_confirm_sync)
+    Task.USB_ON -> tr(R.string.pen_task_usb_on)
+    Task.USB_OFF -> tr(R.string.pen_task_usb_off)
+    Task.SAVE -> tr(R.string.pen_task_save)
 }
 
 private fun Problem.text() = when (this) {
-    Problem.BLUETOOTH_OFF -> "无法使用蓝牙，请打开手机蓝牙后重试"
-    Problem.PERMISSION -> "请允许蓝牙权限后重试"
-    Problem.SCAN_FAILED -> "搜索失败，请稍后重试并检查蓝牙权限"
-    Problem.NOT_FOUND -> "没有发现背贴，请唤醒设备并断开其他手机或应用后重试"
-    Problem.ASLEEP -> "背贴已休眠或离开范围"
-    Problem.DROPPED -> "连接已断开"
-    Problem.INTERRUPTED -> "操作中断，请检查背贴电量和距离后重新连接"
-    Problem.UNRESPONSIVE -> "背贴长时间无响应，已断开"
-    Problem.STATUS_UNREADABLE -> "已连接，但暂时读不到录音状态，稍后会自动重试"
-    Problem.LOW_BATTERY -> "背贴电量不足，请充电后再录音"
-    Problem.STORAGE_FULL -> "背贴存储已满，请先下载并清理录音"
-    Problem.REJECTED -> "背贴未执行操作，请重试"
-    Problem.NOT_SWITCHED -> "背贴还没切换到新状态，请看背贴指示灯或刷新状态"
-    Problem.LIST_INCOMPLETE -> "录音列表接收不完整，请重新读取"
-    Problem.LINK_TOO_SMALL -> "蓝牙传输包太小，请重新连接后再下载"
-    Problem.FILE_INVALID -> "文件名过长或录音为空，请换一条录音"
-    Problem.PHONE_FULL -> "手机剩余空间不足，请清理空间后重试"
-    Problem.TRANSFER_NOT_STARTED -> "背贴没有开始传输，请稍后重试"
-    Problem.SYNC_UNCONFIRMED -> "文件已下载，背贴未确认关闭热点"
-    Problem.USB_UNCONFIRMED -> "背贴未确认 USB 设置，请刷新状态后重试"
-    Problem.SAVE_FAILED -> "保存失败，请换一个位置重试"
+    Problem.BLUETOOTH_OFF -> tr(R.string.pen_problem_bluetooth_off)
+    Problem.PERMISSION -> tr(R.string.pen_problem_permission)
+    Problem.SCAN_FAILED -> tr(R.string.pen_problem_scan_failed)
+    Problem.NOT_FOUND -> tr(R.string.pen_problem_not_found)
+    Problem.ASLEEP -> tr(R.string.pen_problem_asleep)
+    Problem.DROPPED -> tr(R.string.pen_problem_dropped)
+    Problem.INTERRUPTED -> tr(R.string.pen_problem_interrupted)
+    Problem.UNRESPONSIVE -> tr(R.string.pen_problem_unresponsive)
+    Problem.STATUS_UNREADABLE -> tr(R.string.pen_problem_status_unreadable)
+    Problem.LOW_BATTERY -> tr(R.string.pen_problem_low_battery)
+    Problem.STORAGE_FULL -> tr(R.string.pen_problem_storage_full)
+    Problem.REJECTED -> tr(R.string.pen_problem_rejected)
+    Problem.NOT_SWITCHED -> tr(R.string.pen_problem_not_switched)
+    Problem.LIST_INCOMPLETE -> tr(R.string.pen_problem_list_incomplete)
+    Problem.LINK_TOO_SMALL -> tr(R.string.pen_problem_link_too_small)
+    Problem.FILE_INVALID -> tr(R.string.pen_problem_file_invalid)
+    Problem.PHONE_FULL -> tr(R.string.pen_problem_phone_full)
+    Problem.TRANSFER_NOT_STARTED -> tr(R.string.pen_problem_transfer_not_started)
+    Problem.SYNC_UNCONFIRMED -> tr(R.string.pen_problem_sync_unconfirmed)
+    Problem.USB_UNCONFIRMED -> tr(R.string.pen_problem_usb_unconfirmed)
+    Problem.SAVE_FAILED -> tr(R.string.pen_problem_save_failed)
 }
 
 private fun Notice.text(waiting: Boolean) = buildString {
     append(problem.text())
-    if (recordingContinues) append("。背贴上的录音会继续")
-    if (waiting && (problem == Problem.ASLEEP || problem == Problem.DROPPED)) append("。按一下背贴按键会自动重新连接")
+    if (recordingContinues) append(tr(R.string.pen_notice_continues))
+    if (waiting && (problem == Problem.ASLEEP || problem == Problem.DROPPED)) append(tr(R.string.pen_notice_reconnect))
 }
 
 /** [synced]：这条背贴录音是否已取回并转写过（列表上标「已转写」）。 */
@@ -83,9 +85,9 @@ internal fun DeviceState.toPageJson(denied: Boolean, configured: Boolean, penBut
         .put("cancel", true)
         .put("responsive", (link as? Link.Connected)?.responsive ?: true)
     if (op?.task == Task.DOWNLOAD) page.put("downloading", op.file).put("progress", op.progress ?: 0f)
-    val permission = if (Build.VERSION.SDK_INT >= 31) "附近的设备" else "位置"
-    page.put("error", if (denied) "请在应用设置中允许访问$permission" else notice?.text(waiting).orEmpty())
-    if (Build.VERSION.SDK_INT < 31) page.put("help", "请开启定位，唤醒背贴并靠近手机。")
+    val permission = if (Build.VERSION.SDK_INT >= 31) tr(R.string.pen_permission_nearby) else tr(R.string.pen_permission_location)
+    page.put("error", if (denied) tr(R.string.pen_permission_error, permission) else notice?.text(waiting).orEmpty())
+    if (Build.VERSION.SDK_INT < 31) page.put("help", tr(R.string.pen_help_location))
     info?.let { i ->
         i.battery?.let { page.put("battery", it) }
         i.firmware?.let { page.put("firmware", it) }

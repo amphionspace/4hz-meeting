@@ -1,5 +1,23 @@
 package ai.fourhz.meeting.ui
 
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+
+import androidx.compose.material3.SegmentedButtonDefaults
+
+import androidx.compose.material3.SegmentedButton
+
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import ai.fourhz.meeting.i18n.Lang
+import ai.fourhz.meeting.i18n.Speakers
+import ai.fourhz.meeting.i18n.tr
+
+import ai.fourhz.meeting.service.MeetingController
+
+import ai.fourhz.meeting.data.Region
+
+import ai.fourhz.meeting.R
+
 import ai.fourhz.meeting.BuildConfig
 import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.data.Meeting
@@ -108,102 +126,126 @@ fun WelcomeScreen(onContinue: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Gap(16)
             Icon(Icons.Outlined.Forum, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("4Hz 会议", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text("按人记录发言，随时查找和回听原话。", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.home_welcome_tagline), style = MaterialTheme.typography.titleMedium)
             HorizontalDivider()
-            Text("录音与隐私", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.home_privacy_title), style = MaterialTheme.typography.titleSmall)
             PrivacyText()
             Gap(12)
         }
-        Button(onContinue, Modifier.fillMaxWidth().height(52.dp)) { Text("继续") }
+        Button(onContinue, Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.home_continue)) }
     }
 }
 
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf("会议音频会发送到你配置的转写服务", "生成会议总结时，会议文字和热词会发给你选的大模型", "会议记录保存在本机",
-            "录音背贴的录音保存在背贴上，取回转写后不会从背贴删除"))
+        for (line in listOf(R.string.home_privacy_audio, R.string.home_privacy_llm, R.string.home_privacy_local, R.string.home_privacy_pen).map { stringResource(it) })
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/** 连接转写服务：填地址和 Key，实际连一次收到 ready 才保存。 */
+/**
+ * 连接转写服务：先选地区（中国大陆 / 海外，各用各的 Key），或展开「自建服务」填地址；实际连一次收到 ready 才保存并切换过去。
+ * 会议或导入进行中不能切换，避免同一场会话中途换服务。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
-    var url by remember { mutableStateOf(settings.streamUrl) }
+    var region by remember { mutableStateOf(settings.region) }
+    var url by remember { mutableStateOf(settings.customUrl) }
     var key by remember { mutableStateOf(settings.apiKey) }
-    var advanced by remember { mutableStateOf(url != BuildConfig.DEFAULT_STREAM_URL) }
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val busy = MeetingController.busy
     val scope = rememberCoroutineScope()
+    fun pick(r: Region) { region = r; key = settings.keyOf(r); if (r == Region.CUSTOM) url = settings.customUrl; error = null }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("连接转写服务") }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
+        TopAppBar(title = { Text(stringResource(R.string.connect_title)) }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } })
         Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // 不显示服务名和主机名；自定义地址只在「修改地址」展开后出现
-            val saved = settings.configured && url == settings.streamUrl
+            if (settings.hasGlobal && region != Region.CUSTOM) {
+                Text(stringResource(R.string.connect_region), style = MaterialTheme.typography.titleSmall)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(Region.CN, Region.GLOBAL).forEachIndexed { i, r ->
+                        SegmentedButton(region == r, { pick(r) }, SegmentedButtonDefaults.itemShape(i, 2), enabled = !testing && !busy) {
+                            Text(stringResource(regionName(r)), maxLines = 1)
+                        }
+                    }
+                }
+            }
+            val saved = settings.configured(region) && (region != Region.CUSTOM || url.trim() == settings.customUrl)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (url == BuildConfig.DEFAULT_STREAM_URL) "默认转写服务" else "自定义转写服务", style = MaterialTheme.typography.titleMedium)
-                    Text(if (saved) "已配置，修改后需要重新测试" else "未配置", style = MaterialTheme.typography.bodySmall, color = if (saved) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(if (region == Region.CUSTOM) R.string.connect_custom else regionService(region)), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(when {
+                        saved && region == settings.region -> R.string.connect_in_use
+                        saved -> R.string.connect_saved_not_used
+                        else -> R.string.connect_not_set
+                    }), style = MaterialTheme.typography.bodySmall, color = if (saved) Palette.ok else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton({ advanced = !advanced }, enabled = !testing) { Text(if (advanced) "收起地址" else "修改地址") }
+                TextButton({ pick(if (region == Region.CUSTOM) (if (settings.region == Region.CUSTOM) Region.CN else settings.region) else Region.CUSTOM) }, enabled = !testing && !busy) {
+                    Text(stringResource(if (region == Region.CUSTOM) R.string.connect_use_official else R.string.connect_use_custom))
+                }
             }
-            if (advanced) {
+            if (region == Region.CUSTOM) {
                 OutlinedTextField(url, {
                     if (it != url) key = ""
                     url = it
                     error = null
-                }, Modifier.fillMaxWidth(), enabled = !testing, label = { Text("服务地址") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                TextButton({
-                    url = BuildConfig.DEFAULT_STREAM_URL
-                    key = ""
-                    error = null
-                    advanced = false
-                }, enabled = !testing) { Text("恢复默认地址") }
+                }, Modifier.fillMaxWidth(), enabled = !testing, label = { Text(stringResource(R.string.connect_address)) }, singleLine = true,
+                    placeholder = { Text("wss://…") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             }
-            Text("使用当前服务签发的 API Key。连接成功后，密钥会加密保存在本机。",
+            Text(stringResource(if (region == Region.CUSTOM) R.string.connect_key_hint_custom else R.string.connect_key_hint, stringResource(regionName(region))),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth(), enabled = !testing,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 label = { Text("API Key") }, singleLine = true,
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (show) "隐藏" else "显示") } })
+                trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, stringResource(if (show) R.string.action_hide else R.string.action_show)) } })
             val context = LocalContext.current
-            TextButton({ context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$SOURCE_URL#获取-api-key"))) }) { Text("没有 Key？查看获取方式") }
+            if (region != Region.CUSTOM) TextButton({ context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(keyHelpUrl(context)))) }) { Text(stringResource(R.string.connect_get_key)) }
+            if (busy) Text(stringResource(R.string.connect_busy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp)); Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             } }
-            Button(enabled = !testing && url.isNotBlank() && key.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
-                if (!StreamEndpoint.allowed(url.trim(), BuildConfig.DEFAULT_STREAM_URL)) {
-                    error = "请使用默认地址，或输入有效的 wss:// 自建服务地址"
+            val target = if (region == Region.CUSTOM) url.trim() else settings.urlOf(region)
+            val errInvalid = stringResource(R.string.connect_error_address)
+            val errSave = stringResource(R.string.connect_error_save)
+            val errKey = stringResource(R.string.connect_error_key)
+            val errReach = stringResource(R.string.connect_error_unreachable)
+            Button(enabled = !testing && !busy && target.isNotBlank() && key.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
+                if (region == Region.CUSTOM && !StreamEndpoint.allowed(target)) {
+                    error = errInvalid
                     return@Button
                 }
                 testing = true; error = null
                 scope.launch {
-                    val result = testConnection(url.trim(), key.trim())
+                    val result = testConnection(target, key.trim())
                     testing = false
                     if (result == null) {
-                        runCatching { settings.saveConnection(url, key) }
+                        runCatching { settings.saveConnection(region, target, key) }
                             .onSuccess { onDone() }
-                            .onFailure { error = "密钥保存失败，请解锁手机后重试" }
+                            .onFailure { error = errSave }
                     }
-                    else error = when (result) {
-                        StreamFailure.UNAUTHORIZED -> "服务密钥无效，请检查后重试"
-                        else -> "连不上服务：检查地址是否正确、网络是否可用"
-                    }
+                    else error = if (result == StreamFailure.UNAUTHORIZED) errKey else errReach
                 }
-            }) { Text(if (testing) "正在测试…" else "测试并保存") }
-            if (canSkip) TextButton(onDone, Modifier.align(Alignment.CenterHorizontally)) { Text("先跳过") }
+            }) { Text(stringResource(if (testing) R.string.connect_testing else R.string.connect_save)) }
+            if (canSkip) TextButton(onDone, Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.action_skip)) }
         }
     }
 }
+
+fun regionName(r: Region) = when (r) { Region.CN -> R.string.region_cn; Region.GLOBAL -> R.string.region_global; Region.CUSTOM -> R.string.region_custom }
+private fun regionService(r: Region) = if (r == Region.GLOBAL) R.string.connect_service_global else R.string.connect_service_cn
+
+/** 获取 Key 的说明：按界面语言打开开源说明的对应章节。 */
+fun keyHelpUrl(context: android.content.Context) =
+    if (context.resources.configuration.locales[0].language == "zh") "$SOURCE_URL/blob/main/README.zh-CN.md#获取-api-key"
+    else "$SOURCE_URL#getting-an-api-key"
 
 /** 连一次服务：收到 ready 即成功并立刻断开（不推音频）。返回失败原因，成功为 null；15 秒没结果算连不上。 */
 suspend fun testConnection(url: String, key: String): StreamFailure? = withContext(Dispatchers.IO) {
@@ -233,8 +275,8 @@ private class FailureException(val failure: StreamFailure) : Exception()
 
 fun statusLabel(m: Meeting): String? = when (m.status) {
     MeetingStatus.COMPLETE -> null
-    MeetingStatus.INCOMPLETE -> "转写不完整"
-    MeetingStatus.AUDIO_ONLY -> "仅录音"
+    MeetingStatus.INCOMPLETE -> tr(R.string.home_status_incomplete)
+    MeetingStatus.AUDIO_ONLY -> tr(R.string.home_status_audio_only)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -281,35 +323,35 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TopAppBar(title = { Text("我的会议", fontWeight = FontWeight.SemiBold) }, actions = {
+        TopAppBar(title = { Text(stringResource(R.string.home_title), fontWeight = FontWeight.SemiBold) }, actions = {
             // 有文字的会议才能搜；没有时不放入口
-            if (meetings.orEmpty().any { it.first.lines.isNotEmpty() }) IconButton(onSearch) { Icon(Icons.Outlined.Search, "搜索会议内容") }
+            if (meetings.orEmpty().any { it.first.lines.isNotEmpty() }) IconButton(onSearch) { Icon(Icons.Outlined.Search, stringResource(R.string.home_search_cd)) }
             if (app.settings.supportsVoices && app.settings.configured) VoicePicker(app.settings)
             TextButton(onImport) {
                 Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("导入")
+                Text(stringResource(R.string.home_import))
             }
         }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        if (!app.settings.configured) Banner("还没有连接转写服务，连接后才能开会转写", "去连接", onConnect, tone = Tone.BRAND)
-        error?.let { Banner(it, "知道了", onDismissError, tone = Tone.ERROR) }
-        opError?.let { (text, retry) -> Banner(text, "重试", retry, tone = Tone.ERROR) }
-        update?.let { r -> Banner("有新版本 ${r.version}，覆盖安装后会议记录都保留", "查看", {
+        if (!app.settings.configured) Banner(stringResource(R.string.home_not_connected), stringResource(R.string.home_connect), onConnect, tone = Tone.BRAND)
+        error?.let { Banner(it, stringResource(R.string.home_got_it), onDismissError, tone = Tone.ERROR) }
+        opError?.let { (text, retry) -> Banner(text, stringResource(R.string.home_retry), retry, tone = Tone.ERROR) }
+        update?.let { r -> Banner(stringResource(R.string.home_update, r.version), stringResource(R.string.home_view), {
             app.settings.updateSeen = r.version; update = null
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.pageUrl)))
         }, icon = Icons.Outlined.NewReleases) }
-        if (recovered > 0) Banner("上次会议意外中断，已保留录音（$recovered 场）", "知道了", { recovered = 0; app.recovered = 0 })
+        if (recovered > 0) Banner(pluralStringResource(R.plurals.home_recovered, recovered, recovered), stringResource(R.string.home_got_it), { recovered = 0; app.recovered = 0 })
         ai.fourhz.meeting.ui.device.PenSyncBanners(app)
         Box(Modifier.weight(1f)) {
-            if (loadFailed) EmptyState(Icons.Outlined.WarningAmber, "会议列表没有读出来", "可能是手机存储暂时不可用，稍后再试。", tone = Tone.ERROR) {
-                Button({ loadFailed = false; version++ }, Modifier.heightIn(min = 48.dp)) { Text("重试") }
+            if (loadFailed) EmptyState(Icons.Outlined.WarningAmber, stringResource(R.string.home_load_failed_title), stringResource(R.string.home_load_failed_detail), tone = Tone.ERROR) {
+                Button({ loadFailed = false; version++ }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.home_retry)) }
             }
             else if (meetings == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            else if (meetings.isNullOrEmpty()) EmptyState(Icons.Outlined.Forum, "还没有会议", "开始一场会议，或导入已有的录音。每个人说满约 2 秒清晰的话后，就会按人出文字。") {
+            else if (meetings.isNullOrEmpty()) EmptyState(Icons.Outlined.Forum, stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_detail)) {
                 // 底栏已有「开始会议」主按钮，这里用次按钮，一屏只留一个主按钮
-                androidx.compose.material3.FilledTonalButton(onStart, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("开始会议") }
+                androidx.compose.material3.FilledTonalButton(onStart, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.home_start_meeting)) }
                 Gap(8)
-                TextButton(onImport, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text("导入录音") }
+                TextButton(onImport, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Outlined.UploadFile, null, Modifier.size(20.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.home_import_recording)) }
             } else LazyColumn(state = history, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 var lastDay = ""
                 for ((m, summaries) in meetings.orEmpty()) {
@@ -328,15 +370,15 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
 
     renaming?.let { m -> RenameDialog(m.title, onDismiss = { renaming = null }) { title ->
         renaming = null
-        runIo("「${m.title}」没能改名，请重试") { app.store.save(m.copy(title = title)); true }
+        runIo(context.getString(R.string.home_rename_failed, m.title)) { app.store.save(m.copy(title = title)); true }
     } }
     deleting?.let { m ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除这场会议？") }, text = { Text("「${m.title}」的录音、文字和总结都会删除，不能恢复。") },
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.home_delete_meeting_title)) }, text = { Text(stringResource(R.string.home_delete_meeting_text, m.title)) },
             confirmButton = { TextButton({
                 deleting = null
-                runIo("「${m.title}」没能删除，请重试") { app.store.delete(m.id) }
-            }) { Text("删除会议", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("取消") } })
+                runIo(context.getString(R.string.home_delete_failed, m.title)) { app.store.delete(m.id) }
+            }) { Text(stringResource(R.string.home_delete_meeting), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.home_cancel)) } })
     }
 }
 
@@ -357,42 +399,42 @@ internal fun MeetingBar(myPage: Boolean, onStart: () -> Unit, onSwitch: () -> Un
                 Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
             }
         }
-        Tab("会议", Icons.Outlined.FolderOpen, !myPage)
+        Tab(stringResource(R.string.home_tab_meetings), Icons.Outlined.FolderOpen, !myPage)
         Button(onStart, Modifier.heightIn(min = 50.dp).widthIn(max = 180.dp)) {
             Icon(Icons.Outlined.Mic, null, Modifier.size(22.dp))
             Spacer(Modifier.size(6.dp))
-            Text("开始会议", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.home_start_meeting), style = MaterialTheme.typography.titleSmall)
         }
-        Tab("我的", Icons.Outlined.Person, myPage)
+        Tab(stringResource(R.string.home_tab_me), Icons.Outlined.Person, myPage)
     }
 }
 
 @Composable
 private fun MeetingCard(m: Meeting, preview: String?, summaries: Int, job: ai.fourhz.meeting.summary.SummaryJob?, modifier: Modifier, onOpen: () -> Unit,
                         onRename: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
-    val text = preview ?: m.lines.firstOrNull { it.text.isNotBlank() }?.let { "${m.speakerName(it.speakerId)}：${it.text}" }
+    val text = preview ?: m.lines.firstOrNull { it.text.isNotBlank() }?.let { stringResource(R.string.home_line_preview, Speakers.display(m.speakerName(it.speakerId)), it.text) }
     Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape)
         .clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(m.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Box {
                 var menu by remember { mutableStateOf(false) }
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.home_more_actions), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 MeetingMenu(menu, { menu = false }, onRename = onRename, onExport = onExport, onDelete = onDelete)
             }
         }
         Column(Modifier.padding(end = 12.dp)) {
-            val names = m.speakers.map { it.name }.filterNot { it.startsWith("说话人") }.take(3)
+            val names = m.speakers.map { it.name }.filterNot { Speakers.isDefault(it) }.take(3)
             val time = timeOfDay(m.createdAt)
-            Text(listOfNotNull(time, durationLabel(m.durationSeconds), "${m.speakers.size} 人".takeIf { m.speakers.isNotEmpty() }, names.joinToString("、").ifEmpty { null }).joinToString(" · "),
+            Text(listOfNotNull(time, durationLabel(m.durationSeconds), pluralStringResource(R.plurals.home_people, m.speakers.size, m.speakers.size).takeIf { m.speakers.isNotEmpty() }, names.joinToString(Lang.pick("、", ", ")).ifEmpty { null }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             text?.let { Gap(8); Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             val tags = buildList<@Composable () -> Unit> {
-                if (job?.running == true) add { StatusTag("总结生成中", Tone.BRAND, busy = true) }
-                else if (job?.error != null) add { StatusTag("总结失败", Tone.ERROR) }
-                else if (summaries > 0) add { StatusTag(if (summaries > 1) "$summaries 份总结" else "已总结", Tone.OK) }
+                if (job?.running == true) add { StatusTag(stringResource(R.string.home_summary_running), Tone.BRAND, busy = true) }
+                else if (job?.error != null) add { StatusTag(stringResource(R.string.home_summary_failed), Tone.ERROR) }
+                else if (summaries > 0) add { StatusTag(if (summaries > 1) pluralStringResource(R.plurals.summary_count, summaries, summaries) else stringResource(R.string.home_summarized), Tone.OK) }
                 statusLabel(m)?.let { add { StatusTag(it, Tone.WARN) } }
-                if (m.imported) add { StatusTag("导入") }
+                if (m.imported) add { StatusTag(stringResource(R.string.home_tag_imported)) }
             }
             if (tags.isNotEmpty()) { Gap(10); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { it() } } }
         }
@@ -405,9 +447,9 @@ private fun MeetingCard(m: Meeting, preview: String?, summaries: Int, job: ai.fo
 fun MeetingMenu(expanded: Boolean, onDismiss: () -> Unit, onRename: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit, extra: @Composable (() -> Unit)? = null) {
     DropdownMenu(expanded, onDismiss) {
         extra?.invoke()
-        DropdownMenuItem(text = { Text("重命名") }, onClick = { onDismiss(); onRename() })
-        DropdownMenuItem(text = { Text("导出文字") }, onClick = { onDismiss(); onExport() })
-        DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { onDismiss(); onDelete() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.home_rename)) }, onClick = { onDismiss(); onRename() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.home_export_text)) }, onClick = { onDismiss(); onExport() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.home_delete), color = MaterialTheme.colorScheme.error) }, onClick = { onDismiss(); onDelete() })
     }
 }
 
@@ -429,17 +471,17 @@ fun EmptyState(icon: ImageVector, title: String, detail: String?, tone: Tone = T
 @Composable
 fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("重命名") },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.home_rename)) },
         text = { OutlinedTextField(name, { name = it.take(60) }, singleLine = true) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text("保存") } },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } })
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.home_save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.home_cancel)) } })
 }
 
 fun shareTranscript(context: android.content.Context, m: Meeting) {
     val body = buildString {
         appendLine(m.title); appendLine()
-        for (l in m.lines) appendLine("${m.speakerName(l.speakerId)} ${MeetingReducer.clock(l.start)}：${l.text}")
+        for (l in m.lines) appendLine(context.getString(R.string.home_export_line, Speakers.display(m.speakerName(l.speakerId)), MeetingReducer.clock(l.start), l.text))
     }
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, m.title).putExtra(Intent.EXTRA_TEXT, body), "导出文字"))
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, m.title).putExtra(Intent.EXTRA_TEXT, body), context.getString(R.string.home_export_text)))
 }
 

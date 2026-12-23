@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通用 -->
+    <string name="action_back">Back</string>
+    <string name="action_show">Show</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_skip">Skip for now</string>
+    <string name="speaker_n">Speaker %1$d</string>
+    <string name="speaker_unassigned">Unconfirmed speaker</string>
+
+    <!-- 服务地区与连接 -->
+    <string name="region_cn">Mainland China</string>
+    <string name="region_global">International</string>
+    <string name="region_custom">Self-hosted</string>
+    <string name="connect_title">Transcription service</string>
+    <string name="connect_region">Service region</string>
+    <string name="connect_service_cn">4Hz (Mainland China)</string>
+    <string name="connect_service_global">4Hz (International)</string>
+    <string name="connect_custom">Self-hosted service</string>
+    <string name="connect_in_use">In use</string>
+    <string name="connect_saved_not_used">Key saved. Test and save to switch to this region</string>
+    <string name="connect_not_set">Not set up</string>
+    <string name="connect_use_custom">Use self-hosted</string>
+    <string name="connect_use_official">Use 4Hz service</string>
+    <string name="connect_address">Service address</string>
+    <string name="connect_key_hint">Use an API key issued by the %1$s service. Keys for Mainland China and International are separate. The key is stored encrypted on this phone.</string>
+    <string name="connect_key_hint_custom">Use an API key issued by this service. The key is stored encrypted on this phone.</string>
+    <string name="connect_get_key">No key? See how to get one</string>
+    <string name="connect_busy">A meeting or import is in progress. Change the service after it ends.</string>
+    <string name="connect_error_address">Enter a valid wss:// address</string>
+    <string name="connect_error_save">Couldn\'t save the key. Unlock the phone and try again</string>
+    <string name="connect_error_key">The key is invalid. Check it and try again</string>
+    <string name="connect_error_unreachable">Can\'t reach the service. Check the address and your network</string>
+    <string name="connect_testing">Testing…</string>
+    <string name="connect_save">Test and save</string>
+</resources>

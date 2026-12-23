@@ -17,6 +17,9 @@ val host = when (environment) {
 }
 val streamUrl = providers.gradleProperty("meeting.STREAM_URL")
     .orElse("wss://$host/v1/multi-speaker-separation/realtime").get()
+// 海外服务（fourhz.ai）只有正式环境；预览、测试或指定了 STREAM_URL 的构建不提供「海外」地区
+val globalStreamUrl = if (environment == "production" && !providers.gradleProperty("meeting.STREAM_URL").isPresent)
+    "wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime" else ""
 
 // 版本标识：代码提交号（-Pmeeting.GIT_SHA 优先，否则读 git，取不到写 dev）和构建时间，显示在「设置 → 关于」，反馈问题时附上
 val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {
@@ -28,6 +31,7 @@ val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm").format(Date())
 val appAssetsDir = layout.buildDirectory.dir("generated/appAssets")
 val copyAppAssets = tasks.register<Copy>("copyAppAssets") {
     from(rootProject.file("../CHANGELOG.md"))
+    from(rootProject.file("../CHANGELOG.en.md"))
     from(rootProject.file("../web/device")) {
         include("device-page.js", "device-page.css", "native.html")
         into("device")
@@ -38,15 +42,18 @@ tasks.named("preBuild") { dependsOn(copyAppAssets) }
 
 android {
     namespace = "ai.fourhz.meeting"
+    // App 内切换语言：打包成 AAB 时不按语言拆分，所有语言资源都在包里
+    bundle { language { enableSplit = false } }
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.5.0"
+        versionCode = 21
+        versionName = "0.6.0"
         buildConfigField("String", "DEFAULT_STREAM_URL", "\"$streamUrl\"")
+        buildConfigField("String", "GLOBAL_STREAM_URL", "\"$globalStreamUrl\"")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }

@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.ui
 
+import ai.fourhz.meeting.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +75,7 @@ object SummaryFormat {
                 bulletRe.matches(t) -> {
                     val body = bulletRe.find(t)!!.groupValues[1].trim()
                     // 待办小节里，或写成「事项 — 负责人 — 时间」的列表项，也按待办显示
-                    val inTodo = (blocks.lastOrNull { it is Block.Heading } as? Block.Heading)?.text?.let { h -> listOf("待办", "下一步", "行动项", "跟进").any { it in h } } == true
+                    val inTodo = (blocks.lastOrNull { it is Block.Heading } as? Block.Heading)?.text?.let { h -> listOf("待办", "下一步", "行动项", "跟进", "To-do", "Todo", "Action item", "Next step", "Follow-up", "Follow up").any { h.contains(it, ignoreCase = true) } } == true
                     blocks += if (inTodo || dashes.findAll(body).count() >= 2) todo(body, false) else Block.Bullet(body, indent, null)
                 }
                 numberRe.matches(t) -> numberRe.find(t)!!.let { blocks += Block.Bullet(it.groupValues[2].trim(), indent, it.groupValues[1]) }
@@ -89,7 +91,7 @@ object SummaryFormat {
     /** 「事项 — 负责人 — 截止时间」，分隔符兼容 —、--、｜、| 等。 */
     fun todo(text: String, done: Boolean): Block.Todo {
         val parts = text.split(Regex("\\s+(—|--|–|－|\\||｜)\\s+|\\s*—\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
-        fun meaningful(s: String?) = s?.takeUnless { it == "未提及" || it == "无" || it == "-" }
+        fun meaningful(s: String?) = s?.takeUnless { it == "未提及" || it == "无" || it == "-" || listOf("Not mentioned", "None", "N/A", "TBD").any { n -> it.equals(n, ignoreCase = true) } }
         return if (parts.size >= 3) Block.Todo(parts[0], meaningful(parts[1]), meaningful(parts.drop(2).joinToString(" ")), done)
         else if (parts.size == 2) Block.Todo(parts[0], meaningful(parts[1]), null, done)
         else Block.Todo(text.trim(), null, null, done)
@@ -160,8 +162,9 @@ private fun TodoRow(b: Block.Todo, number: Int) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(inline(b.task), style = Body)
             if (b.owner != null || b.due != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                b.owner?.let { StatusTag("负责人 · $it", Tone.BRAND) }
-                b.due?.let { StatusTag("时间 · $it", Tone.WARN) }
+                b.owner?.let { StatusTag(stringResource(R.string.ui_owner_tag, it), Tone.BRAND) }
+                b.due?.let { StatusTag(stringResource(R.string.ui_due_tag, it), Tone.WARN) }
+
             }
         }
     }

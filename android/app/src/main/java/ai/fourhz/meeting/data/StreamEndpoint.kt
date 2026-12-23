@@ -8,22 +8,15 @@ object StreamEndpoint {
         "wss://solution.preview.fourhz.cn$PATH" to "https://api.preview.fourhz.cn/v1/",
         "wss://solution.test.fourhz.cn$PATH" to "https://api.test.fourhz.cn/v1/",
         "wss://solution.fourhz.cn$PATH" to "https://api.fourhz.cn/v1/",
+        "wss://solution.fourhz.ai$PATH" to "https://api.fourhz.ai/v1/",
     )
-    private val official = voiceRoots.keys + "wss://playground.amphion.top/speaker-enroll/v1/stream"
 
     fun voiceRoot(streamUrl: String) = voiceRoots[streamUrl]
 
-    fun resolve(saved: String?, default: String, explicit: Boolean = false): String = when {
-        saved.isNullOrBlank() -> default
-        explicit && saved in voiceRoots -> saved
-        saved in official -> default
-        else -> saved
-    }
-
-    fun allowed(url: String, default: String): Boolean = runCatching {
+    /** 自定义地址只收 wss://，不带用户信息和片段。 */
+    fun allowed(url: String): Boolean = runCatching {
         val uri = URI(url)
-        uri.scheme == "wss" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
-            uri.fragment == null && resolve(url, default, explicit = true) == url
+        uri.scheme == "wss" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
     }.getOrDefault(false)
 
     fun realtime(url: String) = runCatching { URI(url).path.trimEnd('/').endsWith(PATH) }.getOrDefault(false)

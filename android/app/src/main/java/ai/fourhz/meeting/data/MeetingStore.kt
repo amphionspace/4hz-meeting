@@ -1,5 +1,6 @@
 package ai.fourhz.meeting.data
 
+import ai.fourhz.meeting.i18n.Lang
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,7 +57,7 @@ class MeetingStore(context: Context) {
         val dir = dir(meeting.id).apply { mkdirs() }
         val tmp = File(dir, "meeting.json.tmp")
         tmp.writeText(toJson(meeting).toString())
-        if (!tmp.renameTo(File(dir, "meeting.json"))) throw IllegalStateException("保存失败")
+        if (!tmp.renameTo(File(dir, "meeting.json"))) throw IllegalStateException(Lang.pick("保存失败", "Save failed"))
     }
 
     fun delete(id: String) = dir(id).deleteRecursively()
@@ -73,7 +74,7 @@ class MeetingStore(context: Context) {
         val dir = dir(id).takeIf { it.exists() } ?: return
         val tmp = File(dir, "summaries.json.tmp")
         tmp.writeText(ai.fourhz.meeting.summary.MeetingSummary.listToJson(list).toString())
-        if (!tmp.renameTo(File(dir, "summaries.json"))) throw IllegalStateException("保存失败")
+        if (!tmp.renameTo(File(dir, "summaries.json"))) throw IllegalStateException(Lang.pick("保存失败", "Save failed"))
     }
 
     /** 把录音时写的 audio.pcm 补上 WAV 头，改名为 audio.wav。返回时长（秒）。 */
@@ -106,7 +107,10 @@ class MeetingStore(context: Context) {
     }
 
     companion object {
-        fun defaultTitle(time: Long): String = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(time)) + " 的会议"
+        /** 默认会议标题，按界面语言：「12月23日 14:05 的会议」/「Meeting, Dec 23 14:05」。 */
+        fun defaultTitle(time: Long): String = Lang.pick(
+            java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(time)) + " 的会议",
+            "Meeting, " + java.text.SimpleDateFormat("MMM d HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(time)))
 
         fun wavHeader(dataBytes: Long, rate: Int = 16000): ByteArray {
             val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
