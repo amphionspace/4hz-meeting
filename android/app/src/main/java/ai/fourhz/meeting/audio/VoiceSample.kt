@@ -79,6 +79,66 @@ object VoiceSample {
         }
     }
 
+    /** 每段注册样本的长度：6 秒 16 kHz PCM16。 */
+    const val CLIP_BYTES = 192000
+    private const val MIN_BYTES = 160000
+
+    /** 注册录音的控制：界面改 [paused] 暂停 / 继续，[finish] 提前结束并保留已录的整段。 */
+    class Control {
+        @Volatile var paused = false
+        @Volatile var finish = false
+    }
+
+    /** 0–1 的音量（按 -60 dB 到 0 dB 线性映射），给录音电平条用。 */
+    fun level(frame: ByteArray, n: Int): Float {
+        var sum = 0.0
+        var count = 0
+        var i = 0
+        while (i + 1 < n) {
+            val v = ((frame[i + 1].toInt() shl 8) or (frame[i].toInt() and 0xff)).toShort().toDouble()
+            sum += v * v; count++; i += 2
+        }
+        if (count == 0) return 0f
+        val rms = kotlin.math.sqrt(sum / count) / 32768.0
+        val db = 20 * kotlin.math.log10(rms.coerceAtLeast(1e-6))
+        return ((db + 60) / 60).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** 把录到的 PCM 切成 6 秒一段；末尾不足 6 秒但够 5 秒的也算一段。 */
+    fun clips(pcm: ByteArray): List<ByteArray> {
+        val out = mutableListOf<ByteArray>()
+        var start = 0
+        while (pcm.size - start >= MIN_BYTES) {
+            val size = minOf(CLIP_BYTES, (pcm.size - start) / 2 * 2)
+            out += MeetingStore.wavHeader(size.toLong()) + pcm.copyOfRange(start, start + size)
+            start += size
+        }
+        return out
+    }
+
+    /**
+     * 用麦克风录 [need] 段（每段 6 秒），连续录、可暂停。暂停时照常读麦克风但不保存。
+     * [onFrame] 收到已录秒数和当前音量。少于 5 秒就结束时抛 [VoiceError]。
+     */
+    fun record(source: AudioSource, need: Int, control: Control, active: () -> Boolean, onFrame: (Double, Float) -> Unit): List<ByteArray> {
+        try {
+            val pcm = ByteArrayOutputStream()
+            val frame = ByteArray(FRAME_BYTES)
+            val limit = need * CLIP_BYTES
+            while (active() && !control.finish && pcm.size() < limit) {
+                val n = source.read(frame)
+                if (n <= 0) break
+                if (!control.paused) pcm.write(frame, 0, minOf(n, limit - pcm.size()))
+                onFrame(pcm.size() / 32000.0, if (control.paused) 0f else level(frame, n))
+            }
+            val result = clips(pcm.toByteArray())
+            if (result.isEmpty()) throw VoiceError("录到的不到 5 秒，这段没有保存，请再录一次")
+            return result
+        } finally {
+            source.close()
+        }
+    }
+
     fun read(source: AudioSource, active: () -> Boolean, progress: (Int) -> Unit): List<ByteArray> {
         try {
             val pcm = ByteArrayOutputStream()
