@@ -21,8 +21,8 @@ val streamUrl = providers.gradleProperty("meeting.STREAM_URL")
 val globalStreamUrl = if (environment == "production" && !providers.gradleProperty("meeting.STREAM_URL").isPresent)
     "wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime" else ""
 
-// 录音背贴（设备管理）：可选功能，默认关闭；关闭时界面不出现设备入口，也不申请蓝牙权限。-Pmeeting.DEVICES=true 打开
-val devices = providers.gradleProperty("meeting.DEVICES").orElse("false").get().toBoolean()
+// 录音背贴（设备管理）：客户版默认打开（-Pmeeting.DEVICES=false 关闭界面入口；蓝牙权限在客户版清单里声明）
+val devices = providers.gradleProperty("meeting.DEVICES").orElse("true").get().toBoolean()
 
 // 版本标识：代码提交号（-Pmeeting.GIT_SHA 优先，否则读 git，取不到写 dev）和构建时间，显示在「设置 → 关于」，反馈问题时附上
 val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {

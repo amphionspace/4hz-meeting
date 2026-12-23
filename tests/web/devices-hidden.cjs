@@ -1,5 +1,5 @@
 // 设备管理是可选功能：默认值见 DEFAULT_ON（与 web/core/client-profile.js 一致）；壳注入 window.fourhzDevices 时按注入的显示或隐藏入口。
-const DEFAULT_ON = false;
+const DEFAULT_ON = true;
 const assert = require('assert');
 const { chromium } = require('playwright');
 

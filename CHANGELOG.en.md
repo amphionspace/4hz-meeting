@@ -7,7 +7,7 @@ Entries before 0.6.0 are available in Chinese only, in [CHANGELOG.md](CHANGELOG.
 ## 0.6.0
 
 **English interface**
-- The app is now available in English. Choose *System default*, *简体中文* or *English* in *Me → Language*; on Android 13 and later you can also use the system *App language* setting. Notifications, error messages and exported text follow the choice.
+- The app is now available in English. Choose *System default*, *简体中文* or *English* in *Me → Language*; on Android 13 and later you can also use the system *App language* setting. Notifications, error messages, exported text and the AI PEN device page follow the choice.
 - Default speaker names follow the language ("Speaker 1" / "说话人 1"). Names you have given stay as they are, and existing meetings open as before.
 - In English, the built-in summary templates and generated summaries are in English, and voiceprint enrollment uses English reading sentences. Your own templates are unchanged.
 

@@ -11,7 +11,7 @@
     || (window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
   const client = ['desktop', 'mobile'].includes(asked) ? asked : (touchPhone ? 'mobile' : 'desktop');
   document.documentElement.dataset.client = client;
-  // 录音背贴（设备管理）：可选功能，默认关闭；壳或测试可注入 window.fourhzDevices = true 打开。
-  const devices = typeof window.fourhzDevices === 'boolean' ? window.fourhzDevices : false;
+  // 录音背贴（设备管理）：客户版默认打开；壳或测试可注入 window.fourhzDevices = false 关闭。
+  const devices = typeof window.fourhzDevices === 'boolean' ? window.fourhzDevices : true;
   window.fourhzProfile = {client, devices};
 })();
