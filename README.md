@@ -153,7 +153,7 @@ python3 -m venv .venv
 .venv/bin/python server/server.py        # then open http://127.0.0.1:18765/
 ```
 
-Enter your API key in *Me → Service and keys*. It is stored on the computer in `~/.4hz-meeting/keys/`, never in the browser.
+In *Me → Service and keys*, pick the service region (Mainland China or International, or a self-hosted address) and enter your API key. Each region keeps its own key, stored on the computer in `~/.4hz-meeting/keys/`, never in the browser. The region can't be changed during a meeting.
 
 **Why a local server?** Browser WebSockets cannot send an authorization header, so putting the key in the page would expose it to anyone who opens the page. The local server keeps the key and relays audio to the service. It listens on `127.0.0.1` only and checks the Host and Origin headers.
 
@@ -170,18 +170,18 @@ The web app offers the same core flow: record, import, browse past meetings, mer
 | Production, Mainland China (Android default region) | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
 | Production, International | `wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime` |
 
-Each environment and region issues its own keys. On Android, choose the region in *Me → Transcription service*, or *Use self-hosted* to enter another address; voiceprints follow the service, existing meetings are kept. The International region is only offered in production builds.
+Each environment and region issues its own keys. On Android, choose the region in *Me → Transcription service* (web app: *Me → Service and keys*), or *Use self-hosted* to enter another address; voiceprints follow the service, existing meetings are kept. The International region is only offered in production builds.
 
 ### Web server environment variables
 
 | Variable | Purpose | Default |
 |---|---|---|
 | `FOURHZ_STREAM_KEY` | API key for the transcription service | — |
-| `FOURHZ_STREAM_URL` | Streaming address | `wss://playground.amphion.top/speaker-enroll/v1/stream?sample_rate=16000` |
+| `FOURHZ_STREAM_URL` | Fixed streaming address (treated as self-hosted; the region can't be changed in the page) | Region chosen in the page, Mainland China by default |
 | `FOURHZ_PORT` | Local port | `18765` |
 | `FOURHZ_SETTINGS_DIR` | Directory for settings and keys | `~/.4hz-meeting` |
 
-To use the Solution service from the web app, set `FOURHZ_STREAM_URL` to one of the addresses above. Keys saved in the page are kept per address; if you pass a key through the environment, set the address with it.
+Keys saved in the page are kept per address. If you pass a key through the environment, set the address with it.
 
 ## Building from source
 

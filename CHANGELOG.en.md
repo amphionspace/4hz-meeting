@@ -15,6 +15,7 @@ Entries before 0.6.0 are available in Chinese only, in [CHANGELOG.md](CHANGELOG.
 - When connecting to the transcription service, pick a region first: Mainland China (fourhz.cn) or International (fourhz.ai). Each region keeps its own API key, so switching does not remove the other region's key. The voiceprint recognition list is also kept per region.
 - After upgrading, your existing key is kept under Mainland China; a changed address is kept as *Self-hosted*. Meetings are not affected.
 - On a new install the region defaults to Mainland China when the phone language is Chinese, and to International otherwise. The service can't be changed while a meeting or import is running.
+- The web app offers the same choice in *Me → Service and keys* and now connects to the production Mainland China service by default (it used to default to the preview service, so enter a production key).
 
 ## 0.5.0
 

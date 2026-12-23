@@ -29,6 +29,73 @@ STATIC_TYPES = {'.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg',
 BODY_LIMITS = {'/api/speaker-stream': 30_000_000, '/api/conversation-answer': 180_000, '/api/conversation-key': 8192}
 
 
+REGION_FILE = 'stream-region'  # 在 KEY_DIR 里：{"region": "cn" | "global" | "custom", "custom_url": "wss://…"}
+
+
+def saved_region():
+    try:
+        value = json.loads((KEY_DIR / REGION_FILE).read_text(encoding='utf-8'))
+    except (FileNotFoundError, ValueError):
+        return {'region': 'cn', 'custom_url': ''}
+    region = value.get('region') if value.get('region') in ('cn', 'global', 'custom') else 'cn'
+    url = value.get('custom_url') if speaker_stream.allowed_url(value.get('custom_url')) else ''
+    return {'region': region if region != 'custom' or url else 'cn', 'custom_url': url}
+
+
+def endpoint_of(region, custom_url):
+    return custom_url if region == 'custom' else speaker_stream.REGIONS[region]
+
+
+def apply_region():
+    """启动时：FOURHZ_STREAM_URL 指定的地址优先（视为自建服务），否则用保存的地区（默认中国大陆）。"""
+    if speaker_stream.ENV_URL:
+        speaker_stream.use(speaker_stream.ENV_URL)
+        return
+    saved = saved_region()
+    speaker_stream.use(endpoint_of(saved['region'], saved['custom_url']))
+
+
+def region_status():
+    saved = saved_region()
+    region = 'custom' if speaker_stream.ENV_URL else saved['region']
+    custom = speaker_stream.ENV_URL or saved['custom_url']
+    has = {name: bool(read_key(key_name(endpoint_of(name, custom)))) for name in ('cn', 'global')}
+    has['custom'] = bool(custom) and bool(read_key(key_name(custom)))
+    return {'configured': bool(configured_key('speaker-stream')), 'region': region, 'custom_url': custom,
+            'locked': bool(speaker_stream.ENV_URL), 'keys': has}
+
+
+def set_region(region, url=None):
+    """切换服务地区；自建服务要给地址。会话进行中不能切换（ValueError 由调用方转成 409）。"""
+    if region not in ('cn', 'global', 'custom') or speaker_stream.ENV_URL:
+        raise ValueError('invalid region')
+    saved = saved_region()
+    custom = (url or '').strip() if region == 'custom' else saved['custom_url']
+    if region == 'custom' and not speaker_stream.allowed_url(custom):
+        raise ValueError('invalid url')
+    endpoint = endpoint_of(region, custom)
+    if endpoint != speaker_stream.ENDPOINT and speaker_stream.sessions.busy():
+        raise RegionBusy()
+    store_key(REGION_FILE, json.dumps({'region': region, 'custom_url': custom}))
+    speaker_stream.use(endpoint)
+
+
+class RegionBusy(Exception):
+    pass
+
+
+def key_name(endpoint):
+    """转写服务的 Key 按地址分开保存（换地区不会覆盖另一个地区的 Key）。"""
+    return custom_key_name(endpoint) if speaker_stream.is_realtime(endpoint) else 'speaker-stream'
+
+
+def read_key(name):
+    try:
+        return (KEY_DIR / name).read_text(encoding='utf-8').strip()
+    except FileNotFoundError:
+        return ''
+
+
 def key_path(service):
     if service == 'speaker-stream' and speaker_stream.REALTIME:
         return KEY_DIR / custom_key_name(speaker_stream.ENDPOINT)
@@ -172,11 +239,25 @@ class Handler(SimpleHTTPRequestHandler):
         if action == 'key':
             if not valid_secret(payload.get('key')):
                 raise ValueError('invalid key')
+            if payload.get('region') is not None:  # 保存某个地区的 Key 并切到它
+                try:
+                    set_region(payload.get('region'), payload.get('url'))
+                except RegionBusy:
+                    self.send_error(409, 'Meeting in progress')
+                    return
             store_key('speaker-stream', payload['key'])
             self.respond_json({'saved': True})
             return
         if action == 'status':
-            self.respond_json({'configured': bool(configured_key('speaker-stream'))})
+            self.respond_json(region_status())
+            return
+        if action == 'region':
+            try:
+                set_region(payload.get('region'), payload.get('url'))
+            except RegionBusy:
+                self.send_error(409, 'Meeting in progress')
+                return
+            self.respond_json(region_status())
             return
         if action == 'start':
             key = configured_key('speaker-stream')
@@ -273,6 +354,7 @@ class Handler(SimpleHTTPRequestHandler):
 def main(on_ready=None):
     global SERVER_READY_MS
     os.chdir(paths.APP)
+    apply_region()
     # 浏览器一次并发请求十几个脚本：默认的监听队列（5）会在机器忙时被挤满，多出来的连接被重置、脚本没加载。
     ThreadingHTTPServer.request_queue_size = 128
     ThreadingHTTPServer.daemon_threads = True

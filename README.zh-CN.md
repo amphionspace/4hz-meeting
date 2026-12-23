@@ -153,7 +153,7 @@ python3 -m venv .venv
 .venv/bin/python server/server.py        # 然后打开 http://127.0.0.1:18765/
 ```
 
-在「我的 → 服务与密钥」填入 API Key，保存在电脑的 `~/.4hz-meeting/keys/`，不会进浏览器。
+在「我的 → 服务与密钥」选服务地区（中国大陆、海外，或填自建服务地址），再填入 API Key。每个地区的 Key 分开保存在电脑的 `~/.4hz-meeting/keys/`，不会进浏览器。会议进行中不能切换地区。
 
 **为什么要本机小服务**：浏览器的 WebSocket 不能带鉴权头，把 Key 放进网页就等于公开给所有打开页面的人。所以由本机服务保管 Key，再把音频转发给转写服务。它只监听 `127.0.0.1`，并校验 Host / Origin。
 
@@ -170,18 +170,18 @@ python3 -m venv .venv
 | 正式 · 中国大陆（安卓默认地区） | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
 | 正式 · 海外 | `wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime` |
 
-各环境、各地区使用各自签发的密钥。安卓在「我的 → 转写服务」选地区，或点「使用自建服务」填其他地址；声纹库跟随转写服务，原有会议保留。海外地区只在正式构建里提供。
+各环境、各地区使用各自签发的密钥。安卓在「我的 → 转写服务」（网页版在「我的 → 服务与密钥」）选地区，或点「使用自建服务」填其他地址；声纹库跟随转写服务，原有会议保留。海外地区只在正式构建里提供。
 
 ### 网页版环境变量
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
 | `FOURHZ_STREAM_KEY` | 转写服务 API Key | — |
-| `FOURHZ_STREAM_URL` | 转写服务流式地址 | `wss://playground.amphion.top/speaker-enroll/v1/stream?sample_rate=16000` |
+| `FOURHZ_STREAM_URL` | 固定的转写服务地址（视为自建服务，页面里不能再切换地区） | 页面里选的地区，默认中国大陆 |
 | `FOURHZ_PORT` | 本机端口 | `18765` |
 | `FOURHZ_SETTINGS_DIR` | 设置和 Key 的目录 | `~/.4hz-meeting` |
 
-网页版使用 Solution 服务时，把 `FOURHZ_STREAM_URL` 设为上表中的地址。页面里保存的密钥按服务地址隔离；用环境变量指定密钥时，请和地址一起设置。
+页面里保存的密钥按服务地址隔离；用环境变量指定密钥时，请和地址一起设置。
 
 ## 从源码构建
 

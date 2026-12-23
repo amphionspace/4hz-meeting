@@ -7,6 +7,10 @@ import wave
 from unittest.mock import patch
 import speaker_stream
 
+# 这些用例覆盖自建的 speaker-enroll 协议（非 realtime）；要测 realtime 的用例自己打开 REALTIME。
+LEGACY = 'wss://speaker-enroll.example/v1/stream?sample_rate=16000'
+speaker_stream.use(LEGACY)
+
 class Socket:
     def __init__(self):
         self.sent = []
@@ -467,3 +471,22 @@ class RelayRobustnessTest(unittest.TestCase):
         error = [e for e in session.poll()['events'] if e['type'] == 'error'][0]
         self.assertEqual(error['code'], 'relay_network')
         self.assertNotIn('API key', error['message'])
+
+
+class RegionTest(unittest.TestCase):
+    def tearDown(self):
+        speaker_stream.use(LEGACY)
+
+    def test_regions_are_realtime_and_custom_urls_are_checked(self):
+        for url in speaker_stream.REGIONS.values():
+            self.assertTrue(speaker_stream.is_realtime(url))
+        self.assertTrue(speaker_stream.allowed_url('wss://asr.example.com/v1/multi-speaker-separation/realtime'))
+        for bad in ('ws://asr.example.com/x', 'https://asr.example.com/x', 'wss://user:pw@asr.example.com/x', 'wss:///x', 'wss://a.example/x#f', None):
+            self.assertFalse(speaker_stream.allowed_url(bad), bad)
+
+    def test_use_switches_endpoint_and_protocol(self):
+        speaker_stream.use(speaker_stream.REGIONS['global'])
+        self.assertTrue(speaker_stream.REALTIME)
+        self.assertEqual(speaker_stream.ENDPOINT, speaker_stream.REGIONS['global'])
+        speaker_stream.use(LEGACY)
+        self.assertFalse(speaker_stream.REALTIME)

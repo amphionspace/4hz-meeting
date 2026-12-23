@@ -14,24 +14,59 @@
   const meetingForm = el('meetingKeyForm');
   const meetingKey = el('meetingKey');
   const meetingStatus = el('meetingKeyStatus');
+  const region = el('meetingRegion'), urlRow = el('meetingUrlRow'), url = el('meetingUrl'), regionStatus = el('meetingRegionStatus');
+  let service = null;  // 本机服务返回的地区状态：{configured, region, custom_url, locked, keys}
+  const regionNames = {cn: '中国大陆', global: '海外', custom: '自建服务'};
+  const post = body => fetch('/api/speaker-stream', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  // 选中的地区相对当前在用的：在用 / 已保存未使用 / 未设置。
+  function showRegion() {
+    const chosen = region.value;
+    urlRow.hidden = chosen !== 'custom';
+    if (!service) return;
+    const saved = chosen === 'custom' ? service.keys.custom && url.value.trim() === service.custom_url : service.keys[chosen];
+    regionStatus.textContent = service.locked ? `启动时指定了服务地址，这里不能切换：${service.custom_url}`
+      : chosen === service.region && service.configured ? `正在使用${regionNames[chosen]}的服务。`
+      : saved ? `${regionNames[chosen]}的 Key 已保存：点「使用这个地区」切过去，或输入新 Key 覆盖。`
+      : `还没有${regionNames[chosen]}的 Key：输入后保存即切换到这个地区。`;
+    useRegion.hidden = service.locked || !saved || (chosen === service.region && service.configured);
+    region.disabled = service.locked;
+  }
   async function refreshMeetingStatus() {
     const state = el('stateMeeting');
     try {
-      const response = await fetch('/api/speaker-stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'status' }),
-      });
+      const response = await post({action: 'status'});
       if (!response.ok) throw new Error();
-      const { configured } = await response.json();
-      state.textContent = configured ? '已配置' : '待配置';
+      service = await response.json();
+      const configured = service.configured;
+      state.textContent = configured ? `已配置 · ${regionNames[service.region] || ''}` : '待配置';
       state.classList.toggle('ok', Boolean(configured));
       meetingKey.placeholder = configured ? '输入新密钥可更新' : '输入会议密钥';
+      if (document.activeElement !== region) region.value = service.region || 'cn';
+      if (document.activeElement !== url) url.value = service.custom_url || '';
+      showRegion();
     } catch {
       state.textContent = '状态暂不可用';
       state.classList.remove('ok');
     }
   }
+  const useRegion = document.createElement('button');
+  useRegion.type = 'button'; useRegion.className = 'secondary'; useRegion.textContent = '使用这个地区'; useRegion.hidden = true;
+  region.onchange = showRegion;
+  url.oninput = showRegion;
+  async function switchRegion(body) {
+    if (window.isRecordingActive?.()) { meetingStatus.textContent = '会议进行中，结束后再切换服务地区。'; return false; }
+    const response = await post(body);
+    if (response.status === 409) { meetingStatus.textContent = '会议进行中，结束后再切换服务地区。'; return false; }
+    if (!response.ok) throw new Error();
+    return true;
+  }
+  useRegion.onclick = async () => {
+    useRegion.disabled = true;
+    try {
+      if (await switchRegion({action: 'region', region: region.value, url: url.value.trim()})) meetingStatus.textContent = `已切换到${regionNames[region.value]}。`;
+    } catch { meetingStatus.textContent = region.value === 'custom' ? '服务地址不对：要以 wss:// 开头。' : '切换失败，请重试。'; }
+    finally { useRegion.disabled = false; await refreshMeetingStatus(); }
+  };
   el('meetingSetup').onclick = () => {
     showPage('settingsPage');
     settingsCategory('conversation');
@@ -45,10 +80,17 @@
       meetingStatus.textContent = '请输入会议密钥。';
       return;
     }
+    if (region.value === 'custom' && !/^wss:\/\/[^/@#\s]+/.test(url.value.trim())) {
+      meetingStatus.textContent = '自建服务要填服务地址，以 wss:// 开头。';
+      url.focus();
+      return;
+    }
     const button = meetingForm.querySelector('button');
     button.disabled = true;
     try {
-      const result = await saveCredentialUpdate('/api/speaker-stream', { action: 'key', key });
+      const changing = !service || region.value !== service.region || (region.value === 'custom' && url.value.trim() !== service.custom_url);
+      if (changing && window.isRecordingActive?.()) { meetingStatus.textContent = '会议进行中，结束后再切换服务地区。'; return; }
+      const result = await saveCredentialUpdate('/api/speaker-stream', { action: 'key', key, ...(service?.locked ? {} : {region: region.value, url: url.value.trim()}) });
       if (meetingKey.value.trim() === key) meetingKey.value = '';
       meetingStatus.textContent = result.deferred ? '已暂存，当前录音结束后保存。' : '已保存到本机。';
       if (!result.deferred) await refreshMeetingStatus();
@@ -58,6 +100,7 @@
       button.disabled = false;
     }
   };
+  meetingForm.querySelector('button').after(useRegion);
   for(const id of ['conversationCategory','openServiceKeys','settingsNav','settingsToggle'])el(id).addEventListener('click',refreshServiceStates);
   el('conversationSave').addEventListener('click',()=>setTimeout(refreshServiceStates,800));
   let pageMs=null;
