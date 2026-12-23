@@ -5,6 +5,9 @@
   try{const limit=Number(localStorage.getItem('fourhz-auto-limit'));if(localStorage.getItem('fourhz-auto-limit')!==null&&Number.isInteger(limit)&&limit>=0&&limit<=8)el('speakerLimit').value=String(limit);}catch(e){}
   el('speakerLimit').onchange=()=>{try{localStorage.setItem('fourhz-auto-limit',el('speakerLimit').value);}catch(e){}};
   el('openServiceKeys').onclick=()=>settingsCategory('conversation');
+  // 界面语言：换了就重新加载页面；录音中不换（重新加载会中断录音）。
+  el('uiLanguage').value=window.I18N?.choice||'zh';
+  el('uiLanguage').onchange=()=>{if(window.isRecordingActive?.()){el('uiLanguage').value=window.I18N.choice;el('uiLanguageStatus').textContent=t('录音进行中，结束后再切换语言。');return;}window.I18N.choose(el('uiLanguage').value);};
   // 「服务与密钥」里每项的配置状态。
   async function refreshServiceStates(){
     const set=(id,ok,text)=>{el(id).textContent=text||(ok?'已配置':'未配置');el(id).classList.toggle('ok',!!ok);};
