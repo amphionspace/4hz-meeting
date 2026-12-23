@@ -279,13 +279,16 @@ fun LineRow(line: Line, speaker: Speaker?, name: (Speaker) -> String, showName: 
 @Composable
 private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, name: (Speaker) -> String, readySeconds: Double, settings: ai.fourhz.meeting.data.Settings, onDismiss: () -> Unit) {
     var registering by remember(s.id) { mutableStateOf(false) }
-    if (registering) RegisterVoice(settings, current.takeUnless { it == "说话人${s.label}" }.orEmpty(), sample = {
+    var auto by remember(s.id) { mutableStateOf(false) }
+    var newName by remember(s.id) { mutableStateOf(current) }
+    val canRegister = settings.supportsVoices && settings.configured
+    var alsoRegister by remember(s.id) { mutableStateOf(settings.nameRegisters) }
+    if (registering) RegisterVoice(settings, (if (auto) newName.trim() else current).takeUnless { it == "说话人${s.label}" }.orEmpty(), sample = {
         MeetingController.registrationSamples(s.id)
-    }, allowMic = false, onDismiss = { registering = false }) {
+    }, allowMic = false, auto = auto, onDismiss = { registering = false; auto = false }) {
         MeetingController.rename(s.id, it.name)
         onDismiss()
     }
-    var newName by remember(s.id) { mutableStateOf(current) }
     var mergeInto by remember { mutableStateOf<Speaker?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -300,9 +303,20 @@ private fun SpeakerSheet(s: Speaker, current: String, others: List<Speaker>, nam
                 Text("还需要约 %.1f 秒清晰的话".format((readySeconds - s.progress).coerceAtLeast(0.1)), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
-            if (settings.supportsVoices && settings.configured) TextButton({ registering = true }) { Text("注册声纹") }
+            if (canRegister) TextButton({ auto = false; registering = true }) { Text("注册声纹") }
             OutlinedTextField(newName, { newName = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("名字") }, singleLine = true,
-                trailingIcon = { TextButton(enabled = newName.isNotBlank() && newName != current, onClick = { MeetingController.rename(s.id, newName); onDismiss() }) { Text("保存") } })
+                trailingIcon = { TextButton(enabled = newName.isNotBlank() && (newName != current || (canRegister && alsoRegister)), onClick = {
+                    MeetingController.rename(s.id, newName)
+                    if (canRegister) settings.nameRegisters = alsoRegister
+                    if (canRegister && alsoRegister) { auto = true; registering = true } else onDismiss()
+                }) { Text("保存") } })
+            if (canRegister) Row(Modifier.fillMaxWidth().clickable { alsoRegister = !alsoRegister }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(alsoRegister, { alsoRegister = it })
+                Column {
+                    Text("同时存入声纹库，以后开会自动认出 TA")
+                    Text("用 TA 在这场会里说的话注册，请先取得本人同意", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (others.any { it.enrolled }) {
                 Text("和别人是同一个人？", style = MaterialTheme.typography.titleSmall)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -43,11 +43,23 @@ class Settings(context: Context) {
 
     val supportsVoices get() = StreamEndpoint.voiceRoot(streamUrl) != null
 
-    // 选中的候选仅用于下一场会议或导入。切换服务或凭据即失效。
-    private val candidates = androidx.compose.runtime.mutableStateOf(emptyMap<String, String>())
+    // 识别名单：开会和导入时比对的声纹（编号 → 姓名），最多 8 人。保存在本机，每场都用；切换服务或凭据即清空。
+    private val candidates = androidx.compose.runtime.mutableStateOf(readSelection())
     var voiceSelection: Map<String, String>
         get() = candidates.value
-        set(value) { candidates.value = value }
+        set(value) {
+            candidates.value = value
+            prefs.edit().putString("voice_selection", JSONObject(value).toString()).apply()
+        }
+    private fun readSelection(): Map<String, String> = runCatching {
+        val o = JSONObject(prefs.getString("voice_selection", null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    /** 给说话人改名时是否同时存入声纹库（记住上次的选择，默认不勾）。 */
+    var nameRegisters: Boolean
+        get() = prefs.getBoolean("name_registers", false)
+        set(value) = prefs.edit().putBoolean("name_registers", value).apply()
 
     /** 注册门槛（秒），以服务端 ready 里给的为准；从没连过时按 2 秒。 */
     var readySeconds: Double

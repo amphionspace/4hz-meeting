@@ -125,7 +125,6 @@ object MeetingController {
         val createdAt = startedAt ?: System.currentTimeMillis()
         val source = openSource()
         val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
-        settings.voiceSelection = emptyMap()
         publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
             mic = m

@@ -173,7 +173,7 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         SettingRow(Icons.Outlined.Summarize, "会议总结", "模板与自动总结", value = summaryText) { open(SettingsPage.SUMMARY) }
         RowDivider()
         // 声纹管理常驻；服务不支持时行内说明原因，不隐藏入口
-        SettingRow(Icons.Outlined.Badge, "声纹管理", if (s.supportsVoices) "注册声纹、选择下次识别的人" else "当前转写服务不支持声纹",
+        SettingRow(Icons.Outlined.Badge, "声纹管理", if (s.supportsVoices) "注册声纹，开会时自动认出" else "当前转写服务不支持声纹",
             enabled = s.supportsVoices) { open(SettingsPage.VOICES) }
     }
     SettingsGroup("其他") {

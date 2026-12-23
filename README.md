@@ -36,7 +36,7 @@ This repository contains the **clients only**: an Android app and a web app with
 ## Highlights
 
 - **Transcripts by speaker.** Once someone has spoken about 2 seconds of clear speech, their words appear under their own label. Each sentence belongs to exactly one person.
-- **Voiceprints.** Enroll regular attendees once; select them before a meeting and they are shown by name as soon as they speak.
+- **Voiceprints.** Enroll regular attendees once; after that they are shown by name in every meeting as soon as they speak. Naming a speaker in a meeting can add them to the library in the same step.
 - **Any microphone.** Phone microphone, USB recorders and lavalier mics, wired or Bluetooth headsets, or the AI PEN Bluetooth recorder.
 - **Recorder-first meetings.** With an AI PEN recorder connected, meetings are recorded on the recorder and fetched and transcribed automatically when they end.
 - **Find what was said.** Search across every meeting, jump to the sentence and play exactly that part of the recording.
@@ -58,7 +58,7 @@ This repository contains the **clients only**: an Android app and a web app with
                  Live transcript by speaker → saved recording, transcript and summary
 ```
 
-1. **Start.** The client opens a streaming session. Voiceprints selected for this meeting are matched on the server.
+1. **Start.** The client opens a streaming session. Voiceprints on the recognition list are matched on the server.
 2. **During the meeting.** Audio is streamed in real time in small frames (200 ms in the Android app, 100 ms in the web app). The service sends back unattributed live text, preliminary speaker turns, and final per-speaker transcripts once each person is enrolled (about 2 seconds of speech).
 3. **End.** The client sends `stop` and waits for the last sentences (up to 3 minutes; you can skip the wait). The recording and transcript are saved locally.
 4. **Afterwards.** If automatic summaries are on, a summary is generated with your default template and model.
@@ -136,7 +136,9 @@ The device page is shared with the web app (`web/device/`). In Chrome with Web B
 
 ### Voiceprints
 
-With the service connected, open *Me → Voiceprints* and record three short single-speaker clips, or import about 18 seconds of clean speech. You can also enroll a speaker from a meeting's detail page. **Get the person's consent first:** the service stores the name and enrollment audio under your API key. Before a meeting or an import, tap **Select voiceprints** (up to 8 people); the selection applies to the next session only.
+With the service connected, open *Me → Voiceprints* and record three short single-speaker clips, or import about 18 seconds of clean speech. You can also long-press a line in a meeting's detail page, rename the speaker and tick **Also save to voiceprint library**; the app enrolls them from about 18 seconds of their speech in that meeting and asks for more if there is not enough. **Get the person's consent first:** the service stores the name and enrollment audio under your API key.
+
+New voiceprints join the recognition list automatically and are matched in every later meeting and import, up to 8 people. Use the switch next to each person in *Voiceprints*, or **Voiceprint ID** on the home screen, to change the list. The list is stored on the device and cleared when you switch service or key.
 
 ### Finding and replaying what was said
 
@@ -147,7 +149,7 @@ With the service connected, open *Me → Voiceprints* and record three short sin
 
 ### Importing recordings
 
-Tap **Import recording** and pick an audio file (up to 3 hours per file). You can rename the meeting and request a summary when it finishes. Files are transcribed at real-time speed, so a 30-minute file takes about 30 minutes. You can leave the progress screen; progress stays in the notification.
+Tap **Import recording** and pick an audio file (up to 3 hours per file on the preview service). You can rename the meeting and request a summary when it finishes. Files are transcribed at real-time speed, so a 30-minute file takes about 30 minutes. You can leave the progress screen; progress stays in the notification.
 
 ### Summaries
 
@@ -287,7 +289,7 @@ When reporting a problem, use *Me → About → Copy version info*; it includes 
 | Data | Where it goes |
 |---|---|
 | Meeting audio | Streamed to the transcription service you configure; API sessions are not stored on the server |
-| Voiceprints (name, enrollment audio) | Stored on the service under your API key, after the person consents; matched only when selected |
+| Voiceprints (name, enrollment audio) | Stored on the service under your API key, after the person consents; matched only for people on the recognition list |
 | Summaries | The meeting title, speakers, transcript and your hotwords are sent from the device to the model you chose; the summary is stored locally |
 | Name recognition (web) | With a model configured, transcript text is sent to it to recognize names from introductions |
 | Recordings and transcripts | Local only: IndexedDB in the browser; app-private storage on Android, excluded from system backup |

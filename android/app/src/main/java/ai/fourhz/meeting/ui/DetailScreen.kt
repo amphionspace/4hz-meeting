@@ -169,6 +169,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
     val voicesEnabled = app.settings.supportsVoices && app.settings.configured
     var pickingVoice by remember { mutableStateOf(false) }
     var registering by remember { mutableStateOf<ai.fourhz.meeting.data.SavedSpeaker?>(null) }
+    var autoRegister by remember { mutableStateOf(false) }
     // 0 文字，1 总结：有总结或正在生成时先看总结
     var page by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(if (summaryTab || hasSummaries) 1 else 0) }
     val summaryJob = ai.fourhz.meeting.summary.SummaryJobs.jobs.collectAsStateWithLifecycle().value[id]
@@ -331,20 +332,27 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
                 val reference = app.store.enrollments(id)[sp.id]
                 listOfNotNull(reference?.let { VoiceSample.reference(it, 5) })
             }
-        }, onDismiss = { registering = null }) { voice ->
+        }, auto = autoRegister, onDismiss = { registering = null; autoRegister = false }) { voice ->
             registering = null
+            autoRegister = false
             val updated = m.copy(speakers = m.speakers.map { if (it.id == sp.id) it.copy(name = voice.name) else it })
             app.store.save(updated)
             meeting = updated
-            namedNote = "已注册「${voice.name}」的声纹"
+            namedNote = if (voice.id in app.settings.voiceSelection) "「${voice.name}」已存入声纹库，以后开会会自动认出。可在「我的 → 声纹管理」查看"
+                else "「${voice.name}」已存入声纹库。识别名单已满 8 人，要自动认出 TA 请到「我的 → 声纹管理」打开开关"
         }
     }
-    // 说话人改名：只改这场会议里的名字
-    naming?.let { sp -> RenameDialog(sp.name, onDismiss = { naming = null }) { newName ->
+    // 说话人改名：改这场会议里的名字；勾选时接着用这场的发言注册声纹
+    naming?.let { sp -> SpeakerNameDialog(app.settings, sp.name.takeUnless { it == "说话人${sp.label}" }.orEmpty(), canRegister = voicesEnabled,
+        onDismiss = { naming = null }) { newName, register ->
         naming = null
         val next = m.copy(speakers = m.speakers.map { if (it.id == sp.id) it.copy(name = newName) else it })
         app.store.save(next); meeting = next
         namedNote = "已改名"
+        if (register) {
+            autoRegister = true
+            registering = next.speakers.first { it.id == sp.id }
+        }
     } }
     if (renaming) RenameDialog(m.title, onDismiss = { renaming = false }) { title ->
         renaming = false
