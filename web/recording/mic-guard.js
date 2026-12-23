@@ -9,6 +9,8 @@ window.createMicGuard = ({mic, reconnect, paused, report, recovered}) => {
   let timer = null, analyser = null, attached = null, buffer = null;
   let mutedSince = 0, silentSince = 0, lastClock = -1, clockStuckSince = 0, busy = false, warned = false, attempts = 0;
   const now = () => performance.now();
+  // 界面文字（tick 里的 t 是时间，所以另起个名字）。
+  const say = (zh, vars) => window.t ? window.t(zh, vars) : zh;
   function attach(session) {
     if (attached === session.source) return;
     try {
@@ -32,11 +34,11 @@ window.createMicGuard = ({mic, reconnect, paused, report, recovered}) => {
     busy = true;
     attempts++;
     try {
-      report(`${reason}，正在重新接上麦克风；录音时间不会中断。`, false);
+      report(say('{reason}，正在重新接上麦克风；录音时间不会中断。', {reason: say(reason)}), false);
       const ok = await reconnect();
       mutedSince = silentSince = clockStuckSince = 0;
-      if (ok) { warned = false; recovered?.(reason); report('麦克风已重新接上，录音和转写继续。', false); }
-      else report('麦克风接不上了：请检查麦克风是否插好，或在「麦克风」里换一个，然后继续录音。', true);
+      if (ok) { warned = false; recovered?.(reason); report(say('麦克风已重新接上，录音和转写继续。'), false); }
+      else report(say('麦克风接不上了：请检查麦克风是否插好，或在「麦克风」里换一个，然后继续录音。'), true);
     } finally { busy = false; }
   }
   async function tick() {
@@ -62,11 +64,11 @@ window.createMicGuard = ({mic, reconnect, paused, report, recovered}) => {
       if (t - silentSince > 8000) {
         // 先重接一次（多半是设备掉了）；接回后还是完全没声音，就常驻提示，不反复重接。
         if (attempts < 1) { await fix('麦克风几秒钟完全没有声音'); return; }
-        if (!warned) { warned = true; report('麦克风一直没有声音：请检查麦克风是否插好、有没有被静音，或在「麦克风」里换一个。', true); }
+        if (!warned) { warned = true; report(say('麦克风一直没有声音：请检查麦克风是否插好、有没有被静音，或在「麦克风」里换一个。'), true); }
       }
     } else if (level != null) {
       silentSince = 0; attempts = 0;
-      if (warned) { warned = false; report('麦克风有声音了，录音和转写继续。', false); }
+      if (warned) { warned = false; report(say('麦克风有声音了，录音和转写继续。'), false); }
     }
   }
   return {

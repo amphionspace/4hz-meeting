@@ -24,7 +24,7 @@ function createDevicePicker(kind, label, key) {
       const deviceLabel = known.some(d=>d.label) ? known.find(d=>d.deviceId===id)?.label : saved(key + '-name');
       // 录音中用的是「系统默认」时，括号里写出实际在用的那支麦克风（得让人看得到实际在用哪支）。
       const live = kind === 'audioinput' && !(id && deviceLabel) && window.recordingMicTrack?.()?.label;
-      button.textContent = label + '：' + (id && deviceLabel || (live ? '系统默认（' + live + '）' : '系统默认'));
+      button.textContent = t('{label}：{device}', {label: t(label), device: id && deviceLabel || (live ? t('系统默认（{device}）', {device: live}) : t('系统默认'))});
       button.title = button.textContent;
     }
     async function devices(ask=false) {
@@ -37,7 +37,7 @@ function createDevicePicker(kind, label, key) {
           const probe = await media.getUserMedia(kind === 'audioinput' ? {audio:true} : {video:true});
           probe.getTracks().forEach(track => track.stop());
           mics = await enumerate();
-        } catch { report('允许' + label + '权限后可显示设备名称。', 'warn'); }
+        } catch { report(t('允许{label}权限后可显示设备名称。', {label: t(label)}), 'warn'); }
       }
       known = mics;
       refresh();
@@ -53,8 +53,8 @@ function createDevicePicker(kind, label, key) {
         const mics = await devices(true);
         if (request !== revision) return;
         const current = mics.some(d => d.deviceId === device()) ? device() : '';
-        const options = [{deviceId:'', label:'系统默认'}, ...mics.map((d,i) =>
-          ({deviceId:d.deviceId, label:d.label || '' + label + ' ' + (i+1)}))];
+        const options = [{deviceId:'', label:t('系统默认')}, ...mics.map((d,i) =>
+          ({deviceId:d.deviceId, label:d.label || t(label) + ' ' + (i+1)}))];
         menu.replaceChildren(...options.map(mic => {
           const item = document.createElement('button');
           item.type = 'button';
@@ -65,7 +65,7 @@ function createDevicePicker(kind, label, key) {
             close();
             button.disabled = true;
             try { await select(mic); refresh(); report(''); }
-            catch (error) { report(error.message || '' + label + '切换失败', 'error'); }
+            catch (error) { report(error.message || t('{label}切换失败', {label: t(label)}), 'error'); }
             finally { button.disabled = false; button.focus(); }
           };
           return item;
@@ -73,7 +73,7 @@ function createDevicePicker(kind, label, key) {
         menu.hidden = false;
         button.setAttribute('aria-expanded','true');
         menu.querySelector('[aria-selected=true]')?.focus();
-      } catch { report('无法读取' + label + '列表，请检查' + label + '权限。', 'error'); }
+      } catch { report(t('无法读取{label}列表，请检查{label}权限。', {label: t(label)}), 'error'); }
     };
     document.addEventListener('click', event => {
       if (!event.target.closest('.mic-picker')) close();

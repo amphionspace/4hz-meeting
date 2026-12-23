@@ -6,17 +6,17 @@ function setupBluetooth(root, importFile) {
   const bluetooth = navigator.bluetooth;
   if (!bluetooth?.requestDevice) {
     return () => render({unsupported: true, help: window.isSecureContext
-      ? '此浏览器不支持蓝牙连接。可使用安卓应用，或在电脑上用 Chrome 打开。'
-      : '蓝牙连接需要 HTTPS 或本机地址。'});
+      ? t('此浏览器不支持蓝牙连接。可使用安卓应用，或在电脑上用 Chrome 打开。')
+      : t('蓝牙连接需要 HTTPS 或本机地址。')});
   }
 
   const formats = ['MP3', 'WAV', 'OPUSv1', 'OPUSv2'];
-  const state = {importLabel: '导入会议', help: '唤醒背贴，在浏览器中选择对应的 AI PEN 设备。'};
+  const state = {importLabel: t('导入会议'), help: t('唤醒背贴，在浏览器中选择对应的 AI PEN 设备。')};
   const known = new Map();
   let link = null;
   let file = null;
   function draw() {
-    state.known = [...known.values()].map(d => ({id: d.id, label: d.name || '录音背贴'}));
+    state.known = [...known.values()].map(d => ({id: d.id, label: d.name || t('录音背贴')}));
     render({...state});
   }
   // 只显示本页成功连过且浏览器仍授权的设备。
@@ -43,7 +43,7 @@ function setupBluetooth(root, importFile) {
     old?.close();
     clearTimeout(heartbeat);
     // 断开不影响背贴本身，正在进行的录音会在背贴上继续。
-    if (message && state.status?.mode) message = message.replace(/。?$/, '。背贴上的录音会继续。');
+    if (message && state.status?.mode) message = I18N.en ? message.replace(/\.?$/, '. ') + t('背贴上的录音会继续。') : message.replace(/。?$/, '。背贴上的录音会继续。');
     Object.assign(state, {device: null, status: null, usb: null, files: null, info: '', busy: '',
       connected: false, progress: null, responsive: true, switching: null, error: message});
     draw();
@@ -60,11 +60,11 @@ function setupBluetooth(root, importFile) {
       // 在背贴上按键停止录音后，自动刷新列表把新录音带出来。
       if (before?.mode && status.mode === 0 && !state.busy) setTimeout(() => perform('list'), 600);
     }, () => {
-      if (link === current) disconnect('连接已断开，请唤醒背贴后重连。');
+      if (link === current) disconnect(t('连接已断开，请唤醒背贴后重连。'));
     });
     link = current;
-    state.device = device.name || '录音背贴';
-    state.busy = '正在连接背贴';
+    state.device = device.name || t('录音背贴');
+    state.busy = t('正在连接背贴');
     draw();
     await current.connect();
     // 已建立 GATT 即视为连接成功；录音状态读不到也保留连接，由心跳继续补查。
@@ -85,7 +85,7 @@ function setupBluetooth(root, importFile) {
       const status = await current.status().catch(() => null);
       if (link !== current) return;
       if (status) misses = 0;
-      else if (++misses >= 6) return disconnect('背贴长时间无响应，已断开。');
+      else if (++misses >= 6) return disconnect(t('背贴长时间无响应，已断开。'));
       const responsive = misses < 2;
       if (state.responsive !== responsive) {
         state.responsive = responsive;
@@ -107,7 +107,7 @@ function setupBluetooth(root, importFile) {
       battery = await current.command(1);
     }
     if (current !== link) return;
-    state.error = state.status ? '' : '已连接，但暂时读不到录音状态，稍后会自动重试';
+    state.error = state.status ? '' : t('已连接，但暂时读不到录音状态，稍后会自动重试');
     const info = [];
     if (battery?.length === 1 && battery[0] <= 100) {
       info.push('电量 ' + (battery[0] <= 10 ? battery[0] * 10 : battery[0]) + '%');
@@ -133,7 +133,7 @@ function setupBluetooth(root, importFile) {
 
   async function list(current) {
     state.files = null;
-    state.busy = '正在读取录音列表';
+    state.busy = t('正在读取录音列表');
     draw();
     const chunks = [];
     let count = null;
@@ -144,7 +144,7 @@ function setupBluetooth(root, importFile) {
     let received = 0;
     // 校尾可能跨在两个通知之间，整份收完后再从末尾去掉 2 字节。
     let trailer = 0;
-    const invalid = '录音列表接收不完整，请重新读取';
+    const invalid = t('录音列表接收不完整，请重新读取');
     function finish() {
       if (count == null || length < trailer) throw Error(invalid);
       const full = new Uint8Array(length);
@@ -165,7 +165,7 @@ function setupBluetooth(root, importFile) {
         const name = String.fromCharCode(...data.subarray(offset, offset + size));
         if (!/^[ -~]+$/.test(name)) throw Error(invalid);
         offset += size;
-        files.push({name, format: formats[data[offset]] || '未知格式',
+        files.push({name, format: formats[data[offset]] || t('未知格式'),
           timestamp: view.getUint32(offset + 2), size: view.getUint32(offset + 6),
           seconds: view.getUint32(offset + 10)});
         offset += 16;
@@ -207,7 +207,7 @@ function setupBluetooth(root, importFile) {
 
   async function fetchRecording(current, item) {
     if (!item?.size || item.name.length > 233) {
-      state.error = '录音为空或文件名过长，请换一条录音';
+      state.error = t('录音为空或文件名过长，请换一条录音');
       return;
     }
     const request = [...new TextEncoder().encode(item.name), 0, 0, 0, 0];
@@ -215,7 +215,7 @@ function setupBluetooth(root, importFile) {
     let size = 0;
     let percent = -1;
     state.progress = 0;
-    state.busy = '正在下载录音';
+    state.busy = t('正在下载录音');
     draw();
     await current.receive(0x84, request, bytes => {
       if (bytes[1] !== 255 || bytes[2] !== 255 || bytes.length < 9 || bytes.length > 488) {
@@ -240,12 +240,12 @@ function setupBluetooth(root, importFile) {
     file = new File([raw.slice(offset)], item.name.replace(/[/\\]/g, '_'), {type: mime || 'application/octet-stream'});
     state.download = {name: file.name, source: state.device, playable, directImport: true};
     state.progress = null;
-    state.busy = '正在确认同步结果';
+    state.busy = t('正在确认同步结果');
     draw();
     const wifi = await current.command(0x87, [0]);
     await current.write(0xb1, [1]);
     if (link !== current) return;
-    if (wifi?.[0] !== 0 || wifi[1] !== 1) state.error = '文件已下载，背贴未确认关闭热点';
+    if (wifi?.[0] !== 0 || wifi[1] !== 1) state.error = t('文件已下载，背贴未确认关闭热点');
     await list(current);
   }
 
@@ -267,7 +267,7 @@ function setupBluetooth(root, importFile) {
       return;
     }
     if (action === 'import') return importFile(file);
-    state.busy = action === 'scan' ? '请在浏览器中选择背贴' : '正在等待背贴确认';
+    state.busy = action === 'scan' ? t('请在浏览器中选择背贴') : t('正在等待背贴确认');
     draw();
     let current = link;
     try {
@@ -288,28 +288,28 @@ function setupBluetooth(root, importFile) {
         await current.command(0xa5, [on ? 1 : 0]);
         await refresh(current);
         if (link !== current) return;
-        if (state.usb !== on) state.error = '背贴未确认 USB 设置，请刷新状态后重试';
+        if (state.usb !== on) state.error = t('背贴未确认 USB 设置，请刷新状态后重试');
       }
       else if (action === 'fetch') await fetchRecording(current, state.files.find(f => f.name === id));
       else if (action === 'control') {
         // 以背贴实际进入的模式为准：等主动上报或补查 0x07，最多约 6 秒。
         const target = [0, 1, 2, 1][id];
         state.switching = target;
-        state.busy = ['正在停止录音', '正在开始录音', '正在暂停', '正在继续录音'][id];
+        state.busy = t(['正在停止录音', '正在开始录音', '正在暂停', '正在继续录音'][id]);
         draw();
         try {
           const result = await current.command(0x80, [id], 4000);
           const code = result?.length >= 2 && result[0] === id ? result[1] : null;
           if (link !== current) return;
           if ([0, 254, 255].includes(code)) {
-            state.error = {0: '背贴未执行操作，请重试', 254: '背贴电量不足，请充电后再录音', 255: '背贴存储已满，请先下载并清理录音'}[code];
+            state.error = t({0: '背贴未执行操作，请重试', 254: '背贴电量不足，请充电后再录音', 255: '背贴存储已满，请先下载并清理录音'}[code]);
           } else {
             for (let tries = 0; state.status?.mode !== target && tries < 8; tries++) {
               await new Promise(resolve => setTimeout(resolve, tries ? 700 : 300));
               await current.status();
               if (link !== current) return;
             }
-            state.error = state.status?.mode === target ? '' : '背贴还没切换到新状态，请看背贴指示灯或刷新状态';
+            state.error = state.status?.mode === target ? '' : t('背贴还没切换到新状态，请看背贴指示灯或刷新状态');
             if (id === 0 && state.status?.mode === 0) await list(current);
           }
         } finally {
@@ -319,7 +319,7 @@ function setupBluetooth(root, importFile) {
     } catch (error) {
       if (current !== link) return;
       if (!link && error.name === 'NotFoundError') return;
-      disconnect('操作中断，请检查蓝牙权限、背贴电量和距离后重新连接。');
+      disconnect(t('操作中断，请检查蓝牙权限、背贴电量和距离后重新连接。'));
     } finally {
       if (current === link) {
         state.busy = '';

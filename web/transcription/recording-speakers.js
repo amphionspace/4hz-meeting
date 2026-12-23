@@ -20,7 +20,8 @@
   const legacyName = (recording, label) => String(recording.speakers?.[label]?.from?.name || '').trim();
   const nameIn = (recording, segment, {fallback} = {}) => speakerDisplay(speakerKey(segment.speaker),
     segment.speakerName || legacyName(recording, segment.speaker) || (fallback ?? formatSpeakerLabel(segment.speaker)), recording.speakerNames || {});
-  const transcriptOf = r => (r.segments || []).filter(x => x && x.text).map(x => x.speaker ? `${nameIn(r, x)}：${x.text}` : x.text).join('\n');
+  // 存进录音的转写文字：没起名的人始终用中文默认名（storedSpeakerLabel），和会议中保存的一致，不随界面语言变。
+  const transcriptOf = r => (r.segments || []).filter(x => x && x.text).map(x => x.speaker ? `${nameIn(r, x, {fallback: storedSpeakerLabel(x.speaker)})}：${x.text}` : x.text).join('\n');
   const labelsOf = r => [...new Set((r.segments || []).map(s => s?.speaker).filter(Boolean))];
 
   // change(recording) 返回是否改动：先在读出的副本上判断并复制音频，再在一个事务里重读、改、写回，期间别处写入的内容不会被覆盖。

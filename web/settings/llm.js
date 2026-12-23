@@ -10,19 +10,19 @@
     if (data.configured && (data.saved || !initialModel) && endpoint.value === initialEndpoint && model.value === initialModel && !key.value) {
       endpoint.value = data.endpoint;
       model.value = data.model;
-      $('conversationConfigStatus').textContent = '已读取本机模型设置。';
+      $('conversationConfigStatus').textContent = t('已读取本机模型设置。');
     }
   }).catch(() => {});
   $('conversationSave').onclick = async () => {
     try {
       const url = endpoint.value.trim(), name = model.value.trim();
-      if (!url || !name) throw new Error('请填写服务地址和模型名称。');
+      if (!url || !name) throw new Error(t('请填写服务地址和模型名称。'));
       const credential = key.value.trim();
       const r = await fetch('/api/conversation-key', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({endpoint: url, model: name, ...(credential ? {key: credential} : {})})});
-      if (!r.ok) throw new Error('设置保存失败，请检查服务地址、模型名称和密钥。');
+      if (!r.ok) throw new Error(t('设置保存失败，请检查服务地址、模型名称和密钥。'));
       if (key.value.trim() === credential) key.value = '';
       try { localStorage.setItem('conversation-endpoint', url); localStorage.setItem('conversation-model', name); } catch (_) {}
-      $('conversationConfigStatus').textContent = '设置已保存。使用远程地址时，相关转写会发送到所填服务。';
-    } catch (e) { $('conversationConfigStatus').textContent = e.message || '设置保存失败。'; }
+      $('conversationConfigStatus').textContent = t('设置已保存。使用远程地址时，相关转写会发送到所填服务。');
+    } catch (e) { $('conversationConfigStatus').textContent = e.message || t('设置保存失败。'); }
   };
 })();

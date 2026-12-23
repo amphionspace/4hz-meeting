@@ -4,11 +4,17 @@
 // 历史录音也没有服务端会话可用。这里让模型给出「编号 → 姓名 + 依据行」，再逐条核对依据确实在原文里，核对不过的丢掉。
 // 优先级：手动改的名字 > 会议服务认出的名字 > 这里认出的名字；只给还没有名字的说话人补名字。
 (function(root){
-  const CUE=/我(?:是|叫|姓)|名字|叫我|喊我|读错|自我介绍|大家好/;
+  // 英文会议的同类说法也算线索（只收「my name is / call me」这类明确的，免得太常触发）。
+  const CUE=/我(?:是|叫|姓)|名字|叫我|喊我|读错|自我介绍|大家好|\bmy name(?:'s| is)\b|\bcall me\b|\bintroduce myself\b/i;
   const NOT_NAMES=new Set(['说话人','普通话','老师','同学','大家','同事','领导','老板','我们','你们','他们','自己','本人','这个','那个']);
+  const NOT_NAMES_EN=new Set(['speaker','everyone','everybody','teacher','boss','team','guys','here','sorry','mandarin','english']);
+  // 英文界面时发给模型的说明和资料用英文；界面语言不代表会议语言，所以核对模型回答时两种写法都认。
+  const english=()=>root.I18N?.en===true;
+  const tr=text=>typeof root.t==='function'?root.t(text):text;
   const MAX_CHARS=2400,MAX_EXCERPTS=12;
   const clean=text=>String(text||'').replace(/[\s，。、！？!?,.;；:："“”'‘’「」（）()\-—…·]/g,'');
-  const validName=name=>typeof name==='string'&&/^[一-龥·A-Za-z]{2,12}$/.test(name)&&!NOT_NAMES.has(name)&&!/^说话人/.test(name);
+  const validName=name=>typeof name==='string'&&(/^[一-龥·A-Za-z]{2,12}$/.test(name)||name.length<=24&&/^[A-Za-z][A-Za-z'’-]*(?: [A-Za-z][A-Za-z'’-]*){1,2}$/.test(name))
+    &&!NOT_NAMES.has(name)&&!NOT_NAMES_EN.has(name.toLowerCase())&&!/^说话人/.test(name)&&!/^speaker\b/i.test(name);
 
   // 要看的行：行数少时全看；多时只看提到名字线索的行及前后几行（点名后接话、口误纠正都在附近）。
   function windowOf(lines,focus){
@@ -20,11 +26,19 @@
   }
   function excerpts(lines){
     const out=[];let text='',first=null,last=null;
-    const push=()=>{if(text)out.push({source:`第 ${first}–${last} 行`,text:text.trim()});text='';first=null;};
-    for(const l of lines){const row=`[${l.n}] 说话人${l.speaker}：${l.text}\n`;if(text&&text.length+row.length>MAX_CHARS)push();if(first==null)first=l.n;last=l.n;text+=row.slice(0,MAX_CHARS);}
+    const en=english();
+    const push=()=>{if(text)out.push({source:en?`Lines ${first}–${last}`:`第 ${first}–${last} 行`,text:text.trim()});text='';first=null;};
+    for(const l of lines){const row=en?`[${l.n}] Speaker ${l.speaker}: ${l.text}\n`:`[${l.n}] 说话人${l.speaker}：${l.text}\n`;if(text&&text.length+row.length>MAX_CHARS)push();if(first==null)first=l.n;last=l.n;text+=row.slice(0,MAX_CHARS);}
     push();return out.slice(-MAX_EXCERPTS);
   }
   function question(targets){
+    if(english())return ['The material is a speech-recognition transcript of a multi-speaker meeting. Each line has the format "[line number] Speaker N: text". The meeting may be in Chinese, English or another language. Names may be transcribed as words that sound the same or similar.',
+      `Task: find the real names of these speakers who have no name yet: ${targets.map(n=>`Speaker ${n}`).join(', ')}.`,
+      'Give a name only when one of these two kinds of evidence holds:',
+      'self: the speaker introduces themselves on this line (e.g. "my name is", "I\'m", "call me", 我叫, 我是, 我姓, 我的名字是), so the speaker of this line is that person. If they correct a slip on the spot, use the corrected name (e.g. "I\'m Wang Hai, sorry, I mean Wang Kai" gives Wang Kai).',
+      'addressed: someone else calls them by name on this line (the name opens the sentence or stands alone), and they reply within the next one or two lines.',
+      'Do not give: names of third parties who are only mentioned; obvious joke names (e.g. "my name is Mandarin"); names the speaker says are casual, an example or for testing; cases where several different people seem to be talking under the same speaker number.',
+      'Return only a JSON array, with no Markdown and no explanation: [{"speaker":"2","name":"the name","line":12,"heard":"the name exactly as it appears in the transcript (only the name, no other words)","basis":"self|addressed","confidence":0.9}]. Write name in the language and script used in the transcript. If nothing can be determined, return [].'].join('\n');
     return ['资料是多人会议的语音识别转写，每行格式「[行号] 说话人编号：原文」。人名可能被识别成同音或近音字。',
       `任务：为这些还没有名字的说话人找出真实姓名：${targets.map(t=>`说话人${t}`).join('、')}。`,
       '只在下面两种依据成立时给出：',
@@ -40,7 +54,7 @@
     const byLine=new Map(lines.map(l=>[l.n,l])),want=new Set(targets.map(String)),best=new Map();
     for(const x of answer){
       if(!x||typeof x!=='object')continue;
-      const speaker=String(x.speaker??'').replace(/^说话人\s*/,''),name=String(x.name||'').trim(),heard=String(x.heard||'').trim();
+      const speaker=String(x.speaker??'').replace(/^(?:说话人|speaker)\s*/i,''),name=String(x.name||'').trim(),heard=String(x.heard||'').trim();
       const line=byLine.get(Number(x.line)),basis=x.basis,confidence=Number(x.confidence);
       if(!want.has(speaker)||!validName(name)||!line||!heard||!(confidence>=min))continue;
       if(!clean(line.text).includes(clean(heard)))continue;
@@ -55,7 +69,7 @@
   }
   function parse(text){
     const raw=String(text||'').replace(/```(?:json)?/gi,'').trim();
-    try{return JSON.parse(raw);}catch(_){const m=raw.match(/\[[\s\S]*\]/);if(!m)throw new Error('模型返回格式不正确');return JSON.parse(m[0]);}
+    try{return JSON.parse(raw);}catch(_){const m=raw.match(/\[[\s\S]*\]/);if(!m)throw new Error(tr('模型返回格式不正确'));return JSON.parse(m[0]);}
   }
   function settings(){
     const doc=root.document;if(!doc)return null;
@@ -64,7 +78,7 @@
   }
   async function ask(payload,signal){
     const response=await fetch('/api/conversation-answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
-    if(!response.ok)throw new Error('大模型服务不可用');
+    if(!response.ok)throw new Error(tr('大模型服务不可用'));
     return (await response.json()).text;
   }
   // lines：[{n, speaker, text}]，n 从 1 起；targets：待认的编号；focus：只看这几行附近（实时会议用）。
@@ -75,7 +89,7 @@
     try{
       const text=await request({endpoint:config.endpoint,model:config.model,task:'extract',question:question(targets),history:[],excerpts:excerpts(picked)},controller?.signal);
       return check(parse(text),lines,targets,min);
-    }catch(e){if(e?.name==='AbortError')throw new Error('大模型请求超时');throw e;}
+    }catch(e){if(e?.name==='AbortError')throw new Error(tr('大模型请求超时'));throw e;}
     finally{if(timer)clearTimeout(timer);}
   }
   const api={CUE,find,check,excerpts,windowOf,question,parse,settings,validName};

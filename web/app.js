@@ -4,20 +4,20 @@ const $ = id => document.getElementById(id);
 fetch('/version.json').then(async response => {
   if (!response.ok) throw new Error('version ' + response.status);
   const {version} = await response.json();
-  $('aboutVersion').textContent = '版本 ' + version;
+  $('aboutVersion').textContent = t('版本 {version}', {version});
   if (window.fourhzProfile?.client === 'mobile') return;
   const label = $('appVersion');
   label.textContent = 'V' + version;
-  label.setAttribute('aria-label', '版本 ' + version);
+  label.setAttribute('aria-label', t('版本 {version}', {version}));
   label.hidden = false;
-}).catch(error => { $('aboutVersion').textContent = '版本号暂时读不到'; console.warn('无法读取版本', error); });
+}).catch(error => { $('aboutVersion').textContent = t('版本号暂时读不到'); console.warn('无法读取版本', error); });
 let database, recorder, stream, started, clock, chunks = [], draft=null, draftTimer=null, selected, playerUrl, transcriber, saving=false, wave, discardCurrent=false, displayFlow=null;
 const pendingFinishes=new Set(), unsavedBackups=new Set();
 let historySpeaker='all', liveSpeakerNames=Object.create(null), editingSpeakerKey='', activeDiarization=false;
 window.isRecordingActive=()=>!!recorder && recorder.state!=='inactive';
 const deferredCredentials=new Map();let deferredCredentialTimer=null,deferredCredentialFlushing=false;
-function scheduleDeferredCredentials(){if(deferredCredentialTimer||!deferredCredentials.size)return;deferredCredentialTimer=setTimeout(async()=>{deferredCredentialTimer=null;if(window.isRecordingActive()||saving||pendingFinishes.size){scheduleDeferredCredentials();return;}if(deferredCredentialFlushing)return;deferredCredentialFlushing=true;let failed=false;for(const [id,entry] of [...deferredCredentials]){try{const response=await fetch(entry.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry.payload)});if(!response.ok)throw new Error();}catch(e){failed=true;}if(deferredCredentials.get(id)===entry)deferredCredentials.delete(id);}deferredCredentialFlushing=false;if(failed)window.showNotice?.('暂存的密钥保存失败，请在设置中重新输入并保存。');else window.showNotice?.('录音处理完成，暂存的密钥已保存，将用于下次录音。');scheduleDeferredCredentials();},300);}
-window.saveCredentialUpdate=async(url,payload)=>{if(window.isRecordingActive()||saving||pendingFinishes.size){const id=url+':'+(payload.service||payload.endpoint||'');deferredCredentials.set(id,{url,payload});scheduleDeferredCredentials();return {deferred:true};}const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!response.ok)throw new Error('保存失败');return {deferred:false};};
+function scheduleDeferredCredentials(){if(deferredCredentialTimer||!deferredCredentials.size)return;deferredCredentialTimer=setTimeout(async()=>{deferredCredentialTimer=null;if(window.isRecordingActive()||saving||pendingFinishes.size){scheduleDeferredCredentials();return;}if(deferredCredentialFlushing)return;deferredCredentialFlushing=true;let failed=false;for(const [id,entry] of [...deferredCredentials]){try{const response=await fetch(entry.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry.payload)});if(!response.ok)throw new Error();}catch(e){failed=true;}if(deferredCredentials.get(id)===entry)deferredCredentials.delete(id);}deferredCredentialFlushing=false;if(failed)window.showNotice?.(t('暂存的密钥保存失败，请在设置中重新输入并保存。'));else window.showNotice?.(t('录音处理完成，暂存的密钥已保存，将用于下次录音。'));scheduleDeferredCredentials();},300);}
+window.saveCredentialUpdate=async(url,payload)=>{if(window.isRecordingActive()||saving||pendingFinishes.size){const id=url+':'+(payload.service||payload.endpoint||'');deferredCredentials.set(id,{url,payload});scheduleDeferredCredentials();return {deferred:true};}const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!response.ok)throw new Error(t('保存失败'));return {deferred:false};};
 
 const speakerKey=label=>'speaker:'+label;
 function speakerDisplay(key,fallback,names=liveSpeakerNames){
@@ -27,8 +27,8 @@ function speakerDisplay(key,fallback,names=liveSpeakerNames){
   return fallback;
 }
 // 点发言标签：改本场显示的名字。
-function editLiveSpeaker(key,fallback){if(!recorder || recorder.state!=='recording')return;editingSpeakerKey=key;$('speakerRenameTitle').textContent='修改说话人名称';
-  $('speakerRenameHint').textContent=fallback+' · 名称仅用于本次录音。';$('speakerRenameInput').value=liveSpeakerNames[key]||'';$('speakerRenameDialog').hidden=false;$('speakerRenameInput').focus();}
+function editLiveSpeaker(key,fallback){if(!recorder || recorder.state!=='recording')return;editingSpeakerKey=key;$('speakerRenameTitle').textContent=t('修改说话人名称');
+  $('speakerRenameHint').textContent=t('{name} · 名称仅用于本次录音。',{name:fallback});$('speakerRenameInput').value=liveSpeakerNames[key]||'';$('speakerRenameDialog').hidden=false;$('speakerRenameInput').focus();}
 function closeSpeakerRename(){editingSpeakerKey='';$('speakerRenameDialog').hidden=true;}
 $('speakerRenameCancel').onclick=closeSpeakerRename;
 $('speakerRenameDialog').addEventListener('keydown',event=>{if(event.key==='Escape')closeSpeakerRename();});
@@ -39,11 +39,11 @@ let autoHeardName=true;try{autoHeardName=localStorage.getItem('fourhz-auto-heard
 window.autoApplyHeardName=()=>autoHeardName;
 // 说话人卡片上「采用」会上听到的名字：等同手动改名。
 window.applySpeakerName=(id,name)=>{const key=speakerKey(id);if(!name||Object.values(liveSpeakerNames).includes(name))return;liveSpeakerNames[key]=name;if(displayFlow)displayFlow.emit();};
-$('speakerRenameForm').onsubmit=event=>{event.preventDefault();if(!editingSpeakerKey || recorder?.state!=='recording'){closeSpeakerRename();return;}const name=$('speakerRenameInput').value.trim();if(/[\x00-\x1f\x7f]/.test(name)){showMessage('说话人名称请使用单行文字。','error');return;}
+$('speakerRenameForm').onsubmit=event=>{event.preventDefault();if(!editingSpeakerKey || recorder?.state!=='recording'){closeSpeakerRename();return;}const name=$('speakerRenameInput').value.trim();if(/[\x00-\x1f\x7f]/.test(name)){showMessage(t('说话人名称请使用单行文字。'),'error');return;}
   // 一场里不许两个人同名：已经有人叫这个名字，就不改，提示用「合并」或换个名字。
-  if(name&&(window.recordingView?.discovered()||[]).some(speaker=>speakerKey(speaker.id)!==editingSpeakerKey&&speaker.name===name)){$('speakerRenameHint').textContent=`已经有人叫「${name}」：是同一个人请在说话人面板里用「合并」，不是就换个名字。`;$('speakerRenameInput').focus();return;}if(name)liveSpeakerNames[editingSpeakerKey]=name;else delete liveSpeakerNames[editingSpeakerKey];closeSpeakerRename();if(displayFlow)displayFlow.emit();};
+  if(name&&(window.recordingView?.discovered()||[]).some(speaker=>speakerKey(speaker.id)!==editingSpeakerKey&&speaker.name===name)){$('speakerRenameHint').textContent=t('已经有人叫「{name}」：是同一个人请在说话人面板里用「合并」，不是就换个名字。',{name});$('speakerRenameInput').focus();return;}if(name)liveSpeakerNames[editingSpeakerKey]=name;else delete liveSpeakerNames[editingSpeakerKey];closeSpeakerRename();if(displayFlow)displayFlow.emit();};
 const request = req => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
-const done = tx => new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = tx.onerror = () => reject(tx.error || new Error('保存失败')); });
+const done = tx => new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = tx.onerror = () => reject(tx.error || new Error(t('保存失败'))); });
 async function init() {
   // 第 2 版加了录音草稿表（recording-draft.js）：录音边录边存，App 被杀后下次打开自动恢复。
   const req = indexedDB.open('fourhz-audio', 2);
@@ -54,18 +54,18 @@ async function init() {
 }
 async function recoverDrafts(){
   let items=[];
-  try{items=await recordingDraft.recover(database,draft?.id||null);}catch(e){showMessage('上次中断的录音恢复失败，数据仍保留在本机，下次打开会再试。','error');return;}
+  try{items=await recordingDraft.recover(database,draft?.id||null);}catch(e){showMessage(t('上次中断的录音恢复失败，数据仍保留在本机，下次打开会再试。'),'error');return;}
   if(!items.length)return;
   const minutes=Math.max(1,Math.round(items.reduce((n,r)=>n+(r.duration||0),0)/60000));
   try{await render();}catch(e){}
-  showMessage(`上次录音意外中断，已恢复约 ${minutes} 分钟，可在「会议」里查看。`,'warn');
+  showMessage(t('上次录音意外中断，已恢复约 {minutes} 分钟，可在「会议」里查看。',{minutes}),'warn');
 }
 // 录音中每 10 秒把新录的音频和当前转写写进草稿；切到后台时立即写一次。
 const DRAFT_INTERVAL=Number(window.fourhzDraftInterval)||10000;
 function draftSnapshot(){
   const t=transcriber;let segments=[],turns=[],text='';
   try{segments=t?.segments?.()||[];turns=t?.laneTurns?.()||[];text=t?.text?.()||'';}catch(e){}
-  return {name:$('recordName').value.trim()||`录音 ${date(started)}`,duration:recordingElapsed(),speakerNames:{...liveSpeakerNames},transcript:text,segments,turns};
+  return {name:$('recordName').value.trim()||I18N.t('录音 {date}',{date:date(started)}),duration:recordingElapsed(),speakerNames:{...liveSpeakerNames},transcript:text,segments,turns};
 }
 function flushDraft(){if(draft&&recorder?.state==='recording'){try{recorder.requestData();}catch(e){}setTimeout(()=>draft?.flush(draftSnapshot()),50);}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushDraft();});
@@ -74,7 +74,7 @@ window.addEventListener('pagehide',flushDraft);
 async function warnStorage(){
   const bytes=await recordingDraft.free();if(bytes==null)return;
   const hours=bytes/(60*1024*1024);
-  if(hours<2)showMessage(`本机剩余空间约 ${Math.floor(bytes/1048576)} MB，大约还能录 ${hours<1?'不到 1':Math.floor(hours)} 小时。`,'warn');
+  if(hours<2)showMessage(hours<1?t('本机剩余空间约 {mb} MB，大约还能录不到 1 小时。',{mb:Math.floor(bytes/1048576)}):t('本机剩余空间约 {mb} MB，大约还能录 {hours} 小时。',{mb:Math.floor(bytes/1048576),hours:Math.floor(hours)}),'warn');
 }
 async function records() { return (await request(database.transaction('recordings').objectStore('recordings').getAll())).sort((a,b) => b.created - a.created); }
 // 多音轨视图：录音时跟着时间走，详情页跟着播放走、点轨道跳转。
@@ -94,7 +94,7 @@ function renderLiveLanes(){
   for(const lane of list) lane.color=window.recordingView.color(lane.speaker);
   const latest=turns.reduce((a,b)=>!a||b.end>=a.end?b:a,null);
   $('lanesToggle').hidden=list.length===0;
-  $('lanesSummary').textContent=list.length===0?'':`${list.length} 人发言${latest?` · 最近：${nameOf(latest)}`:''}`;
+  $('lanesSummary').textContent=list.length===0?'':latest?I18N.t('{n} 人发言 · 最近：{name}',{n:list.length,name:nameOf(latest)}):I18N.t('{n} 人发言',{n:list.length});
   $('lanesToggle').setAttribute('aria-expanded',String(lanesOpen&&list.length>0));
   const options={span:Math.max(1,t||0,...list.flatMap(l=>l.bars.map(b=>b[1]))),startTime:started,head:t};
   if(lanesOpen||list.length===0)speakerLanes.render($('liveLanes'),list,options);
@@ -131,11 +131,11 @@ function paintRows(panel,parts,hasSpeakers){
     const showPending=hasSpeakers&&!part.speaker;tag.hidden=!part.speaker&&!showPending;tag.disabled=showPending;tag.classList.toggle('speaker-unknown',showPending);
     const fallback=part.speakerName||formatSpeakerLabel(part.speaker);
     // 原文按发言时间挂在某人名下（还没注册好）：写「某人 · 待确认」，和右侧名单、时间轴一致；挂不上的才是「未分人」。
-    const pendingLabel=part.raw?(part.candidate?window.speakerName({speaker:part.candidate})+' · 待确认':'未分人'):part.candidate ? window.speakerName({speaker:part.candidate})+' · 待核对' : part.ambient?'现场语音':'待识别';
-    const tagText=showPending?pendingLabel:speakerDisplay(speakerKey(part.speaker),fallback);if(tag.textContent!==tagText)tag.textContent=tagText;tag.title=showPending?'暂时无法确认说话人':'修改'+tagText+'的名称';tag.setAttribute('aria-label',showPending?tagText:'修改'+tagText+'的名称');tag.onclick=showPending?null:()=>editLiveSpeaker(speakerKey(part.speaker),fallback);
+    const pendingLabel=part.raw?(part.candidate?t('{name} · 待确认',{name:window.speakerName({speaker:part.candidate})}):t('未分人')):part.candidate ? t('{name} · 待核对',{name:window.speakerName({speaker:part.candidate})}) : part.ambient?t('现场语音'):t('待识别');
+    const tagText=showPending?pendingLabel:speakerDisplay(speakerKey(part.speaker),fallback);if(tag.textContent!==tagText)tag.textContent=tagText;tag.title=showPending?t('暂时无法确认说话人'):t('修改{name}的名称',{name:tagText});tag.setAttribute('aria-label',showPending?tagText:t('修改{name}的名称',{name:tagText}));tag.onclick=showPending?null:()=>editLiveSpeaker(speakerKey(part.speaker),fallback);
     tag.style.setProperty('--speaker-tint',part.raw?(part.candidate?window.recordingView.color(part.candidate):'#8a94a6'):window.recordingView.color(part.speaker));
     tag.classList.add('speaker-colored');
-    const readable=String(part.text).replace(/\r\n?/g,'\n').replace(/\n[\t ]*\n+/g,'\n').trim();if(body.textContent!==readable)body.textContent=readable;body.title=time?.hidden?'':`录音 ${time.textContent}`;
+    const readable=String(part.text).replace(/\r\n?/g,'\n').replace(/\n[\t ]*\n+/g,'\n').trim();if(body.textContent!==readable)body.textContent=readable;body.title=time?.hidden?'':t('录音 {time}',{time:time.textContent});
     row.dataset.final=part.final?'true':'false';row.dataset.raw=part.raw?'true':'false';
     row.dataset.continuation=String(!!part.speaker&&!showPending&&part.speaker===previousSpeaker);previousSpeaker=showPending?null:part.speaker;
     if(row!==position)panel.insertBefore(row,position);
@@ -170,10 +170,13 @@ function updateLiveText(text, segments) {
   if(atBottom){$('followLatest').hidden=true;panel.scrollTop=panel.scrollHeight;}
   else{panel.scrollTop=anchor?.isConnected ? oldTop+(anchor.getBoundingClientRect().top-panelTop-anchorOffset) : oldTop;$('followLatest').hidden=false;}
 }
-function date(t) { return new Date(t).toLocaleString('zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
-function timestamp(ms) { return new Date(ms).toLocaleString('zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); }
+function date(ms) { if(I18N.en)return new Date(ms).toLocaleString('en-US', {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}); return new Date(ms).toLocaleString('zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function timestamp(ms) { return new Date(ms).toLocaleString(I18N.en?'en-US':'zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); }
 window.speakerName=part=>speakerDisplay(speakerKey(part.speaker),part.speakerName||formatSpeakerLabel(part.speaker));
 window.showNotice=(message,level='info')=>showMessage(message,level);
+// 录音详情的转写状态：存的是中文原文，显示时再翻译（不改存储）。
+const gap=note=>typeof MeetingTranscriber!=='undefined'&&MeetingTranscriber.gapNoteText?MeetingTranscriber.gapNoteText(note):t(note);
+function transcriptStatusText(status){if(!status)return t('本次录音未开启实时转写');let m=/^转写完成；(.+)$/s.exec(status);if(m)return t('转写完成；{note}',{note:gap(m[1])});m=/^录音意外中断，已恢复到 (.+?)(；转写到中断时为止)?。$/.exec(status);if(m)return m[2]?t('录音意外中断，已恢复到 {time}；转写到中断时为止。',{time:m[1]}):t('录音意外中断，已恢复到 {time}。',{time:m[1]});return gap(status);}
 function duration(ms) { const n = Math.floor(ms/1000); return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`; }
 // 页面顶部提示条。级别由调用方显式给出：
 // - info：普通结果（已保存、认出了谁），3 秒后收起；录音中也短暂显示。
@@ -193,13 +196,13 @@ function showMessage(text, level = 'info', action = null) {
   message.toggleAttribute('data-transient', !persistent && !!text && window.isRecordingActive());
   $('meetingSetup').hidden = !(text && action?.setup);
   button.hidden = !(text && level === 'error' && !action?.setup);
-  button.textContent = action?.label || '关闭';
+  button.textContent = action?.label || t('关闭');
   button.onclick = () => { if (action?.run) action.run(); else showMessage(''); };
   if (text && !persistent) messageTimer = setTimeout(() => { message.textContent = ''; message.removeAttribute('data-transient'); message.dataset.level = ''; }, window.isRecordingActive() ? 5000 : 3000);
 }
 // 转写服务发来的状态文字（meeting-transcriber.js 的 onStatus）没有级别，这里按内容判定；其他调用方都显式传级别。
 // 原来按出错字样判为常驻的仍是 error；需要用户动手处理的提醒（靠近麦克风、没声音）改为常驻的 warn。
-const STATUS_PROBLEM=/失败|无法|中断|错误|超时|未设置|不识别|不可用|不支持|较慢|停止|缺少|连接不上|返回格式|没有录到/, STATUS_HINT=/还认不出|攒不够|没收到声音|还没听到/;
+const STATUS_PROBLEM=/失败|无法|中断|错误|超时|未设置|不识别|不可用|不支持|较慢|停止|缺少|连接不上|返回格式|没有录到|\bfail|\bunable\b|\bcan(?:no|')t\b|\binterrupt|\berror|timed? ?out|\bnot set\b|\bnot recogni[sz]|unavailable|not supported|\bslow|\bstopped\b|\bmissing\b|response format|nothing (?:was )?recorded/i, STATUS_HINT=/还认不出|攒不够|没收到声音|还没听到|\bnot (?:yet )?recogni[sz]ed yet|not enough|no sound|haven't heard|not heard/i;
 function statusLevel(text){return STATUS_PROBLEM.test(text)?'error':STATUS_HINT.test(text)?'warn':'info';}
 // danger=false 时确认按钮用普通主按钮样式（如「开始转写」），默认是删除类操作的红色。
 function confirmRecordingAction(title, explanation, action, danger = true) {
@@ -224,7 +227,7 @@ window.micAudio=(processing=false,id=micDevices.device())=>({
 });
 window.openMic=async(processing=false)=>{
   try{return await navigator.mediaDevices.getUserMedia({audio:window.micAudio(processing)});}
-  catch(e){if(!micDevices.device()||!['OverconstrainedError','NotFoundError'].includes(e.name))throw e;showMessage('选的录音设备没有连接，这次用系统默认麦克风。','warn');return navigator.mediaDevices.getUserMedia({audio:window.micAudio(processing,'')});}
+  catch(e){if(!micDevices.device()||!['OverconstrainedError','NotFoundError'].includes(e.name))throw e;showMessage(t('选的录音设备没有连接，这次用系统默认麦克风。'),'warn');return navigator.mediaDevices.getUserMedia({audio:window.micAudio(processing,'')});}
 };
 
 // All recording consumers keep this output track for the lifetime of the session.
@@ -256,8 +259,8 @@ async function startImportStream(file) {
   const context = new AudioContext({sampleRate: 16000});
   try {
     const buffer = await context.decodeAudioData(await file.arrayBuffer());
-    if (buffer.duration < 1) throw Object.assign(new Error('录音太短（不到 1 秒），换一个文件试试。'), {code: 'import_short'});
-    if (buffer.duration > IMPORT_MAX_SECONDS) throw Object.assign(new Error('录音超过 2 小时，请先剪短再导入。'), {code: 'import_long'});
+    if (buffer.duration < 1) throw Object.assign(new Error(t('录音太短（不到 1 秒），换一个文件试试。')), {code: 'import_short'});
+    if (buffer.duration > IMPORT_MAX_SECONDS) throw Object.assign(new Error(t('录音超过 2 小时，请先剪短再导入。')), {code: 'import_long'});
     const source = context.createBufferSource(), output = context.createMediaStreamDestination();
     source.buffer = buffer; source.connect(output);
     await context.resume();
@@ -270,7 +273,7 @@ async function startImportStream(file) {
   } catch (error) {
     context.close().catch(() => {});
     if (error.code) throw error;
-    throw Object.assign(new Error('这个文件读不出来，换一个试试。'), {code: 'import_decode'});
+    throw Object.assign(new Error(t('这个文件读不出来，换一个试试。')), {code: 'import_decode'});
   }
 }
 function importProgress() {
@@ -322,13 +325,13 @@ function releaseRecordingMic() {
 }
 window.selectMic = async mic => {
   const session = recordingMic, request = ++micRequest;
-  if (document.body.classList.contains('starting') || saving) throw new Error('录音正在启动或结束，请稍后再选。');
+  if (document.body.classList.contains('starting') || saving) throw new Error(t('录音正在启动或结束，请稍后再选。'));
   if (session) {
     let next;
     try {
       next = await navigator.mediaDevices.getUserMedia({audio:window.micAudio(false,mic.deviceId)});
       if (request !== micRequest || session !== recordingMic || saving || !window.isRecordingActive())
-        throw new Error('录音状态已更新，请重新选择麦克风。');
+        throw new Error(t('录音状态已更新，请重新选择麦克风。'));
       const source = session.context.createMediaStreamSource(next);
       source.connect(session.output);
       session.source.disconnect();
@@ -337,7 +340,7 @@ window.selectMic = async mic => {
       session.input = next;
     } catch (error) {
       next?.getTracks().forEach(track=>track.stop());
-      throw new Error('未切换麦克风，请检查设备连接与权限。');
+      throw new Error(t('未切换麦克风，请检查设备连接与权限。'));
     }
   }
   micDevices.remember(mic);
@@ -375,7 +378,7 @@ function showPage(name) {
     else $(id).removeAttribute('aria-current');
   }
   document.body.dataset.page = name;
-  $('pageTitle').textContent = pageTitles[name];
+  $('pageTitle').textContent = t(pageTitles[name]);
   $('pageTitle').classList.toggle('sr-only', name !== 'home');
   if (window.isRecordingActive()) notifyNativeRecording(true, duration(recordingElapsed()));
   if (changed) window.scrollTo(0, 0);
@@ -390,11 +393,11 @@ function makeList(target, items, emptyText) {
     const info=document.createElement('div'); info.className='item-info';
     const title=document.createElement('div'); title.className='item-title'; title.textContent=item.name;
     const meta=document.createElement('div'); meta.className='item-meta'; meta.textContent=`${date(item.created)}  ·  ${duration(item.duration)}`;
-    const open=document.createElement('button'); open.className='open'; open.textContent='查看  →'; open.setAttribute('aria-label',`查看 ${item.name}`); open.onclick=async()=>{try{const latest=await request(database.transaction('recordings').objectStore('recordings').get(item.id));if(latest)openDetail(latest);else {await render();showMessage('该录音已不存在。','warn');}}catch(e){showMessage('无法打开录音，请重试。','error');}};
+    const open=document.createElement('button'); open.className='open'; open.textContent=t('查看  →'); open.setAttribute('aria-label',t('查看 {name}',{name:item.name})); open.onclick=async()=>{try{const latest=await request(database.transaction('recordings').objectStore('recordings').get(item.id));if(latest)openDetail(latest);else {await render();showMessage(t('该录音已不存在。'),'warn');}}catch(e){showMessage(t('无法打开录音，请重试。'),'error');}};
     info.append(title,meta); row.append(icon,info,open); target.append(row);
   }
 }
-async function render() { makeList($('all'),await records(),'还没有会议。开始一场会议，或导入已有的录音。'); }
+async function render() { makeList($('all'),await records(),t('还没有会议。开始一场会议，或导入已有的录音。')); }
 function renderDetailTranscript(item) {
   const container=$('detailTranscript'), filters=$('speakerFilters');
   renderDetailLanes(item);
@@ -403,9 +406,9 @@ function renderDetailTranscript(item) {
   const speakers=[...new Set(segments.map(x=>x.speaker || 'unknown'))];
   if(historySpeaker!=='all' && !speakers.includes(historySpeaker))historySpeaker='all';
   filters.replaceChildren(); filters.hidden=speakers.length<2;
-  if(!filters.hidden){for(const key of ['all',...speakers]){const button=document.createElement('button');button.type='button';button.textContent=key==='all'?'全部正文':key==='unknown'?'未区分':speakerDisplay(speakerKey(key),segments.find(x=>x.speaker===key&&x.speakerName)?.speakerName||formatSpeakerLabel(key),item.speakerNames||{});button.setAttribute('aria-pressed',String(historySpeaker===key));button.onclick=()=>{historySpeaker=key;renderDetailTranscript(item);};filters.append(button);}}
+  if(!filters.hidden){for(const key of ['all',...speakers]){const button=document.createElement('button');button.type='button';button.textContent=key==='all'?t('全部正文'):key==='unknown'?t('未区分'):speakerDisplay(speakerKey(key),segments.find(x=>x.speaker===key&&x.speakerName)?.speakerName||formatSpeakerLabel(key),item.speakerNames||{});button.setAttribute('aria-pressed',String(historySpeaker===key));button.onclick=()=>{historySpeaker=key;renderDetailTranscript(item);};filters.append(button);}}
   container.replaceChildren();
-  if(!segments.length){container.textContent=(item.transcript || '').replace(/(^|\n)说话人 (UNKNOWN(?:\s*#\s*|\s*[_-]\s*|\s+)?\d*)：/gi,(_,prefix,label)=>prefix+formatSpeakerLabel(label)+'：') || '暂无转写文字';return;}
+  if(!segments.length){container.textContent=(item.transcript || '').replace(/(^|\n)说话人 (UNKNOWN(?:\s*#\s*|\s*[_-]\s*|\s+)?\d*)：/gi,(_,prefix,label)=>prefix+formatSpeakerLabel(label)+'：') || t('暂无转写文字');return;}
   let previousSpeaker=null;
   for(const part of segments){if(historySpeaker!=='all' && (part.speaker || 'unknown')!==historySpeaker)continue;const row=document.createElement('div');row.className='history-segment';if(part.speaker&&part.speaker===previousSpeaker&&!segmentEditing)row.classList.add('continued');previousSpeaker=part.speaker||null;if(part.speaker){const tag=document.createElement('span');tag.className='speaker-tag';tag.textContent=recordingSpeakers.nameIn(item,part);tag.title=tag.textContent;row.append(tag);}const body=document.createElement('span');body.className='history-text';body.textContent=part.text;row.append(body);if(segmentEditing&&part.speaker)row.append(segmentMover(item,part));container.append(row);}
 }
@@ -413,11 +416,11 @@ function renderDetailTranscript(item) {
 let segmentEditing=false;
 let speakerMergeMode=false;
 function segmentMover(item,part){
-  const select=document.createElement('select');select.className='segment-mover';select.setAttribute('aria-label','这句话的说话人');
+  const select=document.createElement('select');select.className='segment-mover';select.setAttribute('aria-label',t('这句话的说话人'));
   const labels=[...new Set((item.segments||[]).map(s=>s?.speaker).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   for(const label of labels){const o=document.createElement('option');o.value=label;o.textContent=recordingSpeakers.nameIn(item,(item.segments||[]).find(s=>s?.speaker===label&&s.speakerName)||{speaker:label});select.append(o);}
-  const fresh=document.createElement('option');fresh.value='new';fresh.textContent='新说话人';select.append(fresh);select.value=part.speaker;
-  select.onchange=async()=>{select.disabled=true;$('detailSpeakerStatus').textContent='正在调整…';try{await recordingSpeakers.moveSegment(item.id,item.segments.indexOf(part),select.value);await refreshDetail(item.id);$('detailSpeakerStatus').textContent='已调整这句话的说话人。';}catch(e){select.disabled=false;$('detailSpeakerStatus').textContent='调整失败，请重试。';}};
+  const fresh=document.createElement('option');fresh.value='new';fresh.textContent=t('新说话人');select.append(fresh);select.value=part.speaker;
+  select.onchange=async()=>{select.disabled=true;$('detailSpeakerStatus').textContent=t('正在调整…');try{await recordingSpeakers.moveSegment(item.id,item.segments.indexOf(part),select.value);await refreshDetail(item.id);$('detailSpeakerStatus').textContent=t('已调整这句话的说话人。');}catch(e){select.disabled=false;$('detailSpeakerStatus').textContent=t('调整失败，请重试。');}};
   return select;
 }
 $('segmentEditToggle').onclick=()=>{segmentEditing=!segmentEditing;$('segmentEditToggle').setAttribute('aria-pressed',String(segmentEditing));if(selected)renderDetailTranscript(selected);};
@@ -438,32 +441,32 @@ async function autoNameRecording(id){
     const item=await request(database.transaction('recordings').objectStore('recordings').get(id));if(!item)return;
     const {found}=await findRecordingNames(item,0.8);
     const applied=await recordingSpeakers.applyNames(id,found);
-    if(applied.length)showMessage(`已从发言认出 ${applied.map(p=>`「${p.name}」`).join('、')}，可在录音详情「整理说话人」中修改。`);
+    if(applied.length)showMessage(t('已从发言认出 {names}，可在录音详情「整理说话人」中修改。',{names:applied.map(p=>I18N.en?`"${p.name}"`:`「${p.name}」`).join(I18N.en?', ':'、')}));
   }catch(e){}
 }
 let speakerNameProposals=null;
 function renderNameProposals(item){
   const box=$('speakerNameProposals');if(!box)return;box.replaceChildren();
   const state=speakerNameProposals?.id===item.id?speakerNameProposals:null;box.hidden=!state;if(!state)return;
-  if(!state.found.length){const p=document.createElement('p');p.className='detail-speaker-lines';p.textContent=state.targets.length?'没有找到能确定的姓名依据。可以请对方做个自我介绍，或在会议中点名字手动修改。':'所有说话人都已有名字。';box.append(p);return;}
+  if(!state.found.length){const p=document.createElement('p');p.className='detail-speaker-lines';p.textContent=state.targets.length?t('没有找到能确定的姓名依据。可以请对方做个自我介绍，或在会议中点名字手动修改。'):t('所有说话人都已有名字。');box.append(p);return;}
   const list=document.createElement('div');list.className='name-proposal-list';
   for(const p of state.found){
     const row=document.createElement('label');row.className='name-proposal';
     const check=document.createElement('input');check.type='checkbox';check.checked=true;check.value=p.speaker;
     const text=document.createElement('span');const title=document.createElement('strong');title.textContent=`${formatSpeakerLabel(p.speaker)} → ${p.name}`;
-    const why=document.createElement('small');why.textContent=`${p.basis==='self'?'自我介绍':'被点名后接话'}：「${p.evidence}」`;
+    const why=document.createElement('small');why.textContent=p.basis==='self'?t('自我介绍：「{evidence}」',{evidence:p.evidence}):t('被点名后接话：「{evidence}」',{evidence:p.evidence});
     text.append(title,why);row.append(check,text);list.append(row);
   }
   const actions=document.createElement('div');actions.className='speaker-actions';
-  const apply=document.createElement('button');apply.type='button';apply.className='primary';apply.textContent='采用所选';
-  const cancel=document.createElement('button');cancel.type='button';cancel.className='quiet';cancel.textContent='不采用';
+  const apply=document.createElement('button');apply.type='button';apply.className='primary';apply.textContent=t('采用所选');
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='quiet';cancel.textContent=t('不采用');
   cancel.onclick=()=>{speakerNameProposals=null;renderNameProposals(item);};
   apply.onclick=async()=>{
     const chosen=new Set([...list.querySelectorAll('input:checked')].map(x=>x.value)),picked=state.found.filter(p=>chosen.has(p.speaker));
-    if(!picked.length){$('detailSpeakerStatus').textContent='请至少选择一项。';return;}
-    apply.disabled=cancel.disabled=true;$('detailSpeakerStatus').textContent='正在保存姓名…';
-    try{const applied=await recordingSpeakers.applyNames(item.id,picked);speakerNameProposals=null;await refreshDetail(item.id);renderNameProposals(selected);$('detailSpeakerStatus').textContent=applied.length?`已更新 ${applied.length} 位说话人的名字。`:'这些说话人已有名字，未改动。';}
-    catch(e){apply.disabled=cancel.disabled=false;$('detailSpeakerStatus').textContent='保存失败，请重试。';}
+    if(!picked.length){$('detailSpeakerStatus').textContent=t('请至少选择一项。');return;}
+    apply.disabled=cancel.disabled=true;$('detailSpeakerStatus').textContent=t('正在保存姓名…');
+    try{const applied=await recordingSpeakers.applyNames(item.id,picked);speakerNameProposals=null;await refreshDetail(item.id);renderNameProposals(selected);$('detailSpeakerStatus').textContent=applied.length?t('已更新 {n} 位说话人的名字。',{n:applied.length}):t('这些说话人已有名字，未改动。');}
+    catch(e){apply.disabled=cancel.disabled=false;$('detailSpeakerStatus').textContent=t('保存失败，请重试。');}
   };
   actions.append(apply,cancel);box.append(list,actions);
 }
@@ -478,17 +481,17 @@ async function renderDetailSpeakers(item){
   let actions=panel.querySelector('.speaker-actions');
   if(!actions){actions=document.createElement('div');actions.className='speaker-actions';segmentButton.parentNode.insertBefore(actions,segmentButton);actions.append(segmentButton);}
   let mergeButton=$('speakerMergeToggle');
-  if(!mergeButton){mergeButton=document.createElement('button');mergeButton.id='speakerMergeToggle';mergeButton.type='button';mergeButton.className='secondary';mergeButton.textContent='合并标签';mergeButton.onclick=()=>{speakerMergeMode=!speakerMergeMode;mergeButton.setAttribute('aria-pressed',String(speakerMergeMode));renderDetailSpeakers(selected);};actions.prepend(mergeButton);}
+  if(!mergeButton){mergeButton=document.createElement('button');mergeButton.id='speakerMergeToggle';mergeButton.type='button';mergeButton.className='secondary';mergeButton.textContent=t('合并标签');mergeButton.onclick=()=>{speakerMergeMode=!speakerMergeMode;mergeButton.setAttribute('aria-pressed',String(speakerMergeMode));renderDetailSpeakers(selected);};actions.prepend(mergeButton);}
   mergeButton.hidden=labels.length<2;
   let nameButton=$('speakerNameFind');
-  if(!nameButton){nameButton=document.createElement('button');nameButton.id='speakerNameFind';nameButton.type='button';nameButton.className='secondary';nameButton.textContent='识别姓名';actions.prepend(nameButton);
+  if(!nameButton){nameButton=document.createElement('button');nameButton.id='speakerNameFind';nameButton.type='button';nameButton.className='secondary';nameButton.textContent=t('识别姓名');actions.prepend(nameButton);
     const box=document.createElement('div');box.id='speakerNameProposals';box.className='name-proposals';box.hidden=true;actions.after(box);}
   nameButton.hidden=!window.nameFinder;
   nameButton.onclick=async()=>{
-    if(!window.nameFinder.settings()){$('detailSpeakerStatus').textContent='请先在「我的 → 服务与密钥 → 大模型」填写地址和模型。';return;}
-    nameButton.disabled=true;$('detailSpeakerStatus').textContent='正在从发言里识别姓名…';
-    try{const result=await findRecordingNames(item);if(selected?.id!==item.id)return;speakerNameProposals={id:item.id,...result};renderNameProposals(item);$('detailSpeakerStatus').textContent=result.found.length?`找到 ${result.found.length} 个姓名，确认后保存。`:'';}
-    catch(e){$('detailSpeakerStatus').textContent=`${e.message||'识别失败'}，请稍后重试。`;}
+    if(!window.nameFinder.settings()){$('detailSpeakerStatus').textContent=t('请先在「我的 → 服务与密钥 → 大模型」填写地址和模型。');return;}
+    nameButton.disabled=true;$('detailSpeakerStatus').textContent=t('正在从发言里识别姓名…');
+    try{const result=await findRecordingNames(item);if(selected?.id!==item.id)return;speakerNameProposals={id:item.id,...result};renderNameProposals(item);$('detailSpeakerStatus').textContent=result.found.length?t('找到 {n} 个姓名，确认后保存。',{n:result.found.length}):'';}
+    catch(e){$('detailSpeakerStatus').textContent=t('{error}，请稍后重试。',{error:e.message||t('识别失败')});}
     finally{nameButton.disabled=false;}
   };
   renderNameProposals(item);
@@ -496,62 +499,62 @@ async function renderDetailSpeakers(item){
   for(const label of labels){
     const row=document.createElement('div');row.className='detail-speaker';
     const head=document.createElement('strong');head.textContent=nameOf(label);
-    const lines=document.createElement('p');lines.className='detail-speaker-lines';lines.textContent=(item.segments||[]).filter(s=>s.speaker===label&&s.text).slice(0,2).map(s=>s.text).join(' / ')||'无发言';
+    const lines=document.createElement('p');lines.className='detail-speaker-lines';lines.textContent=(item.segments||[]).filter(s=>s.speaker===label&&s.text).slice(0,2).map(s=>s.text).join(' / ')||t('无发言');
     row.append(head,lines);
     if(speakerMergeMode){
       const mergeBox=document.createElement('div');mergeBox.className='detail-speaker-merge';
-      const mergeLabel=document.createElement('span');mergeLabel.textContent='合并到';
-      const mergeSelect=document.createElement('select');mergeSelect.setAttribute('aria-label',`${formatSpeakerLabel(label)} 合并到`);
+      const mergeLabel=document.createElement('span');mergeLabel.textContent=t('合并到');
+      const mergeSelect=document.createElement('select');mergeSelect.setAttribute('aria-label',t('{name} 合并到',{name:formatSpeakerLabel(label)}));
       for(const otherLabel of labels){
         if(otherLabel===label)continue;
         const other=document.createElement('option');other.value=otherLabel;other.textContent=nameOf(otherLabel);mergeSelect.append(other);
       }
-      const mergeButton=document.createElement('button');mergeButton.type='button';mergeButton.className='quiet';mergeButton.textContent='合并';
+      const mergeButton=document.createElement('button');mergeButton.type='button';mergeButton.className='quiet';mergeButton.textContent=t('合并');
       mergeButton.onclick=async()=>{
         const target=mergeSelect.value;if(!target)return;
         const targetName=nameOf(target),sourceName=nameOf(label);
-        if(!await confirmRecordingAction('合并说话人',`将「${sourceName}」的全部发言并入「${targetName}」，原音不会改变。`,'合并'))return;
-        mergeButton.disabled=true;mergeSelect.disabled=true;$('detailSpeakerStatus').textContent='正在合并说话人…';
+        if(!await confirmRecordingAction(t('合并说话人'),t('将「{source}」的全部发言并入「{target}」，原音不会改变。',{source:sourceName,target:targetName}),t('合并')))return;
+        mergeButton.disabled=true;mergeSelect.disabled=true;$('detailSpeakerStatus').textContent=t('正在合并说话人…');
         try{
           const changed=await recordingSpeakers.mergeSpeakers(item.id,label,target);
-          if(!changed)throw new Error('没有可合并的发言');
-          await refreshDetail(item.id);$('detailSpeakerStatus').textContent=`已将「${sourceName}」合并到「${targetName}」。`;
-        }catch(error){mergeButton.disabled=false;mergeSelect.disabled=false;$('detailSpeakerStatus').textContent=error.message||'合并失败，请重试。';}
+          if(!changed)throw new Error(t('没有可合并的发言'));
+          await refreshDetail(item.id);$('detailSpeakerStatus').textContent=t('已将「{source}」合并到「{target}」。',{source:sourceName,target:targetName});
+        }catch(error){mergeButton.disabled=false;mergeSelect.disabled=false;$('detailSpeakerStatus').textContent=error.message||t('合并失败，请重试。');}
       };
       mergeBox.append(mergeLabel,mergeSelect,mergeButton);row.append(mergeBox);
     }
     rows.append(row);
   }
 }
-function openDetail(item) { selected=item; historySpeaker='all'; if(playerUrl) URL.revokeObjectURL(playerUrl); playerUrl=item.audio instanceof Blob?URL.createObjectURL(item.audio):null; $('player').hidden=!playerUrl; $('download').hidden=!playerUrl;if(playerUrl)$('player').src=playerUrl;else $('player').removeAttribute('src'); $('detailTitle').textContent=item.name; $('detailMeta').textContent=`${date(item.created)}  ·  ${duration(item.duration)}`; segmentEditing=false;speakerMergeMode=false;speakerNameProposals=null;$('segmentEditToggle').setAttribute('aria-pressed','false');renderDetailTranscript(item);$('detailSpeakerStatus').textContent='';renderDetailSpeakers(item); $('detailStatus').textContent=item.transcriptStatus || '本次录音未开启实时转写'; showPage('detail'); }
+function openDetail(item) { selected=item; historySpeaker='all'; if(playerUrl) URL.revokeObjectURL(playerUrl); playerUrl=item.audio instanceof Blob?URL.createObjectURL(item.audio):null; $('player').hidden=!playerUrl; $('download').hidden=!playerUrl;if(playerUrl)$('player').src=playerUrl;else $('player').removeAttribute('src'); $('detailTitle').textContent=item.name; $('detailMeta').textContent=`${date(item.created)}  ·  ${duration(item.duration)}`; segmentEditing=false;speakerMergeMode=false;speakerNameProposals=null;$('segmentEditToggle').setAttribute('aria-pressed','false');renderDetailTranscript(item);$('detailSpeakerStatus').textContent='';renderDetailSpeakers(item); $('detailStatus').textContent=transcriptStatusText(item.transcriptStatus); showPage('detail'); }
 async function begin(file=null) {
   if (saving || document.body.classList.contains('starting') || (recorder && recorder.state !== 'inactive')) return;
   // 「不限制」（0）时不给会议服务设上限。
   const chosenLimit=Number($('speakerLimit').value), speakerLimit=chosenLimit>=1&&chosenLimit<=8?chosenLimit:null;
   $('start').disabled=true; showMessage('');
   document.body.classList.add('starting');
-  $('recordState').textContent=file?'正在读取导入的录音':'正在打开麦克风';
+  $('recordState').textContent=file?t('正在读取导入的录音'):t('正在打开麦克风');
   try {
-    if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('当前浏览器不支持录音，请使用最新版 Chrome 或 Edge。');
+    if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error(t('当前浏览器不支持录音，请使用最新版 Chrome 或 Edge。'));
     stream=file?await startImportStream(file):await startRecordingMic(await window.openMic()); if(file&&!$('recordName').value.trim())$('recordName').value=file.name.replace(/\.[^.]+$/,''); activeDiarization=$('transcribe').checked; liveSpeakerNames=Object.create(null); chunks=[]; transcriber=null; $('liveText').replaceChildren();
-    if($('transcribe').checked){ $('recordState').textContent='连接转写服务中'; displayFlow=new TextFlow(segments=>{if(transcriber===instance)updateLiveText('',segments);},{mode:displayMode,interval:displayInterval}); const onText=(text,segments)=>{if(transcriber===instance)displayFlow.update(segments);}, onStatus=text=>{if(transcriber===instance)showMessage(text,statusLevel(text));}; const instance=new MeetingTranscriber(onText,onStatus,speakerLimit); transcriber=instance; instance.onSpeakers=()=>{if(transcriber===instance)window.recordingView.update(liveLaneSegments, instance);};await instance.start(stream); }
+    if($('transcribe').checked){ $('recordState').textContent=t('连接转写服务中'); displayFlow=new TextFlow(segments=>{if(transcriber===instance)updateLiveText('',segments);},{mode:displayMode,interval:displayInterval}); const onText=(text,segments)=>{if(transcriber===instance)displayFlow.update(segments);}, onStatus=text=>{if(transcriber===instance)showMessage(text,statusLevel(text));}; const instance=new MeetingTranscriber(onText,onStatus,speakerLimit); transcriber=instance; instance.onSpeakers=()=>{if(transcriber===instance)window.recordingView.update(liveLaneSegments, instance);};await instance.start(stream); }
     recorder=new MediaRecorder(stream); started=Date.now(); recordingPausedAt=0; recordingPausedTime=0; discardCurrent=false;
     // 草稿建不起来（本地库不可用）时退回到内存里攒、结束时一次写入。
-    draft=null;{try{const d=new recordingDraft.Draft(database,{id:crypto.randomUUID(),name:$('recordName').value.trim()||`录音 ${date(started)}`,created:started,mimeType:recorder.mimeType||'audio/webm',duration:0,transcribing:!!transcriber});await d.begin();draft=d;
-      d.onFail=e=>showMessage(e?.name==='QuotaExceededError'?'本机存储空间不足，最近的录音没能存下；请清理空间或结束录音。':'录音暂存失败，正在重试；请不要关闭 App。','error');
-      d.onRecover=()=>showMessage('录音已恢复正常保存。');
+    draft=null;{try{const d=new recordingDraft.Draft(database,{id:crypto.randomUUID(),name:$('recordName').value.trim()||I18N.t('录音 {date}',{date:date(started)}),created:started,mimeType:recorder.mimeType||'audio/webm',duration:0,transcribing:!!transcriber});await d.begin();draft=d;
+      d.onFail=e=>showMessage(e?.name==='QuotaExceededError'?t('本机存储空间不足，最近的录音没能存下；请清理空间或结束录音。'):t('录音暂存失败，正在重试；请不要关闭 App。'),'error');
+      d.onRecover=()=>showMessage(t('录音已恢复正常保存。'));
       draftTimer=setInterval(()=>d.flush(draftSnapshot()),DRAFT_INTERVAL);}catch(e){draft=null;}
       warnStorage();}
     wave=new AudioWave(stream,$('waveSvg')); wave.start(); $('wave').hidden=false;
     const currentDraft=draft;
     recorder.ondataavailable=e=>{ if(!e.data.size)return; if(currentDraft)currentDraft.push(e.data); else chunks.push(e.data); };
-    recorder.onerror=()=>showMessage('录音发生错误，请结束并检查保存结果。','error');
+    recorder.onerror=()=>showMessage(t('录音发生错误，请结束并检查保存结果。'),'error');
     const currentTranscriber=transcriber; recorder.onstop=()=>{saving=true;clearInterval(draftTimer);
       if(discardCurrent){if(currentDraft){recordingDraft.discard(database,currentDraft.id).catch(()=>{}).finally(()=>currentDraft.end());draft=null;}
         clearInterval(clock);releaseRecordingMic();
         if(currentTranscriber)currentTranscriber.stop().catch(()=>{});
         chunks=[];resetRecorder(currentTranscriber);
-        showMessage('本次录音未保存。');
+        showMessage(t('本次录音未保存。'));
         return;
       }
       if(currentTranscriber){pendingFinishes.add(currentTranscriber);if(!currentTranscriber.finishPromise)currentTranscriber.finishPromise=currentTranscriber.stop().catch(()=>false);}
@@ -562,17 +565,17 @@ async function begin(file=null) {
     window.recordingView.start(currentTranscriber,()=>updateLiveText('',liveLaneSegments),
       (id,name)=>editLiveSpeaker(speakerKey(id),name));
     window.recordingView.update(liveLaneSegments,currentTranscriber);
-    document.body.classList.add('recording'); document.body.classList.toggle('importing',!!file); $('recordState').textContent=file?'导入转写中':'正在录音'; $('centerTitle').textContent=file?'导入转写中':'正在录音'; $('centerHint').textContent='完成后保存至记录'; $('timer').hidden=false; $('stop').hidden=false; $('discard').hidden=false; $('start').hidden=true; $('importButton').disabled=true;
+    document.body.classList.add('recording'); document.body.classList.toggle('importing',!!file); $('recordState').textContent=file?t('导入转写中'):t('正在录音'); $('centerTitle').textContent=file?t('导入转写中'):t('正在录音'); $('centerHint').textContent=t('完成后保存至记录'); $('timer').hidden=false; $('stop').hidden=false; $('discard').hidden=false; $('start').hidden=true; $('importButton').disabled=true;
     $('recordingSettingsNotice').hidden=false;notifyNativeRecording(true);clock=setInterval(()=>{const elapsed=importSession?importProgress():duration(recordingElapsed());$('timer').textContent=elapsed;notifyNativeRecording(true,elapsed);},250);
-  } catch(e) { if(draft){clearInterval(draftTimer);const d=draft;draft=null;recordingDraft.discard(database,d.id).catch(()=>{}).finally(()=>d.end());} if(wave){wave.stop();wave=null;$('wave').hidden=true;} if(transcriber){transcriber.stop().catch(()=>{});transcriber=null;} if(displayFlow){displayFlow.clear();displayFlow=null;} releaseRecordingMic(); if(file&&$('recordName').value===file.name.replace(/\.[^.]+$/,''))$('recordName').value=''; showMessage(e.name==='NotAllowedError'?'无法使用麦克风，请在浏览器设置中允许访问后重试。':e.message || '无法启动录音，请检查麦克风后重试。', 'error', e.code === 'meeting_key_missing' ? {setup: true} : {label: '重试', run: () => { showMessage(''); begin(); }}); }
-  finally { document.body.classList.remove('starting'); $('start').disabled=false; if(!recorder || recorder.state==='inactive') $('recordState').textContent='准备录音'; }
+  } catch(e) { if(draft){clearInterval(draftTimer);const d=draft;draft=null;recordingDraft.discard(database,d.id).catch(()=>{}).finally(()=>d.end());} if(wave){wave.stop();wave=null;$('wave').hidden=true;} if(transcriber){transcriber.stop().catch(()=>{});transcriber=null;} if(displayFlow){displayFlow.clear();displayFlow=null;} releaseRecordingMic(); if(file&&$('recordName').value===file.name.replace(/\.[^.]+$/,''))$('recordName').value=''; showMessage(e.name==='NotAllowedError'?t('无法使用麦克风，请在浏览器设置中允许访问后重试。'):e.message || t('无法启动录音，请检查麦克风后重试。'), 'error', e.code === 'meeting_key_missing' ? {setup: true} : {label: t('重试'), run: () => { showMessage(''); begin(); }}); }
+  finally { document.body.classList.remove('starting'); $('start').disabled=false; if(!recorder || recorder.state==='inactive') $('recordState').textContent=t('准备录音'); }
 }
 function resetRecorder(currentTranscriber) {
   // 录音结束：下方「未确认说话人」一起清掉（它只在转写更新时刷新，录音停了不会自己消失）。
   $('unassignedText').hidden=true;$('unassignedRows').replaceChildren();
   window.recordingView.stop();
   $('pauseRecording').hidden=true;
-  $('pauseRecording').textContent='Ⅱ 暂停';
+  $('pauseRecording').textContent=t('Ⅱ 暂停');
   document.body.classList.remove('recording-paused');
   closeSpeakerRename();
   liveLaneSegments=[];
@@ -581,16 +584,16 @@ function resetRecorder(currentTranscriber) {
   if(transcriber===currentTranscriber){transcriber=null;if(displayFlow){displayFlow.clear();displayFlow=null;}}
   $('liveText').hidden=true;$('liveText').replaceChildren();
   saving=false; $('recordingSettingsNotice').hidden=true;notifyNativeRecording(false); if(wave){wave.stop();wave=null;} $('wave').hidden=true; $('discard').hidden=true; $('discard').disabled=false; $('recordName').disabled=false; $('importButton').disabled=false; $('followLatest').hidden=true; document.body.classList.remove('recording','importing'); $('transcribe').disabled=false;$('micButton').disabled=false;$('defaultTranscribe').disabled=false;$('speakerLimit').disabled=false;
-  $('recordState').textContent='准备录音'; $('centerTitle').textContent='点击开始录音'; $('centerHint').textContent='使用麦克风记录声音';
-  $('timer').textContent='00:00'; $('timer').hidden=true; $('stop').hidden=true; $('stop').disabled=false; $('stop').textContent='保存'; $('start').hidden=false;
+  $('recordState').textContent=t('准备录音'); $('centerTitle').textContent=t('点击开始录音'); $('centerHint').textContent=t('使用麦克风记录声音');
+  $('timer').textContent='00:00'; $('timer').hidden=true; $('stop').hidden=true; $('stop').disabled=false; $('stop').textContent=t('保存'); $('start').hidden=false;
 }
 function audioExtension(type){if(type.includes('wav'))return '.wav';if(type.includes('mpeg'))return '.mp3';if(type.includes('mp4'))return '.m4a';if(type.includes('ogg'))return '.ogg';return '.webm';}
 function retainBackup(audio, drafted=false) {
   const url=URL.createObjectURL(audio); unsavedBackups.add(url);
   const box=document.createElement('div'); box.className='backup'; box.setAttribute('role','alert');
-  const text=document.createElement('span'); text.textContent=drafted?'录音保存失败。已录的部分留在本机，下次打开 App 会自动恢复；也可以先下载备份。':'录音保存失败，请先下载备份。';
-  const link=document.createElement('a'); link.href=url; link.download='recording'+audioExtension(audio.type); link.textContent='下载音频';
-  const dismiss=document.createElement('button'); dismiss.textContent='已备份，关闭提示'; dismiss.onclick=()=>{URL.revokeObjectURL(url);unsavedBackups.delete(url);box.remove();};
+  const text=document.createElement('span'); text.textContent=drafted?t('录音保存失败。已录的部分留在本机，下次打开 App 会自动恢复；也可以先下载备份。'):t('录音保存失败，请先下载备份。');
+  const link=document.createElement('a'); link.href=url; link.download='recording'+audioExtension(audio.type); link.textContent=t('下载音频');
+  const dismiss=document.createElement('button'); dismiss.textContent=t('已备份，关闭提示'); dismiss.onclick=()=>{URL.revokeObjectURL(url);unsavedBackups.delete(url);box.remove();};
   box.append(text,link,dismiss); $('backups').append(box);
 }
 async function saveRecording(currentTranscriber,currentDraft) {
@@ -601,9 +604,9 @@ async function saveRecording(currentTranscriber,currentDraft) {
   let audio;
   if(currentDraft){try{await currentDraft.flush(draftSnapshot());audio=await recordingDraft.assemble(database,currentDraft.id,recorder.mimeType||'audio/webm',currentDraft.pending);}catch(e){audio=new Blob(currentDraft.pending,{type:recorder.mimeType||'audio/webm'});}}
   else audio=new Blob(chunks,{type:recorder.mimeType || 'audio/webm'});
-  const item={id:currentDraft?.id||crypto.randomUUID(),name:$('recordName').value.trim() || `录音 ${date(started)}`,created:started,duration:recordingElapsed(end),audio,speakerNames:{...liveSpeakerNames},transcript:currentTranscriber?.text() || '',segments:currentTranscriber?.segments() || [],turns:currentTranscriber?.laneTurns?.() || [],transcriptStatus:currentTranscriber?'转写正在收尾；如已关闭录音页面，结果可能未完成':'本次录音未开启实时转写，原音频已保存'};
+  const item={id:currentDraft?.id||crypto.randomUUID(),name:$('recordName').value.trim() || t('录音 {date}',{date:date(started)}),created:started,duration:recordingElapsed(end),audio,speakerNames:{...liveSpeakerNames},transcript:currentTranscriber?.text() || '',segments:currentTranscriber?.segments() || [],turns:currentTranscriber?.laneTurns?.() || [],transcriptStatus:currentTranscriber?'转写正在收尾；如已关闭录音页面，结果可能未完成':'本次录音未开启实时转写，原音频已保存'};
   let saved=false;
-  try { if(!audio.size) throw new Error('未收到音频'); if(currentDraft)await recordingDraft.commit(database,item,currentDraft.id); else { const tx=database.transaction('recordings','readwrite'); tx.objectStore('recordings').put(item); await done(tx); } saved=true; chunks=[]; }
+  try { if(!audio.size) throw new Error(t('未收到音频')); if(currentDraft)await recordingDraft.commit(database,item,currentDraft.id); else { const tx=database.transaction('recordings','readwrite'); tx.objectStore('recordings').put(item); await done(tx); } saved=true; chunks=[]; }
   catch(e) { if(audio.size)retainBackup(audio, !!currentDraft); }
   finally { currentDraft?.end(); if(draft===currentDraft)draft=null; }
   resetRecorder(currentTranscriber);
@@ -611,8 +614,8 @@ async function saveRecording(currentTranscriber,currentDraft) {
   if (saved) {
     try {
       await render();
-      showMessage(currentTranscriber ? '录音已保存，转写正在收尾。' : '录音已保存。');
-    } catch { showMessage('录音已保存，会议列表刷新失败。','error',{label:'重新读取',run:()=>$('historyNav').onclick()}); }
+      showMessage(currentTranscriber ? t('录音已保存，转写正在收尾。') : t('录音已保存。'));
+    } catch { showMessage(t('录音已保存，会议列表刷新失败。'),'error',{label:t('重新读取'),run:()=>$('historyNav').onclick()}); }
   }
   if(currentTranscriber) {
     try {
@@ -624,16 +627,16 @@ async function saveRecording(currentTranscriber,currentDraft) {
         await done(tx);
         // 会议服务没认出名字的人，用配置的大模型从发言里补认一次（name-finder.js）。
         if(existing)autoNameRecording(item.id).then(()=>{if(selected?.id===item.id)refreshDetail(item.id);});
-        if(existing && selected?.id===item.id && !$('detail').hidden){selected=existing;renderDetailTranscript(existing);$('detailStatus').textContent=existing.transcriptStatus;}
+        if(existing && selected?.id===item.id && !$('detail').hidden){selected=existing;renderDetailTranscript(existing);$('detailStatus').textContent=transcriptStatusText(existing.transcriptStatus);}
       }
-    } catch(e) { if(saved)showMessage('音频已保存，但转写更新失败。','error'); }
+    } catch(e) { if(saved)showMessage(t('音频已保存，但转写更新失败。'),'error'); }
     finally { pendingFinishes.delete(currentTranscriber); }
   }
 }
 let displayMode='realtime',displayInterval=20;
 try{const m=localStorage.getItem('fourhz-display-mode'),v=Number(localStorage.getItem('fourhz-display-interval'));if(['realtime','continuous','classic'].includes(m))displayMode=m;if(Number.isInteger(v)&&v>=20&&v<=2000)displayInterval=v;}catch(e){}
 document.querySelector(`[name=displayMode][value=${displayMode}]`).checked=true;$('displayInterval').value=displayInterval;
-for(const control of document.querySelectorAll('[name=displayMode]'))control.onchange=()=>{displayMode=control.value;try{localStorage.setItem('fourhz-display-mode',displayMode);}catch(e){}if(displayFlow)displayFlow.setMode(displayMode);$('displayStatus').textContent='当前方式已保存，录音文字立即采用此设置。';};
+for(const control of document.querySelectorAll('[name=displayMode]'))control.onchange=()=>{displayMode=control.value;try{localStorage.setItem('fourhz-display-mode',displayMode);}catch(e){}if(displayFlow)displayFlow.setMode(displayMode);$('displayStatus').textContent=t('当前方式已保存，录音文字立即采用此设置。');};
 // 设置 → 显示「还没起名的人用意象名」：立即生效，录音中的正文、说话人卡片、分栏一起换。
 $('poeticSpeakerNames').checked=poeticSpeakerNames;
 // 「正文显示识别中的话」：默认开。开着时已认出说话人的识别中内容放进正文（浅色），关掉后正文只放定稿的话。
@@ -645,7 +648,7 @@ $('autoHeardName').onchange=()=>{autoHeardName=$('autoHeardName').checked;try{lo
 $('interimInMain').onchange=()=>{interimInMain=$('interimInMain').checked;try{localStorage.setItem('fourhz-interim-in-main',String(interimInMain));}catch(e){}if(displayFlow)displayFlow.emit();};
 $('poeticSpeakerNames').onchange=()=>{poeticSpeakerNames=$('poeticSpeakerNames').checked;try{localStorage.setItem('fourhz-poetic-speaker-names',String(poeticSpeakerNames));}catch(e){}
   if(window.isRecordingActive())updateLiveText('',liveLaneSegments);};
-$('saveInterval').onclick=()=>{const value=Number($('displayInterval').value);if(!Number.isInteger(value)||value<20||value>2000){$('displayStatus').textContent='请输入 20–2000 毫秒的整数。';return;}displayInterval=value;try{localStorage.setItem('fourhz-display-interval',String(value));}catch(e){}if(displayFlow)displayFlow.setInterval(value);$('displayStatus').textContent='更新间隔已保存。';window.showNotice?.('更新间隔已保存，当前文字显示立即生效。');};
+$('saveInterval').onclick=()=>{const value=Number($('displayInterval').value);if(!Number.isInteger(value)||value<20||value>2000){$('displayStatus').textContent=t('请输入 20–2000 毫秒的整数。');return;}displayInterval=value;try{localStorage.setItem('fourhz-display-interval',String(value));}catch(e){}if(displayFlow)displayFlow.setInterval(value);$('displayStatus').textContent=t('更新间隔已保存。');window.showNotice?.(t('更新间隔已保存，当前文字显示立即生效。'));};
 function settingsCategory(name){for(const [category,panel] of [['voice','voicePanel'],['conversation','conversationSettings'],['display','displayPanel'],['device','devicePanel'],['health','healthPanel']]){$(panel).hidden=name!==category;$(category+'Category').classList.toggle('selected',name===category);}}
 $('voiceCategory').onclick=()=>settingsCategory('voice');$('conversationCategory').onclick=()=>settingsCategory('conversation');$('displayCategory').onclick=()=>settingsCategory('display');$('healthCategory').onclick=()=>{settingsCategory('health');$('healthRefresh').click();};
 let openDevices;
@@ -702,45 +705,45 @@ window.setRecordingPaused=async pause=>{
       current.pause();
       recordingPausedAt=Date.now();
     }
-    button.textContent=paused?'Ⅱ 暂停':'▶ 继续';
+    button.textContent=paused?t('Ⅱ 暂停'):t('▶ 继续');
     document.body.classList.toggle('recording-paused',!paused);
   }catch(e){
-    showMessage('录音状态暂时无法切换。','error');
+    showMessage(t('录音状态暂时无法切换。'),'error');
   }finally{
     button.disabled=false;
   }
 };
 $('pauseRecording').onclick=()=>window.setRecordingPaused(recorder?.state!=='paused');
 $('start').onclick=()=>begin();
-$('stop').onclick=()=>{if(window.isRecordingActive()&&!saving&&!$('pauseRecording').disabled){ discardCurrent=false; saving=true; $('stop').disabled=true; if(transcriber) { pendingFinishes.add(transcriber); $('recordState').textContent='正在保存录音'; transcriber.finishPromise=transcriber.stop().catch(()=>false); } recorder.stop(); }};
+$('stop').onclick=()=>{if(window.isRecordingActive()&&!saving&&!$('pauseRecording').disabled){ discardCurrent=false; saving=true; $('stop').disabled=true; if(transcriber) { pendingFinishes.add(transcriber); $('recordState').textContent=t('正在保存录音'); transcriber.finishPromise=transcriber.stop().catch(()=>false); } recorder.stop(); }};
 $('discard').onclick=async()=>{
   const current = recorder;
   if (!window.isRecordingActive() || saving || $('pauseRecording').disabled) return;
-  if (!await confirmRecordingAction('放弃本次录音？', '本次录音和转写将被丢弃。', '放弃录音')) return;
+  if (!await confirmRecordingAction(t('放弃本次录音？'), t('本次录音和转写将被丢弃。'), t('放弃录音'))) return;
   if (recorder !== current || !window.isRecordingActive() || saving || $('pauseRecording').disabled) return;
   discardCurrent=true;saving=true;$('stop').disabled=true;$('discard').disabled=true;current.stop();
 };
 $('importButton').onclick=()=>$('audioFile').click();
 // 导入音频：开着「实时转写」且配置了多人会议时，按原速走一遍会议转写（和录音同一条链路）；否则只保存原音频。
-async function storeImportedAudio(file){const durationMs=await new Promise(resolve=>{const player=document.createElement('audio'), url=URL.createObjectURL(file);let settled=false;const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);URL.revokeObjectURL(url);resolve(value);};const timer=setTimeout(()=>finish(0),3000);player.onloadedmetadata=()=>finish(Number.isFinite(player.duration)?player.duration*1000:0);player.onerror=()=>finish(0);player.src=url;});const item={id:crypto.randomUUID(),name:file.name,created:Date.now(),duration:durationMs,audio:file,transcript:'',transcriptStatus:'只保存了原音频（导入时没开实时转写）'};const tx=database.transaction('recordings','readwrite');tx.objectStore('recordings').put(item);await done(tx);await render();showMessage('音频已导入，只保存了原音频。');}
+async function storeImportedAudio(file){const durationMs=await new Promise(resolve=>{const player=document.createElement('audio'), url=URL.createObjectURL(file);let settled=false;const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);URL.revokeObjectURL(url);resolve(value);};const timer=setTimeout(()=>finish(0),3000);player.onloadedmetadata=()=>finish(Number.isFinite(player.duration)?player.duration*1000:0);player.onerror=()=>finish(0);player.src=url;});const item={id:crypto.randomUUID(),name:file.name,created:Date.now(),duration:durationMs,audio:file,transcript:'',transcriptStatus:'只保存了原音频（导入时没开实时转写）'};const tx=database.transaction('recordings','readwrite');tx.objectStore('recordings').put(item);await done(tx);await render();showMessage(t('音频已导入，只保存了原音频。'));}
 $('audioFile').onchange = () => {
   const file = $('audioFile').files[0];
   $('audioFile').value = '';
   if (file) return importAudioFile(file);
 };
 async function importAudioFile(file) {
-  if(!$('transcribe').checked){try{await storeImportedAudio(file);}catch(e){showMessage('导入失败，请检查存储空间后重试。','error');}return;}
-  if(!await confirmRecordingAction('导入转写',`「${file.name}」会按原速转写，需要和录音一样长的时间；期间请保持这个页面打开。播完会自动保存。`,'开始转写',false))return;
+  if(!$('transcribe').checked){try{await storeImportedAudio(file);}catch(e){showMessage(t('导入失败，请检查存储空间后重试。'),'error');}return;}
+  if(!await confirmRecordingAction(t('导入转写'),t('「{name}」会按原速转写，需要和录音一样长的时间；期间请保持这个页面打开。播完会自动保存。',{name:file.name}),t('开始转写'),false))return;
   // 导入入口在会议列表头部：开始转写时切到「开始会议」页看进度
   if(!window.isRecordingActive())showPage('home');
   await begin(file);
 }
-$('homeNav').onclick=()=>showPage('home'); $('historyNav').onclick=()=>{showPage('history');render().catch(()=>showMessage('无法读取会议列表。','error',{label:'重试',run:()=>$('historyNav').onclick()}));}; $('back').onclick=()=>{ $('player').pause(); $('historyNav').onclick(); };
+$('homeNav').onclick=()=>showPage('home'); $('historyNav').onclick=()=>{showPage('history');render().catch(()=>showMessage(t('无法读取会议列表。'),'error',{label:t('重试'),run:()=>$('historyNav').onclick()}));}; $('back').onclick=()=>{ $('player').pause(); $('historyNav').onclick(); };
 $('download').onclick=()=>{if(!selected)return; const a=document.createElement('a'); a.href=playerUrl; const extension=audioExtension(selected.audio.type);a.download=selected.name.toLowerCase().endsWith(extension)?selected.name:selected.name+extension; a.click();};
 $('delete').onclick=async()=>{
   const id = selected?.id;
   if (!id || $('delete').disabled) return;
-  if (!await confirmRecordingAction('删除录音？', '原音和转写将一并删除，操作无法撤销。', '删除录音')) return;
+  if (!await confirmRecordingAction(t('删除录音？'), t('原音和转写将一并删除，操作无法撤销。'), t('删除录音'))) return;
   if (selected?.id !== id) return;
   $('delete').disabled = true;
   let deleted = false;
@@ -758,12 +761,12 @@ $('delete').onclick=async()=>{
       showPage('history');
     }
     await render();
-    showMessage('录音已删除。');
+    showMessage(t('录音已删除。'));
   } catch (error) {
-    showMessage(deleted ? '录音已删除，列表刷新失败。' : '删除失败，请重试。', 'error', deleted ? {label: '重新读取', run: () => $('historyNav').onclick()} : null);
+    showMessage(deleted ? t('录音已删除，列表刷新失败。') : t('删除失败，请重试。'), 'error', deleted ? {label: t('重新读取'), run: () => $('historyNav').onclick()} : null);
   } finally {
     $('delete').disabled = false;
   }
 };
 window.addEventListener('beforeunload',e=>{if(saving || pendingFinishes.size || deferredCredentials.size || deferredCredentialFlushing || unsavedBackups.size || (recorder && recorder.state!=='inactive')){e.preventDefault();e.returnValue='';}});
-init().catch(()=>{showMessage('无法打开本地音频库，请检查浏览器存储权限后刷新页面。','error',{label:'刷新页面',run:()=>location.reload()});$('start').disabled=true;});
+init().catch(()=>{showMessage(t('无法打开本地音频库，请检查浏览器存储权限后刷新页面。'),'error',{label:t('刷新页面'),run:()=>location.reload()});$('start').disabled=true;});

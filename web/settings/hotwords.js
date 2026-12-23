@@ -15,9 +15,9 @@
   el('recognitionHotwordsForm').onsubmit = event => {
     event.preventDefault();
     const list = words(input.value);
-    if (list.length > LIMIT) { status.textContent = `热词最多 ${LIMIT} 个。`; return; }
-    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { status.textContent = '热词保存失败。'; return; }
+    if (list.length > LIMIT) { status.textContent = t('热词最多 {n} 个。', {n: LIMIT}); return; }
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { status.textContent = t('热词保存失败。'); return; }
     input.value = list.join('，');
-    status.textContent = '已保存，下次识别生效。';
+    status.textContent = t('已保存，下次识别生效。');
   };
 })();
