@@ -147,7 +147,7 @@ With the service connected, open *Me → Voiceprints* and record three short sin
 
 ### Importing recordings
 
-Tap **Import recording** and pick an audio file (up to 3 hours per file on the preview service). You can rename the meeting and request a summary when it finishes. Files are transcribed at real-time speed, so a 30-minute file takes about 30 minutes. You can leave the progress screen; progress stays in the notification.
+Tap **Import recording** and pick an audio file (up to 3 hours per file). You can rename the meeting and request a summary when it finishes. Files are transcribed at real-time speed, so a 30-minute file takes about 30 minutes. You can leave the progress screen; progress stays in the notification.
 
 ### Summaries
 
@@ -182,9 +182,9 @@ The web app offers the same core flow: record, import, browse past meetings, mer
 
 | Environment | Streaming address |
 |---|---|
-| Preview (Android default) | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Preview | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
 | Test | `wss://solution.test.fourhz.cn/v1/multi-speaker-separation/realtime` |
-| Production | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Production (Android default) | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
 
 Each environment issues its own keys. On Android, change the address in *Me → Transcription service → Change address*; voiceprints follow the service, existing meetings are kept.
 
@@ -218,7 +218,7 @@ Build properties (`-Pname=value` or `~/.gradle/gradle.properties`):
 
 | Property | Purpose | Default |
 |---|---|---|
-| `meeting.ENV` | `preview`, `test` or `production` | `preview` |
+| `meeting.ENV` | `preview`, `test` or `production` | `production` |
 | `meeting.STREAM_URL` | Default service address (users can still change it) | Hosted service |
 | `meeting.KEYSTORE` | Release keystore path | Debug certificate (for local testing only) |
 | `meeting.KEYSTORE_PASSWORD` / `meeting.KEY_ALIAS` / `meeting.KEY_PASSWORD` | Keystore password, alias, key password | — |

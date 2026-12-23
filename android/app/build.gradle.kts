@@ -8,7 +8,7 @@ plugins {
 }
 
 // 默认的多人会议转写服务地址；自建或换环境：./gradlew assembleRelease -Pmeeting.STREAM_URL=wss://…
-val environment = providers.gradleProperty("meeting.ENV").orElse("preview").get()
+val environment = providers.gradleProperty("meeting.ENV").orElse("production").get()
 val host = when (environment) {
     "preview" -> "solution.preview.fourhz.cn"
     "test" -> "solution.test.fourhz.cn"

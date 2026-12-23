@@ -148,7 +148,7 @@ python3 -m venv .venv
 
 ### 导入录音
 
-点「导入录音」选择音频文件（Preview 服务单个文件最长 3 小时），可以改会议名称，选择转写完成后生成总结。文件按原速转写，用时等于录音时长；可以点「后台继续」，通知栏能看到进度。
+点「导入录音」选择音频文件（单个文件最长 3 小时），可以改会议名称，选择转写完成后生成总结。文件按原速转写，用时等于录音时长；可以点「后台继续」，通知栏能看到进度。
 
 ### 会议总结
 
@@ -183,9 +183,9 @@ python3 -m venv .venv
 
 | 环境 | 流式地址 |
 |---|---|
-| Preview（安卓默认） | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| Preview | `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime` |
 | 测试 | `wss://solution.test.fourhz.cn/v1/multi-speaker-separation/realtime` |
-| 正式 | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
+| 正式（安卓默认） | `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime` |
 
 各环境使用各自签发的密钥。安卓在「我的 → 转写服务 → 修改地址」切换；声纹库跟随转写服务，原有会议保留。
 
@@ -219,7 +219,7 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # 改成你的 SDK
 
 | 参数 | 作用 | 不传时 |
 |---|---|---|
-| `meeting.ENV` | `preview`、`test` 或 `production` | `preview` |
+| `meeting.ENV` | `preview`、`test` 或 `production` | `production` |
 | `meeting.STREAM_URL` | App 默认的转写服务地址（用户仍可修改） | 托管服务地址 |
 | `meeting.KEYSTORE` | 正式签名证书路径 | 调试证书，只适合自测 |
 | `meeting.KEYSTORE_PASSWORD` / `meeting.KEY_ALIAS` / `meeting.KEY_PASSWORD` | 证书密码、别名、密钥密码 | — |

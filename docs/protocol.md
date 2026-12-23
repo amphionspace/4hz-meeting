@@ -6,7 +6,7 @@ This page lists what a client must get right when talking to the 4Hz multi-speak
 
 ## Android realtime protocol (Solution service)
 
-The default address is `wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime`. Production builds pass `-Pmeeting.ENV=production`, which switches the host to `solution.fourhz.cn`. A custom address set with `meeting.STREAM_URL` takes precedence; addresses ending in the same realtime path use this protocol.
+The default address is production, `wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime`. Pass `-Pmeeting.ENV=preview` or `test` to build against `solution.preview.fourhz.cn` or `solution.test.fourhz.cn`. A custom address set with `meeting.STREAM_URL` takes precedence; addresses ending in the same realtime path use this protocol.
 
 - The first text frame sends `start` with `api_key`, `sample_rate: 16000`, and the low-latency and long-session options.
 - After `ready`, send PCM16LE audio. Whether to send known speakers depends on the capabilities returned in `ready`.
