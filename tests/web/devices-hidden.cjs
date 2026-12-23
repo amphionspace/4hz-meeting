@@ -1,13 +1,15 @@
-// 设备管理默认关闭：设置里看不到「设备管理」入口；注入 window.fourhzDevices = true 后才出现。
+// 设备管理是可选功能：默认值见 DEFAULT_ON（与 web/core/client-profile.js 一致）；壳注入 window.fourhzDevices 时按注入的显示或隐藏入口。
+const DEFAULT_ON = false;
 const assert = require('assert');
 const { chromium } = require('playwright');
 
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH});
   try {
-    for (const on of [false, true]) {
+    for (const asked of [undefined, false, true]) {
+      const on = asked ?? DEFAULT_ON;
       const page = await browser.newPage();
-      if (on) await page.addInitScript(() => { window.fourhzDevices = true; });
+      if (asked !== undefined) await page.addInitScript(value => { window.fourhzDevices = value; }, asked);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(process.env.APP_URL + '/?client=desktop');
