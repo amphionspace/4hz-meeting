@@ -3,6 +3,8 @@
 // 正常结束时把各块拼成完整音频，和正式录音在同一个事务里写入、删掉草稿。下次打开时，没人在录的草稿自动恢复成录音。
 (function(root){
   const STORES=['drafts','draftChunks'];
+  // 界面文字：页面里有 t()（web/core/i18n.js）就按当前语言取，否则（单独加载时）用中文原文。
+  const tr=(zh,vars)=>typeof root.t==='function'?root.t(zh,vars):zh.replace(/\{(\w+)\}/g,(all,name)=>vars&&name in vars?String(vars[name]):all);
   const request=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
   const done=tx=>new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||new Error('保存失败'));});
   // 本地库第 2 版：加草稿表和音频块表（键为 [录音 id, 序号]）。
@@ -78,10 +80,10 @@
     for(const d of await orphans(db,activeId)){
       const audio=await assemble(db,d.id,d.mimeType);
       if(!audio.size){await discard(db,d.id);continue;}
-      const at=Math.max(0,Math.round((d.duration||0)/1000)),clock=`${Math.floor(at/60)} 分 ${at%60} 秒`;
-      const item={id:d.id,name:`${d.name||'录音'}（已恢复）`,created:d.created,duration:d.duration||0,audio,speakerNames:d.speakerNames||{},
+      const at=Math.max(0,Math.round((d.duration||0)/1000)),clock=tr('{m} 分 {s} 秒',{m:Math.floor(at/60),s:at%60});
+      const item={id:d.id,name:tr('{name}（已恢复）',{name:d.name||tr('录音')}),created:d.created,duration:d.duration||0,audio,speakerNames:d.speakerNames||{},
         transcript:d.transcript||'',segments:d.segments||[],turns:d.turns||[],recovered:true,
-        transcriptStatus:d.transcribing?`录音意外中断，已恢复到 ${clock}；转写到中断时为止。`:`录音意外中断，已恢复到 ${clock}。`};
+        transcriptStatus:d.transcribing?tr('录音意外中断，已恢复到 {clock}；转写到中断时为止。',{clock}):tr('录音意外中断，已恢复到 {clock}。',{clock})};
       await commit(db,item,d.id);out.push(item);
     }
     return out;

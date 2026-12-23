@@ -11,10 +11,31 @@ import wave
 from urllib.parse import urlsplit
 from session_base import Session as BaseSession, Sessions
 
-# 多人会议转写服务（speaker-enroll）的流式地址；自建或换环境时用 FOURHZ_STREAM_URL 覆盖。
-ENDPOINT = os.environ.get('FOURHZ_STREAM_URL', 'wss://playground.amphion.top/speaker-enroll/v1/stream?sample_rate=16000')
+# 多人会议转写服务：按地区选正式服务（中国大陆 / 海外），或自建服务的地址。两个地区的 Key 分开保存。
+REALTIME_PATH = '/v1/multi-speaker-separation/realtime'
+REGIONS = {'cn': 'wss://solution.fourhz.cn' + REALTIME_PATH, 'global': 'wss://solution.fourhz.ai' + REALTIME_PATH}
+# 启动时用 FOURHZ_STREAM_URL 指定的地址视为自建服务，优先于保存的地区。
+ENV_URL = os.environ.get('FOURHZ_STREAM_URL', '').strip()
+ENDPOINT = REGIONS['cn']
+REALTIME = True
 
-REALTIME = urlsplit(ENDPOINT).path.rstrip('/').endswith('/v1/multi-speaker-separation/realtime')
+
+def is_realtime(endpoint):
+    return urlsplit(endpoint).path.rstrip('/').endswith(REALTIME_PATH)
+
+
+def use(endpoint):
+    """切换当前使用的服务地址（只在没有进行中的会话时调用）。"""
+    global ENDPOINT, REALTIME
+    ENDPOINT, REALTIME = endpoint, is_realtime(endpoint)
+
+
+def allowed_url(url):
+    """自建服务地址：wss、有主机名、不带账号和片段。"""
+    if not isinstance(url, str) or len(url) > 500:
+        return False
+    parts = urlsplit(url.strip())
+    return parts.scheme == 'wss' and bool(parts.hostname) and not parts.username and not parts.password and not parts.fragment
 
 # Bandwidth without changing a sample (speaker-enroll docs/API.md 连接): audio frames up as FLAC (about half the bytes),
 # enrollment audio down as FLAC, and a recognized known person's own audio not sent back. The page sees what it always
@@ -538,6 +559,11 @@ class StreamSessions(Sessions):
         session.abort()
         with self.lock:
             self.items.pop(ident, None)
+
+    def busy(self):
+        """还有会话在和转写服务通信（这时不能切换服务地区）。"""
+        with self.lock:
+            return any(not s.finished.is_set() and not s.aborted.is_set() for s in self.items.values())
 
     def start(self, key, known=None, llm=None, speaker_limit=None):
         import secrets

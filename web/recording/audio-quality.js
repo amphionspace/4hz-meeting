@@ -21,9 +21,9 @@
   }
   // 单段音频（登记声纹、手动添加人物）：听不出说话声才拦下；噪声大、爆音只提示，照常登记。
   function review(stats,minSpeech=1.5){
-    if(stats.speechSeconds<minSpeech)return {block:noisy(stats)?'背景噪声太大，说话声几乎被盖住了，请到安静的地方重新录一段。':`没有听到足够的说话声（不到 ${minSpeech} 秒），请靠近麦克风重新录一段，或换一段单人语音。`};
-    if(noisy(stats))return {hint:'背景噪声较大，识别这个人可能不准；建议到安静的地方重录一段。'};
-    if(stats.clipped>0.001)return {hint:'声音过大出现了爆音，建议离麦克风远一点重录一段。'};
+    if(stats.speechSeconds<minSpeech)return {block:noisy(stats)?t('背景噪声太大，说话声几乎被盖住了，请到安静的地方重新录一段。'):t('没有听到足够的说话声（不到 {n} 秒），请靠近麦克风重新录一段，或换一段单人语音。',{n:minSpeech})};
+    if(noisy(stats))return {hint:t('背景噪声较大，识别这个人可能不准；建议到安静的地方重录一段。')};
+    if(stats.clipped>0.001)return {hint:t('声音过大出现了爆音，建议离麦克风远一点重录一段。')};
     return {};
   }
   // 会议实时流：每 100 毫秒喂一帧 16 kHz s16le PCM。只提醒不拦截（丢帧会让服务端的时间轴错位）；每种问题一场会议只提醒一次。
@@ -35,8 +35,8 @@
       for(let i=0;i+FRAME<=x.length;i+=FRAME){let e=0;for(let k=i;k<i+FRAME;k++){const v=x[k]/32768;e+=v*v;if(x[k]>=32767||x[k]<=-32768)this.clipped++;}this.silent=db(e/FRAME)<-90?this.silent+1:0;}
       if(++this.frames%10)return; // 每秒评估一次
       this.clipSeconds.push(this.clipped);this.clipped=0;if(this.clipSeconds.length>10)this.clipSeconds.shift();
-      if(this.silent>=500)this.warn('silent','已经 10 秒没有收到麦克风的声音，请检查麦克风是否被静音或拔掉；没有声音就没法认出说话的人。');
-      if(this.clipSeconds.filter(n=>n>=32).length>=3)this.warn('clipping','声音过大出现了爆音，请离麦克风远一点，或在系统设置里调低输入音量。');
+      if(this.silent>=500)this.warn('silent',t('已经 10 秒没有收到麦克风的声音，请检查麦克风是否被静音或拔掉；没有声音就没法认出说话的人。'));
+      if(this.clipSeconds.filter(n=>n>=32).length>=3)this.warn('clipping',t('声音过大出现了爆音，请离麦克风远一点，或在系统设置里调低输入音量。'));
     }
     // 原生采样率下 8–12 kHz 的能量：系统通话处理和蓝牙耳机的通话模式都会把它截掉（词间也常被压成静音）。
     // low/high：同一时刻 300–4000 Hz 与 8–12 kHz 的功率（线性）。只统计有人说话的时刻，每 5 秒说话算一个比值，取前 6 个的中位数判断一次。
@@ -48,7 +48,7 @@
       b.windows.push(db(b.hi)-db(b.lo));b.lo=b.hi=b.ticks=0;
       if(b.windows.length<6)return;
       const s=[...b.windows].sort((x,y)=>x-y);
-      if((s[2]+s[3])/2<-30)this.warn('band','录音的高频被截掉了，像是经过了系统的通话处理或蓝牙耳机的通话模式，自动注册的声音会变差；用蓝牙耳机的话请改用电脑或外接麦克风。');
+      if((s[2]+s[3])/2<-30)this.warn('band',t('录音的高频被截掉了，像是经过了系统的通话处理或蓝牙耳机的通话模式，自动注册的声音会变差；用蓝牙耳机的话请改用电脑或外接麦克风。'));
     }
     // 在会议的 AudioContext 上挂一个频谱分析，每 250 毫秒取一次；原生采样率太低（看不到 8 kHz 以上）时不检查。返回停止函数。
     listen(context,source){

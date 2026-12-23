@@ -20,15 +20,15 @@ class MeetingTranscriber extends Transcriber {
     const controller=timeout&&typeof AbortController!=='undefined'?new AbortController():null,timer=controller?setTimeout(()=>controller.abort(),timeout):null;
     let response;
     try{response=await fetch('/api/speaker-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,...extra}),signal:controller?.signal});}
-    catch(e){throw new Error(action==='start'?'无法开始多人会议转写，请检查网络和服务配置。':'多人会议服务请求失败，请检查网络和服务配置；原音频仍会保存。');}
+    catch(e){throw new Error(action==='start'?t('无法开始多人会议转写，请检查网络和服务配置。'):t('多人会议服务请求失败，请检查网络和服务配置；原音频仍会保存。'));}
     finally{if(timer)clearTimeout(timer);}
     if (!response.ok) {
       const error = new Error(action === 'start'
-        ? '无法开始多人会议转写，请检查网络和服务配置。'
-        : '多人会议服务请求失败，请检查网络和服务配置；原音频仍会保存。');
+        ? t('无法开始多人会议转写，请检查网络和服务配置。')
+        : t('多人会议服务请求失败，请检查网络和服务配置；原音频仍会保存。'));
       if (action === 'chunk' && response.status === 429) error.code='audio_backpressure';
       if (action === 'start' && response.status === 503) {
-        error.message = '多人会议尚未配置。也可以关闭实时转写，仅录制原音。';
+        error.message = t('多人会议尚未配置。也可以关闭实时转写，仅录制原音。');
         error.code = 'meeting_key_missing';
       }
       throw error;
@@ -43,7 +43,7 @@ class MeetingTranscriber extends Transcriber {
     const people=[...this.pastRoster,...this.roster].filter((s,i,all)=>all.findIndex(o=>o.id===s.id)===i&&!this.mergedAway?.has(s.id));
     people.sort((a,b)=>Number(this.short(a.id))-Number(this.short(b.id)));
     // 也不能和别人的默认名（青竹、远山…）重名：会上大家常提到「远山」，被认成某人的名字后就会出现两个远山。
-    const isDefault=other=>other.id!==id&&!this.autoName(other.id)&&window.formatSpeakerLabel?.(this.short(other.id))===named;
+    const isDefault=other=>other.id!==id&&!this.autoName(other.id)&&(window.formatSpeakerLabel?.(this.short(other.id))===named||window.storedSpeakerLabel?.(this.short(other.id))===named);
     if(people.some(isDefault))return '';
     return people.find(s=>this.autoName(s.id)===named)?.id===id?named:'';
   }
@@ -213,20 +213,20 @@ class MeetingTranscriber extends Transcriber {
   }
   // 多音轨视图用：MOSS 每段给出的逐人起止时间（秒）；只保留有文字的人。
   laneTurns(){const shown=new Set(this.captionSegments().map(s=>s.speaker));return this.turnList.map(t=>({speaker:this.short(t.speaker),start:t.start,end:t.end})).filter(t=>shown.has(t.speaker));}
-  text(){return this.segments().map(s=>s.speaker?`${s.speakerName||formatSpeakerLabel(s.speaker)}：${s.text}`:s.text).join('\n');}
+  text(){return this.segments().map(s=>s.speaker?`${s.speakerName||storedSpeakerLabel(s.speaker)}：${s.text}`:s.text).join('\n');}
   // 服务端说明了每句话为什么没能用来攒注册音频（segment.turns[].note）。还没注册好的人最近 6 句里有 4 句是同一原因时，提醒一次怎么办。
   // 只看认得出是谁的话：认不出是谁的多是远处别人的声音或噪声。用服务端日志里 149 场会议模拟这个规则，太吵约 2 场、太短约 15 场会提醒。
   // 例外：一个人都还没认出来时句子全都没署名，上面的规则永远不提醒，看起来就是「一直不分人」（车里、嘈杂现场）。
   // 这时只看「太吵」：最近 6 句没署名的话里有 4 句太吵就提醒一次。按服务端日志 684 场会议模拟，约 26 场会提醒，其中 17 场整场都没认出人。
   noteHints(turns){
-    const why={noisy:['说话声音太小或背景太吵','请 TA 靠近麦克风，或换到安静的地方'],overlap:['常和别人同时说话','请大家轮流发言'],short:['每次只说一两个字','可以请 TA 多说几句，比如做个自我介绍']};
+    const why={noisy:'「{name}」说话声音太小或背景太吵，还攒不够 TA 的注册音频：请 TA 靠近麦克风，或换到安静的地方。',overlap:'「{name}」常和别人同时说话，还攒不够 TA 的注册音频：请大家轮流发言。',short:'「{name}」每次只说一两个字，还攒不够 TA 的注册音频：可以请 TA 多说几句，比如做个自我介绍。'};
     for(const turn of turns){
       const s=this.roster.find(s=>s.id===(turn.speaker||turn.speaker_candidate));
       if(!s&&!this.roster.some(p=>p.enrolled)){
         const recent=[...(this.turnNotes.get('')||[]),turn.note??null].slice(-6);this.turnNotes.set('',recent);
         if(recent.filter(n=>n==='noisy').length<4||this.hinted.has(':noisy')||!this.active||!this.ok)continue;
         this.hinted.add(':noisy');
-        this.onStatus('说话声音太小或背景太吵，还认不出是谁在说话：请靠近麦克风，或换到安静的地方。');
+        this.onStatus(t('说话声音太小或背景太吵，还认不出是谁在说话：请靠近麦克风，或换到安静的地方。'));
         continue;
       }
       if(!s||s.enrolled)continue;
@@ -234,7 +234,7 @@ class MeetingTranscriber extends Transcriber {
       const reason=Object.keys(why).find(r=>recent.filter(n=>n===r).length>=4);
       if(!reason||this.hinted.has(`${s.id}:${reason}`)||!this.active||!this.ok)continue;
       this.hinted.add(`${s.id}:${reason}`);
-      this.onStatus(`「${this.name(s.id)||formatSpeakerLabel(this.short(s.id))}」${why[reason][0]}，还攒不够 TA 的注册音频：${why[reason][1]}。`);
+      this.onStatus(t(why[reason],{name:this.name(s.id)||formatSpeakerLabel(this.short(s.id))}));
     }
   }
   // 之前会话里的人的编号（本场内唯一）。
@@ -298,7 +298,7 @@ class MeetingTranscriber extends Transcriber {
       for(const [id,row] of this.rows)if(!row.speaker?row.partial:!keep(row))this.rows.delete(id);
       this.plainRows.clear();
       this.turnList=this.turnList.filter(keep);
-      if(!this.limitAnnounced){this.limitAnnounced=true;this.onStatus(`本场只记录前 ${event.limit} 位说话人，其他人的发言不显示、不保存。`);}
+      if(!this.limitAnnounced){this.limitAnnounced=true;this.onStatus(t('本场只记录前 {n} 位说话人，其他人的发言不显示、不保存。',{n:event.limit}));}
       this.onText(this.text(),this.segments());return;
     }else if(event.type==='ready'){this.plain=event.plain_transcript===true;
       this.solution = event.solution === true;
@@ -315,8 +315,9 @@ class MeetingTranscriber extends Transcriber {
     }else if(event.type==='llm_error'){
       // 每失败一轮服务就发一次；同样的原因只提示一次。转写不受影响，下一轮会自动重试。
       const reason={http_status:`接口返回 ${event.status||'错误'}`,timeout:'请求超时',connection:'连接不上',bad_response:'返回格式不对'}[event.reason]||'请求失败';
-      if(this.llmError!==reason){this.llmError=reason;this.onStatus(`识别姓名用的大模型${reason}，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。`);}return;
-    }else if(event.type==='hotwords'){if(event.accepted?.length)this.onStatus(`已带入 ${event.accepted.length} 个全局热词。`);return;
+      const message={http_status:'识别姓名用的大模型接口返回 {status}，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。',timeout:'识别姓名用的大模型请求超时，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。',connection:'识别姓名用的大模型连接不上，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。',bad_response:'识别姓名用的大模型返回格式不对，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。'}[event.reason]||'识别姓名用的大模型请求失败，请检查「服务与密钥 → 大模型」的地址、模型和密钥；转写不受影响。';
+      if(this.llmError!==reason){this.llmError=reason;this.onStatus(t(message,{status:event.status||(globalThis.I18N?.en?'an error':'错误')}));}return;
+    }else if(event.type==='hotwords'){if(event.accepted?.length)this.onStatus(t('已带入 {n} 个全局热词。',{n:event.accepted.length}));return;
     }else if(event.type==='known_speakers'){this.knownLoadingUntil=0;return;
     }else if(event.type==='partial'){
       // 注册前没有按人的实时结果，用 MOSS 的中间结果先出字；该段的 segment 或按人转写到达后替换。
@@ -364,8 +365,8 @@ class MeetingTranscriber extends Transcriber {
     }
     // gateway_closed：服务端识别网关中途出错，发完已有结果后关闭这场会话，之后的音频不再处理：停止推送，已出的文字保留。
     // gateway_closed：服务端识别网关中途出错，发完已有结果后关闭这场会话；连接断了也一样。已出的文字保留，重开一个会话接着转写。
-    else if(event.type==='error'&&(event.code==='gateway_closed'||event.fatal)){if(this.stopping){this.ok=false;this.onStatus(event.message||'多人会议服务出错；原音频仍会保存');}else this.lost();return;}
-    else if(event.type==='error'){if(String(event.message||'').startsWith('known_speakers'))this.knownLoadingUntil=0;this.onStatus(event.message||'多人会议服务出错；原音频仍会保存');return;}
+    else if(event.type==='error'&&(event.code==='gateway_closed'||event.fatal)){if(this.stopping){this.ok=false;this.onStatus(event.message||t('多人会议服务出错；原音频仍会保存'));}else this.lost();return;}
+    else if(event.type==='error'){if(String(event.message||'').startsWith('known_speakers'))this.knownLoadingUntil=0;this.onStatus(event.message||t('多人会议服务出错；原音频仍会保存'));return;}
     else return;
     this.onText(this.text(),this.segments(true));
     if(event.type==='transcript'||event.type==='transcript_edit')this.scheduleNames();
@@ -388,10 +389,10 @@ class MeetingTranscriber extends Transcriber {
       for(const p of named)this.llmNames.set(ids.get(p.speaker),p);
       if(named.length){
         this.onText(this.text(),this.segments(true));
-        this.onStatus(`已从发言认出：${named.map(p=>`${formatSpeakerLabel(p.speaker)} 是「${p.name}」`).join('，')}。`);
+        this.onStatus(t('已从发言认出：{list}。',{list:named.map(p=>t('{speaker} 是「{name}」',{speaker:formatSpeakerLabel(p.speaker),name:p.name})).join(t('，'))}));
         if(this.active&&this.session){const list=[...new Set([...named.map(p=>p.name),...(this.sentHotwords||[])])].slice(0,30);this.request('hotwords',{hotwords:list}).then(()=>{this.sentHotwords=list;}).catch(()=>{});}
       }
-    }catch(e){if(++this.nameFails>=3)this.onStatus('用大模型识别姓名连续失败，本场会议不再尝试；转写不受影响。');}
+    }catch(e){if(++this.nameFails>=3)this.onStatus(t('用大模型识别姓名连续失败，本场会议不再尝试；转写不受影响。'));}
     finally{this.nameBusy=false;if(this.nameAgain){this.nameAgain=false;this.scheduleNames();}}
   }
   // 控制台「说话人」卡片上的「移除」：从名单拿到「已移除」里，之后服务端再列出也过滤；移除前的文字保留，之后他说的话不显示、不保存，
@@ -446,7 +447,7 @@ class MeetingTranscriber extends Transcriber {
     const current=id=>this.roster.some(s=>s.id===id);
     if(this.session&&this.connected&&current(from)&&current(into)){
       try{await this.request('merge',{from_speaker:from,into_speaker:into});}
-      catch{return {ok:false,reason:'服务暂时没有响应，没有合并，请稍后再试。'};}
+      catch{return {ok:false,reason:t('服务暂时没有响应，没有合并，请稍后再试。')};}
     }
     const keep=this.enrollments.get(into),ordinal=this.ordinals.get(from);
     this.alias.set(from,into);this.absorb(from,into);
@@ -515,11 +516,11 @@ class MeetingTranscriber extends Transcriber {
   }
   async start(stream){
     const started=await this.openSession();this.session=started.session;
-    if(started.llm==='none')this.onStatus('未设置大模型，本次会议不识别姓名和热词；可在「我的 → 服务与密钥 → 大模型」填写。');
-    else if(started.llm==='unreachable')this.onStatus('姓名识别需要公网可访问的 HTTPS 大模型地址，本机模型无法使用；本次会议不识别姓名和热词。');
+    if(started.llm==='none')this.onStatus(t('未设置大模型，本次会议不识别姓名和热词；可在「我的 → 服务与密钥 → 大模型」填写。'));
+    else if(started.llm==='unreachable')this.onStatus(t('姓名识别需要公网可访问的 HTTPS 大模型地址，本机模型无法使用；本次会议不识别姓名和热词。'));
     // 全局热词：对整场所有人生效，在送音频之前发。
     let hotwords=[];try{hotwords=window.meetingHotwords?.()||[];}catch(e){}
-    if(hotwords.length)await this.request('hotwords',{hotwords}).then(()=>{this.sentHotwords=hotwords;}).catch(()=>this.onStatus('全局热词发送失败，本次会议不使用。'));
+    if(hotwords.length)await this.request('hotwords',{hotwords}).then(()=>{this.sentHotwords=hotwords;}).catch(()=>this.onStatus(t('全局热词发送失败，本次会议不使用。')));
     try{
       this.context=new AudioContext();await this.context.audioWorklet.addModule('/recording/pcm-worklet.js');
       this.source=this.context.createMediaStreamSource(stream);this.node=new AudioWorkletNode(this.context,'pcm-capture');
@@ -545,11 +546,11 @@ class MeetingTranscriber extends Transcriber {
     if(paused){this.lastFrameAt=Date.now();return;}
     if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')this.context.resume().catch(()=>{});
     const silentFor=Date.now()-this.lastFrameAt;
-    if(silentFor>6000&&!this.noAudioNoted){this.noAudioNoted=true;this.onStatus('转写这几秒没收到声音，正在检查麦克风；录音时间不会中断。');window.micGuard?.check?.();}
-    if(silentFor<1500&&this.noAudioNoted){this.noAudioNoted=false;this.onStatus('转写重新收到声音了。');}
+    if(silentFor>6000&&!this.noAudioNoted){this.noAudioNoted=true;this.onStatus(t('转写这几秒没收到声音，正在检查麦克风；录音时间不会中断。'));window.micGuard?.check?.();}
+    if(silentFor<1500&&this.noAudioNoted){this.noAudioNoted=false;this.onStatus(t('转写重新收到声音了。'));}
     if(!this.noSpeechNoted&&this.audioSeconds>180&&!this.segments().some(part=>String(part.text||'').trim())){
       this.noSpeechNoted=true;
-      this.onStatus('已经录了 3 分钟，还没听到能识别的说话声：请靠近麦克风说话，或在「麦克风」里换一个离说话人近的。');
+      this.onStatus(t('已经录了 3 分钟，还没听到能识别的说话声：请靠近麦克风说话，或在「麦克风」里换一个离说话人近的。'));
     }
   }
   // 每 0.1 秒一块音频先进待发队列，按顺序发。积压按音频时长计（PCM 32 kB/s），最多留 BACKLOG 秒；更早的丢掉，记进「没有文字」的时长。
@@ -561,7 +562,7 @@ class MeetingTranscriber extends Transcriber {
     this.outbox.push({data,pos});this.outboxBytes+=data.byteLength;
     while(this.outboxBytes>MeetingTranscriber.BACKLOG*32000){const lost=this.outbox.shift();this.outboxBytes-=lost.data.byteLength;this.lostSeconds+=lost.data.byteLength/32000;}
     if(this.connected&&!this.stopping&&this.outbox.length>1&&Date.now()-this.progressAt>MeetingTranscriber.STALL){this.lost();return;}
-    if(this.connected&&!this.lagging&&this.outboxBytes>=2*32000){this.lagging=true;this.onStatus(Date.now()<this.knownLoadingUntil?'正在带回之前已注册的人，转写稍后跟上。':'网络较慢，正在补送音频，转写可能稍有延迟。');}
+    if(this.connected&&!this.lagging&&this.outboxBytes>=2*32000){this.lagging=true;this.onStatus(Date.now()<this.knownLoadingUntil?t('正在带回之前已注册的人，转写稍后跟上。'):t('网络较慢，正在补送音频，转写可能稍有延迟。'));}
     this.pump();
   }
   async pump(){
@@ -593,7 +594,7 @@ class MeetingTranscriber extends Transcriber {
         // 补发积压时限速到实时的 2 倍：服务端要求按真实节奏推送，识别网关只能缓冲约 2 秒音频、满 2 秒就断开会话，
         // 一股脑补发会把它冲断，断了又重连、又补发（见 speaker-enroll docs/deployment.md「网关依赖」）。
         if(this.outbox.length){const wait=bytes/32000*1000/MeetingTranscriber.CATCHUP-(Date.now()-sentAt);if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));}
-        if(this.lagging&&!this.outbox.length&&this.active){this.lagging=false;this.onStatus('音频已补送，正在继续转写。');}
+        if(this.lagging&&!this.outbox.length&&this.active){this.lagging=false;this.onStatus(t('音频已补送，正在继续转写。'));}
       }
     }catch(e){if(this.session===session){if(this.stopping)this.ok=false;else this.lost();}}
     finally{this.pumping=false;if(this.connected&&this.session!==session&&this.outbox.length)this.pump();}
@@ -609,7 +610,7 @@ class MeetingTranscriber extends Transcriber {
     // 旧会话直接丢弃（abort）而不是等它收尾：收尾要等服务端最多 3 分钟，期间一直占着本机最多 4 个的会话名额。
     const old=this.session;this.session=null;if(old)this.request('abort',{},{session:old,timeout:5000}).catch(()=>{});
     this.retrying=true;
-    this.onStatus('转写连接中断，正在重新连接；录音不受影响。');
+    this.onStatus(t('转写连接中断，正在重新连接；录音不受影响。'));
     this.scheduleReconnect();
   }
   scheduleReconnect(){
@@ -627,13 +628,19 @@ class MeetingTranscriber extends Transcriber {
     this.connected=true;this.active=true;this.retrying=false;this.progressAt=Date.now();
     this.polling=this.poll(this.session);this.pump();
     const dropped=Math.round(this.lostSeconds-this.lostBefore);
-    this.onStatus(dropped>0?`转写已恢复；中断期间约 ${dropped} 秒的话没有文字，原音频完整保存。`:'转写已恢复。');
+    this.onStatus(dropped>0?t('转写已恢复；中断期间约 {n} 秒的话没有文字，原音频完整保存。',{n:dropped}):t('转写已恢复。'));
   }
   // 录音详情里的转写状态：断开过就写明，不假装完整。
   gapNote(){
     if(!this.gaps)return '';
     const lost=Math.round(this.lostSeconds),tail=this.connected?'':'结束时仍在重新连接，最后一段没有文字；';
     return `转写中途断开 ${this.gaps} 次，已自动接上；${tail}${lost>0?`共约 ${lost} 秒没有文字。`:'断开前后的几句可能不全。'}`;
+  }
+  // gapNote() 存进录音的是中文；显示时用这个换成当前界面语言（认不出的原样交给 t）。
+  static gapNoteText(note){
+    const m=/^转写中途断开 (\d+) 次，已自动接上；(结束时仍在重新连接，最后一段没有文字；)?(?:共约 (\d+) 秒没有文字。|断开前后的几句可能不全。)$/.exec(String(note||''));
+    if(!m)return t(String(note||''));
+    return t('转写中途断开 {n} 次，已自动接上；',{n:m[1]})+(m[2]?t('结束时仍在重新连接，最后一段没有文字；'):'')+(m[3]?t('共约 {n} 秒没有文字。',{n:m[3]}):t('断开前后的几句可能不全。'));
   }
   async stop(){
     this.stopping=true;clearInterval(this.watch);clearTimeout(this.retryTimer);this.stopSpectrum?.();clearTimeout(this.nameTimer);
