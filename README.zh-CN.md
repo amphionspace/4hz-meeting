@@ -328,10 +328,6 @@ cd android && ./gradlew testDebugUnitTest         # 安卓
 | [docs/device-architecture.md](docs/device-architecture.md) | 设备层、AI PEN 协议实测、模拟背贴 |
 | [docs/android-design.md](docs/android-design.md) | 安卓交互设计 |
 
-## 获取 API Key
-
-转写服务由 Amphion 托管。请前往[国内站（fourhz.cn）](https://fourhz.cn)或[海外站（fourhz.ai）](https://fourhz.ai)获取 API Key。Key 不要写进代码、提交到仓库或放进网页。
-
 ## 参与贡献
 
 欢迎提 Issue 和 Pull Request，中英文都可以。

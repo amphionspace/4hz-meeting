@@ -327,10 +327,6 @@ cd android && ./gradlew testDebugUnitTest         # Android
 | [docs/device-architecture.md](docs/device-architecture.md) | Device layer, AI PEN protocol findings, simulated recorder (Chinese) |
 | [docs/android-design.md](docs/android-design.md) | Android interaction design (Chinese) |
 
-## Getting an API key
-
-The transcription service is hosted by Amphion. Get an API key from [fourhz.cn (China)](https://fourhz.cn) or [fourhz.ai (Overseas)](https://fourhz.ai). Never put keys in code, commits or web pages.
-
 ## Contributing
 
 Issues and pull requests are welcome, in English or Chinese.
