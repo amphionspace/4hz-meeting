@@ -257,7 +257,7 @@ class KnownBatchesTest(unittest.TestCase):
 
 class KnownSpeakersTest(unittest.TestCase):
     def test_known_speakers_sent_before_audio(self):
-        known = speaker_stream.known_message([{'id': 'u-1', 'name': '余铭栋', 'hotwords': ['蓉城'], 'audio': 'UklGRg=='}])
+        known = speaker_stream.known_message([{'id': 'u-1', 'name': '王凯', 'hotwords': ['蓉城'], 'audio': 'UklGRg=='}])
         ws = Socket()
         session = speaker_stream.Session('secret', lambda key: ws, start_worker=False, known=known)
         session.append(base64.b64encode(b'\0\0' * 1600).decode())
@@ -270,7 +270,7 @@ class KnownSpeakersTest(unittest.TestCase):
         self.assertEqual(ws.sent[1], b'\0\0' * 1600)
     def test_llm_sent_first_before_known_and_audio(self):
         llm = speaker_stream.llm_message('https://llm.example.com/compatible-mode/v1/', 'example-model', 'sk-test')
-        known = speaker_stream.known_message([{'id': 'u-1', 'name': '余铭栋', 'hotwords': [], 'audio': 'UklGRg=='}])
+        known = speaker_stream.known_message([{'id': 'u-1', 'name': '王凯', 'hotwords': [], 'audio': 'UklGRg=='}])
         ws = Socket()
         session = speaker_stream.Session('secret', lambda key: ws, start_worker=False, known=known, llm=llm)
         session.append(base64.b64encode(b'\0\0' * 1600).decode())

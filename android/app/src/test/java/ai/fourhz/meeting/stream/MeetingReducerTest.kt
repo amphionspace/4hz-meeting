@@ -83,11 +83,11 @@ class MeetingReducerTest {
         val r = MeetingReducer()
         r.feed(speakers(spk("a", true)),
             """{"type":"transcript","speaker":"a","segment":1,"start":0.0,"text":"我是余明栋"}""",
-            """{"type":"transcript_edit","speaker":"a","segment":1,"text":"我是余铭栋"}""",
+            """{"type":"transcript_edit","speaker":"a","segment":1,"text":"我是王凯"}""",
             """{"type":"target_failure","speaker":"a","segment":2,"start":4.0,"end":6.0}""",
             """{"type":"error","code":"gateway_closed","message":"x"}""")
         val snap = r.snapshot()
-        assertEquals("我是余铭栋", snap.lines[0].text)
+        assertEquals("我是王凯", snap.lines[0].text)
         assertTrue(snap.lines[1].failed)
         assertTrue(snap.gatewayClosed)
     }

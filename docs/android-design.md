@@ -2,7 +2,7 @@
 
 > 原生 Kotlin + Jetpack Compose（Material 3），用 OkHttp WebSocket 直连 speaker-enroll 流式服务，不经过本机中转、不用 WebView。
 > 协议以服务端 `/v1/docs` 为准；事件处理规则沿用网页版 `meeting-transcriber.js`（见 `MEETING_GUIDE.md` 第 5 节）。
-> 实现状态见 [PLAN.md 第 6 节](PLAN.md)。与本稿的差异：会后核对页简化为「有名字的人自动记住 + 详情页长按说话人起名」；「重新转写」生成新的一场；存储用 JSON + wav 文件。
+> 实现状态见仓库根目录的 `CHANGELOG.md`。与本稿的差异：会后核对页简化为「有名字的人自动记住 + 详情页长按说话人起名」；「重新转写」生成新的一场；存储用 JSON + wav 文件。
 > **已下线（2026-12-21）**：本稿中的「人物」页、人物记忆、跨会议认人、疑似确认、会后核对说话人去向和自动认名字已随「人物识别」下线，相关章节只作历史记录；声纹管理保留，见 [ui-redesign.md](ui-redesign.md) 3.1。
 > 原则：转写占主要空间；录音状态固定可见；每个入口都能走通；状态用文字 + 图标表达，不只靠颜色；界面不出现 MOSS、AmphionASR、端/云、session、错误码原文等实现细节。
 
