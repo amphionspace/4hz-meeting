@@ -152,7 +152,7 @@ fun SettingsScreen(app: MeetingApp, modifier: Modifier, onStart: () -> Unit, onB
                 SettingsPage.CHANGELOG -> ChangelogPage()
             }
         }
-        if (page == null) MeetingBar(true, onStart, onBack, ai.fourhz.meeting.ui.device.recordingSource(app))
+        if (page == null) MeetingBar(true, onStart, onBack, if (BuildConfig.DEVICES) ai.fourhz.meeting.ui.device.recordingSource(app) else null)
     }
 }
 
@@ -178,11 +178,13 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
         val hotwordCount = remember(version) { s.hotwords.size }
         SettingRow(Icons.Outlined.Mic, stringResource(R.string.settings_recording_hotwords),
             inputLabel + " · " + pluralStringResource(R.plurals.settings_hotwords_count, hotwordCount, hotwordCount)) { open(SettingsPage.RECORDING) }
-        RowDivider()
-        val device by app.devices.state.collectAsState()
-        SettingRow(Icons.Outlined.Bluetooth, stringResource(R.string.settings_page_devices),
-            device.device?.label ?: device.known.singleOrNull()?.label ?: stringResource(R.string.settings_devices_hint),
-            value = device.connectionText, valueTone = if (device.connected) Tone.OK else null) { open(SettingsPage.PEN) }
+        if (BuildConfig.DEVICES) {
+            RowDivider()
+            val device by app.devices.state.collectAsState()
+            SettingRow(Icons.Outlined.Bluetooth, stringResource(R.string.settings_page_devices),
+                device.device?.label ?: device.known.singleOrNull()?.label ?: stringResource(R.string.settings_devices_hint),
+                value = device.connectionText, valueTone = if (device.connected) Tone.OK else null) { open(SettingsPage.PEN) }
+        }
     }
     SettingsGroup(stringResource(R.string.settings_group_ai)) {
         SettingRow(Icons.Outlined.SmartToy, stringResource(R.string.settings_page_models),
@@ -271,17 +273,18 @@ private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
     var clearing by remember { mutableStateOf(false) }
     SettingsGroup(stringResource(R.string.settings_privacy_where)) { Column(Modifier.padding(16.dp)) { PrivacyText() } }
     SettingsGroup {
-        SettingRow(Icons.Outlined.DeleteForever, stringResource(R.string.settings_clear_all), stringResource(R.string.settings_clear_all_hint), titleTone = Tone.ERROR) { clearing = true }
+        SettingRow(Icons.Outlined.DeleteForever, stringResource(R.string.settings_clear_all), stringResource(if (BuildConfig.DEVICES) R.string.settings_clear_all_hint else R.string.settings_clear_all_hint_plain), titleTone = Tone.ERROR) { clearing = true }
     }
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text(stringResource(R.string.settings_clear_title)) },
-        text = { Text(stringResource(R.string.settings_clear_text)) },
+        text = { Text(stringResource(if (BuildConfig.DEVICES) R.string.settings_clear_text else R.string.settings_clear_text_plain)) },
         confirmButton = { TextButton({
             val s = app.settings
             app.store.list().forEach { app.store.delete(it.id) }
             // 老版本「人物识别」存下的声音（people/），功能已下线，一并删掉
             java.io.File(app.filesDir, "people").deleteRecursively()
-            // 背贴：忘记设备、同步记录和待转写的副本（背贴上的录音不受影响）
-            app.penMeetings.reset(); app.devices.reset()
+            // 背贴：忘记设备、清同步记录和取回的副本。设备功能关闭时只清本机存储，不碰蓝牙
+            app.penMeetings.reset()
+            if (BuildConfig.DEVICES) app.devices.reset() else ai.fourhz.meeting.device.DeviceStore(app).clear()
             s.clearConnection(); s.models = emptyList(); s.customTemplates = emptyList(); s.summaryAuto = false
             clearing = false; onCleared()
         }) { Text(stringResource(R.string.settings_clear), color = MaterialTheme.colorScheme.error) } },

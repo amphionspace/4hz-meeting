@@ -1,5 +1,7 @@
 package ai.fourhz.meeting.ui
 
+import ai.fourhz.meeting.BuildConfig
+
 import androidx.compose.ui.res.stringResource
 import ai.fourhz.meeting.R
 import ai.fourhz.meeting.MeetingApp
@@ -79,8 +81,9 @@ fun AppRoot(app: MeetingApp) {
         if (uri != null) ask = Ask.ConfirmImport(uri, displayName(context, uri), retranscribe = false)
     }
 
-    val pen by app.penMeetings.state.collectAsState()
-    val device by app.devices.state.collectAsState()
+    // 设备功能关闭时不创建设备层（不碰蓝牙），状态恒为空闲。
+    val pen = if (BuildConfig.DEVICES) app.penMeetings.state.collectAsState().value else ai.fourhz.meeting.service.PenMeetingState()
+    val device = if (BuildConfig.DEVICES) app.devices.state.collectAsState().value else ai.fourhz.meeting.device.DeviceState()
 
     /** 用手机麦克风开会（原来的流程）。 */
     fun startPhoneMeeting() {
@@ -93,6 +96,7 @@ fun AppRoot(app: MeetingApp) {
 
     /** 开始会议：背贴连着就用背贴录（不需要麦克风权限、联网或已配置转写）；背贴在等唤醒就提示按键；否则用手机。 */
     fun startMeeting() {
+        if (!BuildConfig.DEVICES) return startPhoneMeeting()
         when (device.link) {
             is ai.fourhz.meeting.device.Link.Connected -> {
                 if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -110,7 +114,7 @@ fun AppRoot(app: MeetingApp) {
 
     if (live.phase != Phase.IDLE) {
         if (live.imported) ImportScreen(live) else LiveScreen(live, app.settings.readySeconds, app.settings)
-    } else if (pen.showing) {
+    } else if (BuildConfig.DEVICES && pen.showing) {
         ai.fourhz.meeting.ui.device.PenMeetingScreen(app)
     } else when (val r = route) {
         Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }

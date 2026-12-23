@@ -39,7 +39,7 @@
     <string name="settings_privacy_hint">数据去向、清除本机数据</string>
     <string name="settings_about_hint">版本、更新记录、源码</string>
     <string name="settings_input_device">收音设备</string>
-    <string name="settings_input_device_hint">录音笔、领夹麦、录音背贴用 USB-C 连上后可以选</string>
+    <string name="settings_input_device_hint">录音笔、领夹麦等用 USB-C 连上后可以选</string>
     <string name="settings_keep_screen_on">录音时屏幕常亮</string>
     <string name="settings_keep_screen_on_hint">关掉后锁屏也会继续录音</string>
     <string name="settings_hotwords">热词</string>
@@ -194,4 +194,6 @@
     <plurals name="llm_choose_model_count">
         <item quantity="other">选择模型（%1$d 个）</item>
     </plurals>
+    <string name="settings_clear_all_hint_plain">会议、录音、总结、大模型和 Key</string>
+    <string name="settings_clear_text_plain">所有会议录音、文字、总结、大模型和 Key 都会删除，不能恢复。</string>
 </resources>

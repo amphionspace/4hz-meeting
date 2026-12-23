@@ -140,7 +140,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 @Composable
 fun PrivacyText() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (line in listOf(R.string.home_privacy_audio, R.string.home_privacy_llm, R.string.home_privacy_local, R.string.home_privacy_pen).map { stringResource(it) })
+        for (line in listOf(R.string.home_privacy_audio, R.string.home_privacy_llm, R.string.home_privacy_local).plus(if (BuildConfig.DEVICES) listOf(R.string.home_privacy_pen) else emptyList()).map { stringResource(it) })
             Text("· $line", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -341,7 +341,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.pageUrl)))
         }, icon = Icons.Outlined.NewReleases) }
         if (recovered > 0) Banner(pluralStringResource(R.plurals.home_recovered, recovered, recovered), stringResource(R.string.home_got_it), { recovered = 0; app.recovered = 0 })
-        ai.fourhz.meeting.ui.device.PenSyncBanners(app)
+        if (BuildConfig.DEVICES) ai.fourhz.meeting.ui.device.PenSyncBanners(app)
         Box(Modifier.weight(1f)) {
             if (loadFailed) EmptyState(Icons.Outlined.WarningAmber, stringResource(R.string.home_load_failed_title), stringResource(R.string.home_load_failed_detail), tone = Tone.ERROR) {
                 Button({ loadFailed = false; version++ }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.home_retry)) }
@@ -365,7 +365,7 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
                 }
             }
         }
-        MeetingBar(false, onStart, onSettings, ai.fourhz.meeting.ui.device.recordingSource(app))
+        MeetingBar(false, onStart, onSettings, if (BuildConfig.DEVICES) ai.fourhz.meeting.ui.device.recordingSource(app) else null)
     }
 
     renaming?.let { m -> RenameDialog(m.title, onDismiss = { renaming = null }) { title ->

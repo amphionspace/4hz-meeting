@@ -39,7 +39,7 @@
     <string name="settings_privacy_hint">Where data goes, clear data on this phone</string>
     <string name="settings_about_hint">Version, what\'s new, source code</string>
     <string name="settings_input_device">Input device</string>
-    <string name="settings_input_device_hint">Voice recorders, lavalier mics and AI PEN recorders can be selected after connecting via USB-C</string>
+    <string name="settings_input_device_hint">Voice recorders, lavalier mics and other USB-C mics can be selected once connected</string>
     <string name="settings_keep_screen_on">Keep screen on while recording</string>
     <string name="settings_keep_screen_on_hint">When off, recording continues with the screen locked</string>
     <string name="settings_hotwords">Hotwords</string>
@@ -197,4 +197,6 @@
         <item quantity="one">Choose model (%1$d)</item>
         <item quantity="other">Choose model (%1$d)</item>
     </plurals>
+    <string name="settings_clear_all_hint_plain">Meetings, recordings, summaries, AI models and keys</string>
+    <string name="settings_clear_text_plain">All meeting recordings, transcripts, summaries, AI models and keys will be deleted. This can\'t be undone.</string>
 </resources>

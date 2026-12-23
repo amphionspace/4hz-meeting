@@ -11,5 +11,7 @@
     || (window.matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
   const client = ['desktop', 'mobile'].includes(asked) ? asked : (touchPhone ? 'mobile' : 'desktop');
   document.documentElement.dataset.client = client;
-  window.fourhzProfile = {client};
+  // 录音背贴（设备管理）：可选功能，默认关闭；壳或测试可注入 window.fourhzDevices = true 打开。
+  const devices = typeof window.fourhzDevices === 'boolean' ? window.fourhzDevices : false;
+  window.fourhzProfile = {client, devices};
 })();

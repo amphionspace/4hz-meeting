@@ -37,8 +37,7 @@ This repository contains the **clients only**: an Android app and a web app with
 
 - **Transcripts by speaker.** Once someone has spoken about 2 seconds of clear speech, their words appear under their own label. Each sentence belongs to exactly one person.
 - **Voiceprints.** Enroll regular attendees once; after that they are shown by name in every meeting as soon as they speak. Naming a speaker in a meeting can add them to the library in the same step.
-- **Any microphone.** Phone microphone, USB recorders and lavalier mics, wired or Bluetooth headsets, or the AI PEN Bluetooth recorder.
-- **Recorder-first meetings.** With an AI PEN recorder connected, meetings are recorded on the recorder and fetched and transcribed automatically when they end.
+- **Any microphone.** Phone microphone, USB recorders and lavalier mics, or wired and Bluetooth headsets.
 - **Find what was said.** Search across every meeting, jump to the sentence and play exactly that part of the recording.
 - **Import recordings.** Existing audio files (m4a, mp3, wav, …) go through the same pipeline.
 - **Summaries with your own model.** Generate minutes, action items or briefs with any OpenAI-compatible model you configure, from built-in or custom templates.
@@ -51,7 +50,7 @@ This repository contains the **clients only**: an Android app and a web app with
 ┌────────────────────┐ PCM  ┌──────────────────────────────────────┐  WebSocket  ┌────────────────────────┐
 │ Phone microphone   │16 kHz│ Android app (connects directly)      │ ── audio ─▶ │ Speaker separation,    │
 │ USB / Bluetooth mic│ ───▶ │   or                                 │             │ voiceprint matching,   │
-│ AI PEN recorder    │      │ Browser ─▶ local server (holds key)  │ ◀─ events ─ │ per-speaker transcripts│
+│                    │      │ Browser ─▶ local server (holds key)  │ ◀─ events ─ │ per-speaker transcripts│
 │ Imported file      │      └──────────────────────────────────────┘             └────────────────────────┘
 └────────────────────┘                     │
                                            ▼
@@ -69,10 +68,10 @@ Protocol details for client developers: [docs/protocol.md](docs/protocol.md).
 
 | | Android app | Web app |
 |---|---|---|
-| Best for | Meetings in the room, external recorders, recording with the screen locked | Meetings at your computer, reviewing transcripts |
+| Best for | Meetings in the room, external microphones, recording with the screen locked | Meetings at your computer, reviewing transcripts |
 | How it runs | Install the APK; it talks to the service directly | Run a small Python server locally, open it in Chrome or Edge |
 | Where the key lives | On the phone, encrypted with Android Keystore | On the computer, in `~/.4hz-meeting/keys/` |
-| Audio input | Phone mic, USB devices, wired/Bluetooth headsets, AI PEN | Any microphone the computer recognizes |
+| Audio input | Phone mic, USB devices, wired/Bluetooth headsets | Any microphone the computer recognizes |
 
 **Android:** download the latest APK from [Releases](https://github.com/amphionspace/4hz-meeting/releases/latest), install it, enter your API key and tap **Start meeting**.
 
@@ -104,7 +103,7 @@ The interface language is under *Me → Language* (system default, 简体中文 
 
 ### Recording a meeting
 
-1. Tap **Start meeting**. The bar above the button says what will record: the phone or the AI PEN recorder.
+1. Tap **Start meeting**. Recording starts with the input device chosen in settings (the phone microphone by default).
 2. Labels *Speaker 1, 2, …* appear as each person is enrolled. You can rename a speaker for this meeting, or merge two labels that are the same person.
 3. Switch between **Conversation** (everything in time order) and **By person** (one page per person in portrait, one column per person in landscape). Speech that could not be attributed is kept under *Unconfirmed speaker*.
 4. **Speaking now.** The panel under the transcript shows the sentence still being spoken. Words appear as they are recognised, marked *Recognising* without a speaker. When the sentence is final it moves into the transcript with its speaker. Drafts the service withdraws fade out and are not kept.
@@ -115,26 +114,6 @@ The interface language is under *Me → Language* (system default, 简体中文 
 ### Audio input devices
 
 Connect a USB recorder, lavalier mic or headset, then choose it in *Me → Recording → Input device*. The choice is remembered. If the device disconnects mid-meeting, recording falls back to the phone microphone without a gap and switches back when it reconnects. Bluetooth headsets use the call audio path, so quality is lower than USB.
-
-### AI PEN Bluetooth recorder
-
-Supports recorders that speak the AI PEN protocol (tested with firmware 1.2.5).
-
-1. **Pair once.** Press the recorder's button to wake it, open *Me → Devices → Search*, allow the nearby-devices permission and connect. From then on the app waits for the recorder in the background: press its button and it reconnects within about a second.
-2. **Start a meeting.** With the recorder connected, **Start meeting** records on the recorder. The meeting screen shows the recorder's timer and level, with pause, resume and end. If the recorder is asleep, the app asks you to press its button and starts as soon as it connects.
-3. **End.** The recording is fetched over Bluetooth and transcribed automatically. The home screen shows progress (waiting, fetching, transcribing, failed with retry). Files are never deleted from the recorder.
-4. **Recordings made with the button.** Recordings started on the recorder itself are fetched and transcribed automatically the next time it connects. Turn this off in *Devices → Device settings → Auto-transcribe button recordings*. Recordings already on the recorder when it was first paired are not transcribed automatically; download them from the device page if you need them.
-5. The recorder sleeps after about 5 minutes without activity. If it walks out of range during a meeting, it keeps recording; you can end the meeting anyway and the app stops and fetches the recording when it reconnects.
-
-**Several recorders**
-
-- A phone can save several recorders but is connected to one at a time. In the background the app waits for all saved recorders at once: press any recorder's button and that one connects. To pick one, tap **Connect** next to it under *Devices → My devices*.
-- A recorder meeting belongs to the recorder it started on. During the meeting the app only controls and fetches from that recorder, and waits only for it. If another recorder is connected instead, the meeting screen asks you to press the meeting recorder's button.
-- Each queued recording remembers which recorder it is on and is fetched only from that one. While that recorder is away, the home screen asks you to press its button instead of reporting a failure. Files with the same name on different recorders are kept apart.
-- Removing a recorder also drops its recordings that were not fetched yet (anything already on the phone is still transcribed), and the app keeps waiting for the remaining recorders.
-
-**One recorder, several phones.** A recorder connects to one phone at a time; the system decides which one gets it first. Each phone keeps its own record of what it has fetched, so both phones fetch and transcribe the same button recording. To let only one phone handle them, turn off *Auto-transcribe button recordings* on the other phone, or remove the recorder there.
-The device page is shared with the web app (`web/device/`). In Chrome with Web Bluetooth (HTTPS or localhost) you can connect a recorder from *Settings → Devices*, download recordings and import them.
 
 ### Voiceprints
 
@@ -229,8 +208,6 @@ Build properties (`-Pname=value` or `~/.gradle/gradle.properties`):
 | `meeting.KEYSTORE_PASSWORD` / `meeting.KEY_ALIAS` / `meeting.KEY_PASSWORD` | Keystore password, alias, key password | — |
 | `meeting.GIT_SHA` | Commit shown in *About* when building outside a git checkout | `git rev-parse` |
 
-The debug build also contains a simulated AI PEN recorder for testing without hardware; see [docs/device-architecture.md](docs/device-architecture.md). It is not included in release builds.
-
 ### Signing and releasing
 
 Sign every public build with the same release key. Users cannot upgrade across signatures without uninstalling, which deletes their meetings.
@@ -271,17 +248,15 @@ When reporting a problem, use *Me → About → Copy version info*; it includes 
 │       ├── main/java/ai/fourhz/meeting/
 │       │   ├── audio/          Microphone capture, input devices, file decoding and resampling
 │       │   ├── stream/         WebSocket client and the event reducer (events → UI state)
-│       │   ├── service/        Foreground services, meeting flow, recorder meetings and sync
-│       │   ├── device/         Recorder-independent device layer; device/aipen/ implements AI PEN
+│       │   ├── service/        Foreground services and meeting flow
 │       │   ├── data/           Settings (encrypted keys), meeting storage, voiceprints, transcript search
 │       │   ├── summary/        Models, templates, prompts, OpenAI-compatible client, background jobs
-│       │   └── ui/             Screens: meetings, live meeting, detail, search, settings, devices
-│       ├── debug/              Simulated recorder and test hooks (debug builds only)
+│       │   └── ui/             Screens: meetings, live meeting, detail, search, settings
+│       ├── debug/              Test hooks (debug builds only)
 │       └── test/               Unit tests and recorded event-stream replays
 ├── web/                        Web client (plain JavaScript, no build step)
 │   ├── transcription/          Event handling (same rules as the Android reducer)
-│   ├── recording/ settings/ core/ styles/
-│   └── device/                 Device page shared with the Android app
+│   └── recording/ settings/ core/ styles/
 ├── server/                     Local server for the web app (Python)
 ├── tests/                      Server unit tests and browser tests (Playwright)
 └── docs/                       Protocol and design notes
@@ -296,7 +271,6 @@ When reporting a problem, use *Me → About → Copy version info*; it includes 
 | Summaries | The meeting title, speakers, transcript and your hotwords are sent from the device to the model you chose; the summary is stored locally |
 | Name recognition (web) | With a model configured, transcript text is sent to it to recognize names from introductions |
 | Recordings and transcripts | Local only: IndexedDB in the browser; app-private storage on Android, excluded from system backup |
-| AI PEN recordings | Stay on the recorder; copies fetched for transcription are deleted after import |
 
 ## Testing
 
@@ -316,7 +290,6 @@ cd android && ./gradlew testDebugUnitTest         # Android
 | "Network down too long, transcription stopped" or "Transcription interrupted" | The recording continues and is saved; re-transcribe afterwards from the detail page. |
 | Summary says the address or model is wrong | The address should end at `/v1` (without `/chat/completions`); use the model name from the provider's docs. |
 | My USB recorder is not listed | It must be a USB audio device (it works as a microphone on a computer), connected with a data-capable USB-C cable or OTG adapter. |
-| The AI PEN recorder does not connect | Press its button to wake it and keep it near the phone. It can only be connected to one phone at a time. |
 | `adb install` fails with `INSTALL_FAILED_ABORTED: User rejected permissions` | Unlock the phone and confirm the installation on screen. |
 | Cannot install over the old version | The signatures differ. Uninstall the old version first (its local data will be lost). |
 
@@ -327,7 +300,6 @@ cd android && ./gradlew testDebugUnitTest         # Android
 | [docs/protocol.md](docs/protocol.md) | What a client must get right about the transcription service protocol |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes (Chinese) |
 | [android/README.md](android/README.md) | Android development notes (Chinese) |
-| [docs/device-architecture.md](docs/device-architecture.md) | Device layer, AI PEN protocol findings, simulated recorder (Chinese) |
 | [docs/android-design.md](docs/android-design.md) | Android interaction design (Chinese) |
 
 ## Getting an API key

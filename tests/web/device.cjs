@@ -75,6 +75,7 @@ function fakePen() {
   page.setDefaultTimeout(6500);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { window.fourhzDevices = true; });
   await page.addInitScript(fakePen);
   const panel = page.locator('#devicePanel');
   const click = name => panel.getByRole('button', {name, exact: true}).click();

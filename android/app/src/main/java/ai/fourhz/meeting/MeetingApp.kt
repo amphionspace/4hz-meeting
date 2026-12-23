@@ -34,7 +34,9 @@ class MeetingApp : Application() {
         store = MeetingStore(this)
         DebugHooks.install(this)
         if (!MeetingController.busy) recovered = store.recoverInterrupted().size
-        devices.start()
-        penMeetings.start()
+        if (BuildConfig.DEVICES) {
+            devices.start()
+            penMeetings.start()
+        }
     }
 }

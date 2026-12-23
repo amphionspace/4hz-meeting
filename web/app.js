@@ -649,6 +649,7 @@ $('saveInterval').onclick=()=>{const value=Number($('displayInterval').value);if
 function settingsCategory(name){for(const [category,panel] of [['voice','voicePanel'],['conversation','conversationSettings'],['display','displayPanel'],['device','devicePanel'],['health','healthPanel']]){$(panel).hidden=name!==category;$(category+'Category').classList.toggle('selected',name===category);}}
 $('voiceCategory').onclick=()=>settingsCategory('voice');$('conversationCategory').onclick=()=>settingsCategory('conversation');$('displayCategory').onclick=()=>settingsCategory('display');$('healthCategory').onclick=()=>{settingsCategory('health');$('healthRefresh').click();};
 let openDevices;
+$('deviceCategory').hidden = !window.fourhzProfile?.devices;
 $('deviceCategory').onclick = () => {
   settingsCategory('device');
   openDevices ??= setupBluetooth($('devicePanel'), importAudioFile);
