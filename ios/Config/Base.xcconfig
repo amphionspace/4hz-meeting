@@ -1,0 +1,9 @@
+// 版本号与 Android 保持一致；每次上传 TestFlight 把 MEETING_BUILD 加 1。
+MEETING_VERSION = 0.5.0
+MEETING_BUILD = 1
+
+// 转写服务环境：production（默认）、preview、test。命令行可覆盖：xcodebuild MEETING_HOST=solution.preview.fourhz.cn
+MEETING_HOST = solution.fourhz.cn
+
+// 签名团队写在不进仓库的 Signing.xcconfig 里（参考 Signing.xcconfig.example）。
+#include? "Signing.xcconfig"

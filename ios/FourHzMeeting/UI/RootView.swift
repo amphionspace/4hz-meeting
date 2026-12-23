@@ -1,0 +1,166 @@
+import AVFoundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 从列表、搜索打开的页面。
+enum Route: Hashable {
+    /// [line]/[query]：从搜索打开，定位到这句并只播这一句。
+    case detail(id: String, line: Int? = nil, query: String? = nil, summary: Bool = false)
+    case search
+    case settings
+    case connect
+}
+
+/// 页面：欢迎 → 连接服务 → 会议列表；设置、会议详情从列表进入，会议进行中盖在最上面。
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Settings.self) private var settings
+    @State var path: [Route] = []
+    @State private var importing = false
+    @State private var pendingImport: PendingImport?
+    @State private var ask: Ask?
+
+    enum Ask: Identifiable { case micDenied, needConnect; var id: Self { self } }
+
+    var body: some View {
+        let live = app.controller.state
+        Group {
+            if !settings.privacyAccepted {
+                WelcomeView { settings.privacyAccepted = true; if !settings.configured { path = [.connect] } }
+            } else {
+                NavigationStack(path: $path) {
+                    HomeView(onStart: startMeeting, onImport: startImport, open: { path.append($0) })
+                        .navigationDestination(for: Route.self) { route in
+                            switch route {
+                            case let .detail(id, line, query, summary):
+                                DetailView(id: id, focusLine: line, query: query, summaryTab: summary,
+                                           onRetranscribe: { m in pendingImport = PendingImport(url: app.store.audio(m.id), title: m.title, retranscribe: true) },
+                                           openSettings: { path.append(.settings) })
+                            case .search: SearchView(open: { path.append($0) })
+                            case .settings: SettingsView(openConnect: { path.append(.connect) })
+                            case .connect: ConnectView(onDone: { path.removeLast() })
+                            }
+                        }
+                }
+                #if DEBUG
+                .onAppear(perform: debugRoute)
+                #endif
+            }
+        }
+        .fullScreenCover(isPresented: .constant(live.phase != .idle)) {
+            if live.imported { ImportProgressView() } else { LiveView() }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff, .movie]) { result in
+            guard case .success(let url) = result else { return }
+            // 文件在别的 App 的沙盒里：先复制到自己这里再读
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("import-\(UUID().uuidString).\(url.pathExtension)")
+            do {
+                try FileManager.default.copyItem(at: url, to: copy)
+                pendingImport = PendingImport(url: copy, title: url.deletingPathExtension().lastPathComponent, retranscribe: false)
+            } catch {
+                app.controller.report("这个文件读不出来，换一个试试")
+            }
+        }
+        .sheet(item: $pendingImport) { p in ImportSheet(pending: p, onOpenSettings: { pendingImport = nil; path.append(.settings) }) }
+        .alert(item: $ask) { a in
+            switch a {
+            case .micDenied:
+                return Alert(title: Text("需要麦克风权限"), message: Text("开会录音要用麦克风。请在系统设置里允许「4Hz 会议」使用麦克风后再试。"),
+                             primaryButton: .default(Text("去系统设置")) { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) },
+                             secondaryButton: .cancel(Text("取消")))
+            case .needConnect:
+                return Alert(title: Text("先连接转写服务"), message: Text("填好转写服务的 API Key 才能出文字。也可以先只录音，之后在会议详情里重新转写。"),
+                             primaryButton: .default(Text("去连接")) { path.append(.connect) },
+                             secondaryButton: .default(Text("只录音")) { beginMic() })
+            }
+        }
+        .onChange(of: live.savedId) { _, id in
+            guard let id else { return }
+            path = [.detail(id: id, summary: app.runningSummary(id))]
+            app.controller.consumeSaved()
+        }
+        .onChange(of: live.phase) { _, phase in
+            // 录音时屏幕常亮（设置里可关）
+            UIApplication.shared.isIdleTimerDisabled = phase != .idle && (settings.keepScreenOn || live.imported)
+        }
+    }
+
+    private func startMeeting() {
+        if !settings.configured { ask = .needConnect; return }
+        beginMic()
+    }
+
+    private func beginMic() {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: launchMic()
+        case .denied: ask = .micDenied
+        default:
+            AVAudioApplication.requestRecordPermission { granted in
+                DispatchQueue.main.async { if granted { launchMic() } else { ask = .micDenied } }
+            }
+        }
+    }
+
+    private func launchMic() {
+        app.controller.start(imported: false, title: "", summaryPlan: settings.summaryAuto ? app.autoPlan?.0.name : nil) { try MicSource() }
+    }
+
+    private func startImport() {
+        if !settings.configured { path.append(.connect); return }
+        importing = true
+    }
+}
+
+struct PendingImport: Identifiable {
+    let url: URL
+    let title: String
+    let retranscribe: Bool
+    var id: URL { url }
+}
+
+/// 第一次打开：说明录音和隐私。
+struct WelcomeView: View {
+    let onContinue: () -> Void
+    private let lines = [
+        "录音会发到转写服务，生成按人分开的文字；服务不保存这次的音频。",
+        "录音和文字只保存在这台手机上，可以随时删除。",
+        "打开会议总结后，会议文字和热词会发给你选的大模型。",
+        "注册声纹前请先取得本人同意。",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Spacer()
+            Image(systemName: "waveform.circle.fill").font(.system(size: 56)).foregroundStyle(Palette.brand)
+            Text("4Hz 会议").font(.largeTitle.weight(.semibold))
+            Text("按人记录发言，随时查找和回听原话。").font(.title3).foregroundStyle(Palette.muted)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("录音与隐私").font(.headline)
+                ForEach(lines, id: \.self) { Text("· " + $0).font(.subheadline).foregroundStyle(Palette.muted) }
+            }
+            Spacer()
+            Button(action: onContinue) { Text("继续").frame(maxWidth: .infinity).frame(minHeight: 44) }
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(24)
+        .background(Palette.page)
+    }
+}
+
+#if DEBUG
+extension RootView {
+    /// 仅调试包：用启动参数 `-route settings|search|connect|detail` 直接打开某页，便于模拟器截图。
+    func debugRoute() {
+        guard path.isEmpty, let r = UserDefaults.standard.string(forKey: "route") else { return }
+        switch r {
+        case "settings": path = [.settings]
+        case "search": path = [.search]
+        case "connect": path = [.connect]
+        case "detail": if let m = app.store.list().first { path = [.detail(id: m.id)] }
+        default: break
+        }
+    }
+}
+#endif

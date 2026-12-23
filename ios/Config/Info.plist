@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>MeetingStreamURL</key>
+	<string>wss://$(MEETING_HOST)/v1/multi-speaker-separation/realtime</string>
+	<key>UIFileSharingEnabled</key>
+	<false/>
+</dict>
+</plist>
