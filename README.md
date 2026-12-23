@@ -14,7 +14,7 @@
 
 4Hz Meeting records a meeting, separates the speakers and produces a transcript grouped by person. People who have enrolled a voiceprint show up by name. Recordings and transcripts stay on your device.
 
-This repository contains the **clients only**: an Android app and a web app with a small local server. Speaker separation and transcription run on the hosted **4Hz multi-speaker transcription service**, which is not open source. You need an API key to use it (see [Getting an API key](#getting-an-api-key)).
+This repository contains the **clients only**: an Android app and a web app with a small local server. Speaker separation and transcription run on the hosted **4Hz multi-speaker transcription service**, which is not open source. You need an API key to use it: [Get an API key in China](https://fourhz.cn) or [Get an API key overseas](https://fourhz.ai).
 
 ## Contents
 
@@ -329,7 +329,7 @@ cd android && ./gradlew testDebugUnitTest         # Android
 
 ## Getting an API key
 
-The transcription service is hosted by Amphion. To request a key, open an issue describing your use case or contact the maintainers. Never put keys in code, commits or web pages.
+The transcription service is hosted by Amphion. Get an API key from [fourhz.cn (China)](https://fourhz.cn) or [fourhz.ai (Overseas)](https://fourhz.ai). Never put keys in code, commits or web pages.
 
 ## Contributing
 

@@ -14,7 +14,7 @@
 
 4Hz 会议录下一场会议，分出不同的说话人，按人整理成文字；注册过声纹的人直接按名字显示。录音和文字保存在本机。
 
-本仓库**只有客户端**：安卓 App，以及网页版和它的本机小服务。分人和转写由托管的 **4Hz 多人会议转写服务**完成，服务端暂不开源，使用前需要 API Key（见[获取 API Key](#获取-api-key)）。
+本仓库**只有客户端**：安卓 App，以及网页版和它的本机小服务。分人和转写由托管的 **4Hz 多人会议转写服务**完成，服务端暂不开源，使用前需要 API Key，可前往[国内站（fourhz.cn）](https://fourhz.cn)或[海外站（fourhz.ai）](https://fourhz.ai)获取。
 
 ## 目录
 
@@ -330,7 +330,7 @@ cd android && ./gradlew testDebugUnitTest         # 安卓
 
 ## 获取 API Key
 
-转写服务由 Amphion 托管。需要 Key 请在本仓库提 Issue 说明用途，或联系维护者。Key 不要写进代码、提交到仓库或放进网页。
+转写服务由 Amphion 托管。请前往[国内站（fourhz.cn）](https://fourhz.cn)或[海外站（fourhz.ai）](https://fourhz.ai)获取 API Key。Key 不要写进代码、提交到仓库或放进网页。
 
 ## 参与贡献
 
