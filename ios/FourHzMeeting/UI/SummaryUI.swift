@@ -21,7 +21,7 @@ struct SummaryPane: View {
                             ProgressView()
                             VStack(alignment: .leading) {
                                 Text("正在用「\(job.templateName)」生成总结").font(.subheadline)
-                                Text(job.step ?? "「\(job.modelName)」处理中，长会议要一两分钟").font(.caption).foregroundStyle(Palette.muted)
+                                Text(job.step ?? String(localized: "「\(job.modelName)」处理中，长会议要一两分钟")).font(.caption).foregroundStyle(Palette.muted)
                             }
                         }
                     } else if let error = job.error {
@@ -57,7 +57,8 @@ struct SummaryPane: View {
                         .accessibilityLabel("总结操作")
                     }
                 } footer: {
-                    Text(s.createdAt.formatted(.dateTime.month().day().hour().minute()) + (s.auto ? " · 会后自动生成" : ""))
+                    let when = s.createdAt.formatted(.dateTime.month().day().hour().minute())
+                    if s.auto { Text("\(when) · 会后自动生成") } else { Text(when) }
                 }
             }
         }

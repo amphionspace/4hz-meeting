@@ -4,7 +4,7 @@ import SwiftUI
 struct StatusLine: View {
     let live: LiveState
     var body: some View {
-        let (text, color): (String, Color) = {
+        let (text, color): (LocalizedStringKey, Color) = {
             switch live.transcribing {
             case .connecting: return ("正在连接转写服务…", Palette.muted)
             case .on: return (live.phase == .finishing ? "正在整理最后几句…" : "正在转写", Palette.ok)
@@ -12,7 +12,7 @@ struct StatusLine: View {
             case .pausedNetwork: return ("网络断开太久，转写已停止，录音继续保存；会后可以重新转写", Palette.recordingInk)
             case .serviceDown: return ("转写中断（网络或服务问题），录音继续保存；会后可以重新转写", Palette.danger)
             case .authFailed: return ("API Key 无效或没有权限，这场只录音；请到设置里重新连接", Palette.danger)
-            case .audioOnly: return ("没连上转写服务，这场只录音；会后可以重新转写", Palette.recordingInk)
+            case .audioOnly: return ("这场只录音；连接转写服务后可以重新转写", Palette.recordingInk)
             }
         }()
         HStack(spacing: 6) {
@@ -93,9 +93,9 @@ struct LiveView: View {
             if let notice = live.inputNotice {
                 Banner(kind: .warning, text: notice, onClose: app.controller.clearInputNotice)
             }
-            if live.voiceError { Banner(kind: .warning, text: "部分声纹比对失败，可在会后核对姓名") }
+            if live.voiceError { Banner(kind: .warning, text: String(localized: "部分声纹比对失败，可在会后核对姓名")) }
             if live.snapshot?.notices.contains(.speakerLimit) == true {
-                Banner(kind: .warning, text: "说话的人太多，超出部分可能分到已有的人名下，会后请核对")
+                Banner(kind: .warning, text: String(localized: "说话的人太多，超出部分可能分到已有的人名下，会后请核对"))
             }
         }
         .padding(16)
@@ -152,7 +152,7 @@ struct LiveLineRow: View {
                     }
                     .accessibilityHint("改名或合并")
                 } else {
-                    Text(line.partial ? "正在听…" : MeetingReducer.unassigned).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.faint)
+                    Text(line.partial ? String(localized: "正在听…") : MeetingReducer.unassigned).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.faint)
                 }
                 Text(clockText(line.start)).font(.caption.monospacedDigit()).foregroundStyle(Palette.faint)
             }
@@ -227,7 +227,7 @@ struct LiveSpeakerSheet: View {
         settings.nameRegisters = register
         guard register, let api = Voiceprints(settings: settings) else { dismiss(); return }
         let clips = app.controller.registrationSamples(speaker.id)
-        if clips.count < 3 { note = "TA 说的话还不够（需要约 15 秒清晰的单人发言），名字已保存；会后可以在详情里再注册。"; register = false; return }
+        if clips.count < 3 { note = String(localized: "TA 说的话还不够（需要约 15 秒清晰的单人发言），名字已保存；会后可以在详情里再注册。"); register = false; return }
         registering = true
         defer { registering = false }
         do {
@@ -235,7 +235,7 @@ struct LiveSpeakerSheet: View {
             settings.enlist(voice)
             dismiss()
         } catch {
-            note = (error as? VoiceError)?.message ?? "注册失败，请稍后在声纹库里重试"
+            note = (error as? VoiceError)?.message ?? String(localized: "注册失败，请稍后在声纹库里重试")
         }
     }
 }
@@ -262,7 +262,7 @@ struct ImportProgressView: View {
             }
             StatusLine(live: live)
             if live.suspended {
-                Banner(kind: .warning, text: "App 在后台，转写已暂停；回到这里后会接着转写（5 分钟内回来不影响结果）。")
+                Banner(kind: .warning, text: String(localized: "App 在后台，转写已暂停；回到这里后会接着转写（5 分钟内回来不影响结果）。"))
             } else {
                 Text("转写按录音原速进行。iOS 会暂停后台的 App，请让 4Hz 会议保持在前台，屏幕会保持常亮。")
                     .font(.footnote).foregroundStyle(Palette.faint)
@@ -333,12 +333,12 @@ struct ImportSheet: View {
             summarize = app.autoPlan != nil && (settings.summaryAuto || !pending.retranscribe)
             do { duration = try FileSource(url: pending.url).totalSeconds } catch {
                 switch error as? AudioFailure {
-                case .tooLong: self.error = "录音超过 4 小时，请先剪短再导入"
-                case .tooShort: self.error = "录音太短（不到 1 秒），换一个文件试试"
-                default: self.error = "这个文件读不出来，换一个试试"
+                case .tooLong: self.error = String(localized: "录音超过 4 小时，请先剪短再导入")
+                case .tooShort: self.error = String(localized: "录音太短（不到 1 秒），换一个文件试试")
+                default: self.error = String(localized: "这个文件读不出来，换一个试试")
                 }
             }
-            if let d = duration, d > 3 * 3600 { error = "当前服务单次最多转写 3 小时，请分段后导入。"; duration = nil }
+            if let d = duration, d > 3 * 3600 { error = String(localized: "当前服务单次最多转写 3 小时，请分段后导入。"); duration = nil }
         }
     }
 

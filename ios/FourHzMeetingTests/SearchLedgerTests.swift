@@ -2,6 +2,14 @@ import XCTest
 @testable import FourHzMeeting
 
 final class SearchLedgerTests: XCTestCase {
+    func testEnglishSnippetDoesNotCutWords() {
+        let text = "My part is more than half done, and I can hand it in by Friday."
+        let hit = TranscriptSearch.ranges(text, "Friday")[0]
+        let (s, r) = TranscriptSearch.snippet(text, hit)
+        XCTAssertEqual(s, "…hand it in by Friday.")
+        XCTAssertEqual(Array(s)[r].map(String.init).joined(), "Friday")
+    }
+
     func testSearchFoldsCaseAndFullWidth() {
         XCTAssertEqual(TranscriptSearch.ranges("ＴｅｓｔFlight 和 testflight", "TESTFLIGHT"), [0..<10, 13..<23])
         XCTAssertEqual(TranscriptSearch.ranges("内测包", "  "), [])

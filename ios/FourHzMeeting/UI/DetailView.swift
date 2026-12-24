@@ -166,14 +166,15 @@ struct DetailView: View {
     private func statusNote(_ m: Meeting) -> String? {
         guard m.status != .complete else { return nil }
         switch m.reason {
-        case .network?: return "网络断开太久，后面一段没有转写。录音是完整的，可以「重新转写」。"
-        case .service?: return "转写服务中途断开，后面一段没有转写。录音是完整的，可以「重新转写」。"
-        case .notWaited?: return "结束时没等最后几句整理完，可能缺最后几句。"
-        case .stoppedImport?: return "导入转写中途停止了，只转写了前面一段。"
-        case .interrupted?: return "上次会议意外中断，已保留录音和已转写的文字。"
-        case .notConnected?: return "这场没连上转写服务，只有录音。连接后可以「重新转写」。"
-        case .background?: return "App 在后台太久，转写中断了。录音是完整的，可以「重新转写」。"
-        case nil: return m.status == .audioOnly ? "这场只有录音。" : nil
+        case .network?: return String(localized: "网络断开太久，后面一段没有转写。录音是完整的，可以「重新转写」。")
+        case .service?: return String(localized: "转写服务中途断开，后面一段没有转写。录音是完整的，可以「重新转写」。")
+        case .notWaited?: return String(localized: "结束时没等最后几句整理完，可能缺最后几句。")
+        case .stoppedImport?: return String(localized: "导入转写中途停止了，只转写了前面一段。")
+        case .interrupted?: return String(localized: "上次会议意外中断，已保留录音和已转写的文字。")
+        // 没有文字时下面的列表里已经说明「只有录音」，这里不重复提示
+        case .notConnected?: return m.lines.isEmpty ? nil : String(localized: "这场没连上转写服务，只有录音。连接后可以「重新转写」。")
+        case .background?: return String(localized: "App 在后台太久，转写中断了。录音是完整的，可以「重新转写」。")
+        case nil: return m.status == .audioOnly && !m.lines.isEmpty ? String(localized: "这场只有录音。") : nil
         }
     }
 }

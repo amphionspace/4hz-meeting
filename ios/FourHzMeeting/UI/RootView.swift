@@ -60,7 +60,7 @@ struct RootView: View {
                 try FileManager.default.copyItem(at: url, to: copy)
                 pendingImport = PendingImport(url: copy, title: url.deletingPathExtension().lastPathComponent, retranscribe: false)
             } catch {
-                app.controller.report("这个文件读不出来，换一个试试")
+                app.controller.report(String(localized: "这个文件读不出来，换一个试试"))
             }
         }
         .sheet(item: $pendingImport) { p in ImportSheet(pending: p, onOpenSettings: { pendingImport = nil; path.append(.settings) }) }
@@ -124,10 +124,10 @@ struct PendingImport: Identifiable {
 struct WelcomeView: View {
     let onContinue: () -> Void
     private let lines = [
-        "录音会发到转写服务，生成按人分开的文字；服务不保存这次的音频。",
-        "录音和文字只保存在这台手机上，可以随时删除。",
-        "打开会议总结后，会议文字和热词会发给你选的大模型。",
-        "注册声纹前请先取得本人同意。",
+        String(localized: "录音会发到转写服务，生成按人分开的文字；服务不保存这次的音频。"),
+        String(localized: "录音和文字只保存在这台手机上，可以随时删除。"),
+        String(localized: "打开会议总结后，会议文字和热词会发给你选的大模型。"),
+        String(localized: "注册声纹前请先取得本人同意。"),
     ]
 
     var body: some View {
@@ -138,7 +138,7 @@ struct WelcomeView: View {
             Text("按人记录发言，随时查找和回听原话。").font(.title3).foregroundStyle(Palette.muted)
             VStack(alignment: .leading, spacing: 10) {
                 Text("录音与隐私").font(.headline)
-                ForEach(lines, id: \.self) { Text("· " + $0).font(.subheadline).foregroundStyle(Palette.muted) }
+                ForEach(lines, id: \.self) { Text(verbatim: "· " + $0).font(.subheadline).foregroundStyle(Palette.muted) }
             }
             Spacer()
             Button(action: onContinue) { Text("继续").frame(maxWidth: .infinity).frame(minHeight: 44) }

@@ -20,11 +20,11 @@ struct HomeView: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             if app.recovered > 0 {
-                Banner(kind: .warning, text: "上次会议意外中断，已保留录音（\(app.recovered) 场）", onClose: { app.recovered = 0 })
+                Banner(kind: .warning, text: String(localized: "上次会议意外中断，已保留录音（\(app.recovered) 场）"), onClose: { app.recovered = 0 })
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             if !settings.configured {
-                Banner(kind: .info, text: "还没连接转写服务，开会只能录音。", action: ("去连接", { open(.connect) }))
+                Banner(kind: .info, text: String(localized: "还没连接转写服务，开会只能录音。"), action: ("去连接", { open(.connect) }))
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             if meetings.isEmpty {
@@ -108,6 +108,7 @@ struct MeetingRow: View {
                 if meeting.imported { Text("·"); Text("导入") }
             }
             .font(.footnote).foregroundStyle(Palette.muted)
+            .lineLimit(1).minimumScaleFactor(0.85)
             if let preview = meeting.lines.first(where: { !$0.text.isEmpty }) {
                 Text(preview.text).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1)
             }
@@ -126,7 +127,7 @@ struct MeetingRow: View {
 }
 
 struct Tag: View {
-    let text: String
+    let text: LocalizedStringKey
     let color: Color
     let bg: Color
     var body: some View {
@@ -136,7 +137,7 @@ struct Tag: View {
 }
 
 struct RenameSheet: View {
-    let title: String
+    let title: LocalizedStringKey
     let initial: String
     let onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -169,7 +170,8 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 /// 导出的纯文字稿。
 func exportText(_ m: Meeting) -> String {
-    let head = "\(m.title)\n\(m.createdAt.formatted(.dateTime.year().month().day().hour().minute())) · 时长 \(clockText(m.durationSeconds))\n"
-    let body = m.lines.filter { !$0.text.isEmpty }.map { "\(m.speakerName($0.speakerId)) \(clockText($0.start))：\($0.text)" }
+    let when = m.createdAt.formatted(.dateTime.year().month().day().hour().minute())
+    let head = m.title + "\n" + String(localized: "\(when) · 时长 \(clockText(m.durationSeconds))") + "\n"
+    let body = m.lines.filter { !$0.text.isEmpty }.map { String(localized: "\(m.speakerName($0.speakerId)) \(clockText($0.start))：\($0.text)") }
     return head + "\n" + body.joined(separator: "\n")
 }

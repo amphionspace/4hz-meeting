@@ -26,7 +26,7 @@ struct LlmModel: Identifiable, Equatable {
     /// 列表里第二行：模型名 · 主机。
     var detail: String {
         let m = model.trimmingCharacters(in: .whitespaces)
-        return [m.isEmpty ? "接口默认模型" : m, host].joined(separator: " · ")
+        return [m.isEmpty ? String(localized: "接口默认模型") : m, host].joined(separator: " · ")
     }
 }
 
@@ -47,15 +47,16 @@ struct Provider: Identifiable { let id: String; let name: String; let baseUrl: S
 
 enum Providers {
     static let custom = "custom"
+    /// 名称和 Key 说明按界面语言。
     static let all: [Provider] = [
-        Provider(id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", keyHint: "在 platform.deepseek.com 的 API keys 里创建"),
-        Provider(id: "qwen", name: "通义千问（阿里云百炼）", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus", keyHint: "在阿里云百炼控制台的 API-KEY 里创建"),
-        Provider(id: "kimi", name: "Kimi（月之暗面）", baseUrl: "https://api.moonshot.cn/v1", model: "moonshot-v1-32k", keyHint: "在 platform.moonshot.cn 的 API Key 管理里创建"),
-        Provider(id: "glm", name: "智谱 GLM", baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash", keyHint: "在 open.bigmodel.cn 的 API Keys 里创建"),
-        Provider(id: "doubao", name: "豆包（火山方舟）", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", model: "", keyHint: "在火山方舟控制台的 API Key 管理里创建；模型名填方舟里的模型 ID 或接入点 ID"),
-        Provider(id: "siliconflow", name: "硅基流动", baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V3", keyHint: "在 cloud.siliconflow.cn 的 API 密钥里创建"),
-        Provider(id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", keyHint: "在 platform.openai.com 的 API keys 里创建"),
-        Provider(id: "openrouter", name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat", keyHint: "在 openrouter.ai 的 Keys 里创建，以 sk-or- 开头"),
+        Provider(id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", keyHint: String(localized: "在 platform.deepseek.com 的 API keys 里创建")),
+        Provider(id: "qwen", name: String(localized: "通义千问（阿里云百炼）"), baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus", keyHint: String(localized: "在阿里云百炼控制台的 API-KEY 里创建")),
+        Provider(id: "kimi", name: String(localized: "Kimi（月之暗面）"), baseUrl: "https://api.moonshot.cn/v1", model: "moonshot-v1-32k", keyHint: String(localized: "在 platform.moonshot.cn 的 API Key 管理里创建")),
+        Provider(id: "glm", name: String(localized: "智谱 GLM"), baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash", keyHint: String(localized: "在 open.bigmodel.cn 的 API Keys 里创建")),
+        Provider(id: "doubao", name: String(localized: "豆包（火山方舟）"), baseUrl: "https://ark.cn-beijing.volces.com/api/v3", model: "", keyHint: String(localized: "在火山方舟控制台的 API Key 管理里创建；模型名填方舟里的模型 ID 或接入点 ID")),
+        Provider(id: "siliconflow", name: String(localized: "硅基流动"), baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V3", keyHint: String(localized: "在 cloud.siliconflow.cn 的 API 密钥里创建")),
+        Provider(id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", keyHint: String(localized: "在 platform.openai.com 的 API keys 里创建")),
+        Provider(id: "openrouter", name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat", keyHint: String(localized: "在 openrouter.ai 的 Keys 里创建，以 sk-or- 开头")),
     ]
     static func find(_ id: String) -> Provider? { all.first { $0.id == id } }
 }
@@ -96,7 +97,12 @@ struct MeetingSummary: Identifiable, Equatable {
 }
 
 enum Templates {
-    static let builtIn: [SummaryTemplate] = [
+    /// 内置模板按界面语言（英文文字与 Android 版一致）；id 不随语言变，已保存的选择继续有效。
+    static var builtIn: [SummaryTemplate] { builtIn(.current) }
+
+    static func builtIn(_ lang: AppLanguage) -> [SummaryTemplate] { lang.pick(zh, en) }
+
+    private static let zh: [SummaryTemplate] = [
         SummaryTemplate(id: "minutes", name: "会议纪要", prompt: """
             按下面的结构写会议纪要：
             ## 会议概要
@@ -128,6 +134,40 @@ enum Templates {
             每条写成「- [ ] 事项 — 负责人 — 时间」。
             原文里没有涉及的部分写「未涉及」，不要推测。
             """, builtIn: true, description: "客户背景、需求、顾虑、我方承诺和下一步"),
+        ]
+
+    private static let en: [SummaryTemplate] = [
+        SummaryTemplate(id: "minutes", name: "Meeting minutes", prompt: """
+            Write meeting minutes with the following structure:
+            ## Overview
+            Two or three sentences on what the meeting discussed and what it concluded.
+            ## Discussion
+            One bullet per topic, written as "- **Topic**: who raised what, and the outcome".
+            ## Decisions
+            What was clearly decided in the meeting; write "None" if nothing was.
+            ## Action items
+            One per line as "- [ ] Task — Owner — Due date". If the owner or date wasn't mentioned in the meeting, write "Not mentioned".
+            """, builtIn: true, description: "Full record: overview, discussion, decisions and action items. Good for internal meetings"),
+        SummaryTemplate(id: "todo", name: "Action items", prompt: """
+            List only the action items mentioned in the meeting, one per line:
+            - [ ] Task — Owner — Due date
+            If the owner or date wasn't mentioned, write "Not mentioned". If there are no action items, write only "No clear action items in this meeting".
+            """, builtIn: true, description: "Action items only, with owners and due dates"),
+        SummaryTemplate(id: "brief", name: "Brief", prompt: """
+            Write a brief for people who didn't attend the meeting, with no more than 5 points:
+            - Start with conclusions and decisions, then key disagreements and risks
+            - Keep each point to two sentences at most
+            """, builtIn: true, description: "Up to 5 conclusions and risks for people who missed the meeting"),
+        SummaryTemplate(id: "customer", name: "Customer call", prompt: """
+            This is a conversation with a customer (or interviewee). Organize it with the following structure:
+            ## Customer background
+            ## Needs and pain points
+            ## Concerns and objections
+            ## Our commitments
+            ## Next steps
+            Write each one as "- [ ] Task — Owner — Date".
+            For any section the transcript doesn't cover, write "Not covered". Don't speculate.
+            """, builtIn: true, description: "Customer background, needs, concerns, our commitments and next steps"),
     ]
 
     static func toJson(_ list: [SummaryTemplate]) -> [JSON] {
@@ -144,7 +184,22 @@ enum Templates {
 
 /// 把会议整理成发给大模型的文字。纯函数，单测覆盖。
 enum SummaryPrompt {
-    static let system = """
+    /// 系统提示词：按界面语言，英文界面要求用英文写总结。
+    static var system: String { system(.current) }
+
+    static func system(_ lang: AppLanguage) -> String { lang.pick(systemZh, systemEn) }
+
+    private static let systemEn = """
+        You are a professional meeting-minutes assistant. Write the summary only from the meeting transcript provided, and don't add anything that isn't in it. The transcript comes from speech recognition, so it may contain misrecognized words and speakers may be mislabeled; when a word is obviously wrong, interpret it from context.
+        Output requirements (the app lays out the summary based on this format, so follow it strictly):
+        - Write in English, using Markdown. Start directly with the first section: no introduction, don't repeat the meeting title or time, and no closing remarks.
+        - Use only "## Heading" for section headings. Don't use tables, horizontal rules, code blocks or block quotes.
+        - Start each point with "- ", one point per item, concise and formal. To highlight a topic, write "- **Topic**: content".
+        - Always write action items as "- [ ] Task — Owner — Due date". If the transcript doesn't mention the owner or date, write "Not mentioned".
+        - Refer to people as they are named in the transcript. Keep numbers, times and amounts exactly as in the transcript.
+        """
+
+    private static let systemZh = """
         你是专业的会议纪要助手。只根据给出的会议转写写总结，不编造原文没有的内容。转写由语音识别生成，可能有错别字，说话人也可能分错，遇到明显的错别字按上下文理解。
         输出要求（App 按这个格式排版，务必遵守）：
         - 用简体中文和 Markdown；直接从第一个小节开始，不要开场白、不要重复会议标题和时间、不要结尾客套话。
@@ -157,8 +212,8 @@ enum SummaryPrompt {
     /// 一次请求最多带多少字的转写，超过就分段先提炼再合并。
     static let chunkChars = 20_000
 
-    /// 「[mm:ss] 名字：文字」，同一个人连续说的合成一段。
-    static func transcript(_ m: Meeting) -> String {
+    /// 「[mm:ss] 名字：文字」，同一个人连续说的合成一段。英文时默认名换成英文、冒号用「: 」。
+    static func transcript(_ m: Meeting, lang: AppLanguage = .current) -> String {
         var out = ""
         var last: String?
         for l in m.lines.stableSorted(by: { $0.start < $1.start }) {
@@ -166,23 +221,33 @@ enum SummaryPrompt {
             if text.isEmpty { continue }
             if l.speakerId == last { out += text; continue }
             if !out.isEmpty { out += "\n" }
-            out += "[\(MeetingReducer.clock(l.start))] \(m.speakerName(l.speakerId))：\(text)"
+            out += "[\(MeetingReducer.clock(l.start))] \(SpeakerNames.prompt(m.rawSpeakerName(l.speakerId), lang))\(lang.pick("：", ": "))\(text)"
             last = l.speakerId
         }
         return out
     }
 
-    static func header(_ m: Meeting, glossary: [String] = []) -> String {
+    static func header(_ m: Meeting, glossary: [String] = [], lang: AppLanguage = .current) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy-MM-dd HH:mm"
-        let people = m.speakers.isEmpty ? "未知" : m.speakers.map(\.name).joined(separator: "、")
+        let people = m.speakers.isEmpty ? lang.pick("未知", "Unknown") : m.speakers.map { SpeakerNames.prompt($0.name, lang) }.joined(separator: lang.pick("、", ", "))
         var seen = Set<String>()
         let terms = glossary.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(30)
+        if lang == .en {
+            let words = terms.isEmpty ? "" : "\nCorrect spelling of common names and terms: \(terms.joined(separator: ", ")) (correct any similar-sounding spellings in the transcript to these)"
+            return "Meeting: \(m.title)\nTime: \(f.string(from: m.createdAt)), duration \(spoken(m.durationSeconds, lang: lang))\nSpeakers: \(people)\(words)\n(The time in square brackets on each transcript line is minutes:seconds from the start of the meeting)"
+        }
         let words = terms.isEmpty ? "" : "\n常见人名和术语的正确写法：\(terms.joined(separator: "、"))（转写里的同音或近音写法按这里改正）"
-        return "会议：\(m.title)\n时间：\(f.string(from: m.createdAt))，时长 \(spoken(m.durationSeconds))\n发言人：\(people)\(words)\n（转写每行方括号里的时间，是从会议开始算起的分:秒）"
+        return "会议：\(m.title)\n时间：\(f.string(from: m.createdAt))，时长 \(spoken(m.durationSeconds, lang: lang))\n发言人：\(people)\(words)\n（转写每行方括号里的时间，是从会议开始算起的分:秒）"
     }
 
-    static func spoken(_ seconds: Double) -> String {
+    static func spoken(_ seconds: Double, lang: AppLanguage = .current) -> String {
         let s = max(1, Int(seconds.rounded()))
+        if lang == .en {
+            func n(_ v: Int, _ unit: String) -> String { v == 1 ? "1 \(unit)" : "\(v) \(unit)s" }
+            if s < 60 { return n(s, "second") }
+            if s < 3600 { return s % 60 == 0 ? n(s / 60, "minute") : n(s / 60, "minute") + " " + n(s % 60, "second") }
+            return n(s / 3600, "hour") + " " + n((s % 3600) / 60, "minute")
+        }
         if s < 60 { return "\(s) 秒" }
         if s < 3600 { return s % 60 == 0 ? "\(s / 60) 分钟" : "\(s / 60) 分 \(s % 60) 秒" }
         return "\(s / 3600) 小时 \((s % 3600) / 60) 分钟"
@@ -207,11 +272,16 @@ enum SummaryPrompt {
         return parts
     }
 
-    static func final(_ m: Meeting, _ template: SummaryTemplate, _ body: String, condensed: Bool, glossary: [String] = []) -> String {
-        "\(template.prompt)\n\n\(header(m, glossary: glossary))\n\n" + (condensed ? "下面是按时间顺序分段提炼的会议记录：\n" : "会议转写：\n") + body
+    static func final(_ m: Meeting, _ template: SummaryTemplate, _ body: String, condensed: Bool, glossary: [String] = [], lang: AppLanguage = .current) -> String {
+        "\(template.prompt)\n\n\(header(m, glossary: glossary, lang: lang))\n\n"
+            + (condensed ? lang.pick("下面是按时间顺序分段提炼的会议记录：\n", "Below are notes condensed from the meeting, part by part in chronological order:\n")
+                         : lang.pick("会议转写：\n", "Meeting transcript:\n")) + body
     }
 
-    static func condense(_ m: Meeting, _ index: Int, _ total: Int, _ part: String, glossary: [String] = []) -> String {
-        "这是一场长会议转写的第 \(index + 1)/\(total) 段。提炼这一段的讨论要点、观点（注明是谁说的）、决定和待办（含负责人和时间），保留人名、数字和专有名词，不要遗漏，不要评论。\n\n\(header(m, glossary: glossary))\n\n\(part)"
+    static func condense(_ m: Meeting, _ index: Int, _ total: Int, _ part: String, glossary: [String] = [], lang: AppLanguage = .current) -> String {
+        if lang == .en {
+            return "This is part \(index + 1)/\(total) of a long meeting transcript. Extract this part's discussion points, opinions (noting who said them), decisions and action items (with owners and dates). Keep names, numbers and proper nouns, don't leave anything out, and don't add commentary.\n\n\(header(m, glossary: glossary, lang: lang))\n\n\(part)"
+        }
+        return "这是一场长会议转写的第 \(index + 1)/\(total) 段。提炼这一段的讨论要点、观点（注明是谁说的）、决定和待办（含负责人和时间），保留人名、数字和专有名词，不要遗漏，不要评论。\n\n\(header(m, glossary: glossary, lang: lang))\n\n\(part)"
     }
 }

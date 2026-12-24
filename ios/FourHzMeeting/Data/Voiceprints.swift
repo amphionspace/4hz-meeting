@@ -28,27 +28,27 @@ struct Voiceprints {
     }
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil, contentType: String? = nil) async throws -> JSON {
-        if key.trimmingCharacters(in: .whitespaces).isEmpty { throw VoiceError("请先连接转写服务") }
-        guard let url = URL(string: root + path) else { throw VoiceError("声纹服务暂时不可用，请稍后重试") }
+        if key.trimmingCharacters(in: .whitespaces).isEmpty { throw VoiceError(String(localized: "请先连接转写服务")) }
+        guard let url = URL(string: root + path) else { throw VoiceError(String(localized: "声纹服务暂时不可用，请稍后重试")) }
         var r = URLRequest(url: url)
         r.httpMethod = method
         r.setValue(key, forHTTPHeaderField: "Authorization")
         if let contentType { r.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         r.httpBody = body
         let data: Data, response: URLResponse
-        do { (data, response) = try await Self.session.data(for: r) } catch { throw VoiceError("连不上声纹服务，请检查网络后重试") }
+        do { (data, response) = try await Self.session.data(for: r) } catch { throw VoiceError(String(localized: "连不上声纹服务，请检查网络后重试")) }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(code) else {
             switch code {
-            case 401, 403: throw VoiceError("请检查转写密钥和声纹服务权限")
-            case 404: throw VoiceError("找不到这条声纹，请刷新声纹库")
-            case 400, 422: throw VoiceError("样本或候选声纹无效，请使用清晰的单人录音并刷新声纹库")
-            case 429: throw VoiceError("请求过于频繁，请稍后重试")
-            default: throw VoiceError("声纹服务暂时不可用，请稍后重试")
+            case 401, 403: throw VoiceError(String(localized: "请检查转写密钥和声纹服务权限"))
+            case 404: throw VoiceError(String(localized: "找不到这条声纹，请刷新声纹库"))
+            case 400, 422: throw VoiceError(String(localized: "样本或候选声纹无效，请使用清晰的单人录音并刷新声纹库"))
+            case 429: throw VoiceError(String(localized: "请求过于频繁，请稍后重试"))
+            default: throw VoiceError(String(localized: "声纹服务暂时不可用，请稍后重试"))
             }
         }
         if method == "DELETE" || method == "PATCH" { return [:] }
-        guard let j = (try? JSONSerialization.jsonObject(with: data)) as? JSON else { throw VoiceError("声纹服务暂时不可用，请稍后重试") }
+        guard let j = (try? JSONSerialization.jsonObject(with: data)) as? JSON else { throw VoiceError(String(localized: "声纹服务暂时不可用，请稍后重试")) }
         return j
     }
 
@@ -61,7 +61,7 @@ struct Voiceprints {
                 let id = e.str("enrollment_id")
                 let usable = e.int("member_count") == 3 && e.bool("speaker_identity_available", true)
                 let name = e.str("name").trimmingCharacters(in: .whitespaces)
-                voices.append(Voiceprint(id: id, name: name.isEmpty ? "未命名 · \(id.suffix(6))" : name, usable: usable))
+                voices.append(Voiceprint(id: id, name: name.isEmpty ? String(localized: "未命名 · \(String(id.suffix(6)))") : name, usable: usable))
             }
             if items.isEmpty || voices.count >= page.int("total") { break }
         }
@@ -92,8 +92,8 @@ struct Voiceprints {
         let result = try await request(Self.list, method: "POST", body: form.finished(), contentType: form.type)
         let id = result.str("enrollment_id")
         if !result.bool("speaker_identity_available") || result.str("status") != "ready" {
-            do { try await delete(id) } catch { throw VoiceError("样本未通过一致性校验，请刷新声纹库并删除刚才的记录") }
-            throw VoiceError("三段语音未通过校验，请确保是同一人清晰、不同的发言")
+            do { try await delete(id) } catch { throw VoiceError(String(localized: "样本未通过一致性校验，请刷新声纹库并删除刚才的记录")) }
+            throw VoiceError(String(localized: "三段语音未通过校验，请确保是同一人清晰、不同的发言"))
         }
         return Voiceprint(id: id, name: name)
     }

@@ -38,7 +38,7 @@ struct Banner: View {
     enum Kind { case info, warning, error, ok }
     let kind: Kind
     let text: String
-    var action: (String, () -> Void)?
+    var action: (LocalizedStringKey, () -> Void)?
     var onClose: (() -> Void)?
 
     private var colors: (Color, Color, String) {
@@ -87,6 +87,6 @@ func clockText(_ seconds: Double) -> String { MeetingReducer.clock(seconds) }
 
 func durationLabel(_ seconds: Double) -> String {
     let m = Int((seconds / 60).rounded(.up))
-    if m < 60 { return "\(max(1, m)) 分钟" }
-    return "\(m / 60) 小时 \(m % 60) 分钟"
+    if m < 60 { return String(localized: "\(max(1, m)) 分钟") }
+    return String(localized: "\(m / 60) 小时 \(m % 60) 分钟")
 }

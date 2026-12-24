@@ -7,8 +7,13 @@ enum StreamEndpoint {
         "wss://solution.preview.fourhz.cn\(path)": "https://api.preview.fourhz.cn/v1/",
         "wss://solution.test.fourhz.cn\(path)": "https://api.test.fourhz.cn/v1/",
         "wss://solution.fourhz.cn\(path)": "https://api.fourhz.cn/v1/",
+        "wss://solution.fourhz.ai\(path)": "https://api.fourhz.ai/v1/",
     ]
     static let production = "wss://solution.fourhz.cn\(path)"
+    /// 海外正式服务；只有正式环境的构建提供（预览、测试环境没有海外版）。
+    static let global = "wss://solution.fourhz.ai\(path)"
+
+    static var globalDefault: String? { buildDefault == production ? global : nil }
 
     static var buildDefault: String {
         let value = Bundle.main.object(forInfoDictionaryKey: "MeetingStreamURL") as? String ?? ""
@@ -16,13 +21,6 @@ enum StreamEndpoint {
     }
 
     static func voiceRoot(_ streamUrl: String) -> String? { voiceRoots[streamUrl] }
-
-    static func resolve(_ saved: String?, default fallback: String, explicit: Bool = false) -> String {
-        guard let saved, !saved.trimmingCharacters(in: .whitespaces).isEmpty else { return fallback }
-        if explicit && voiceRoots[saved] != nil { return saved }
-        if voiceRoots[saved] != nil { return fallback }
-        return saved
-    }
 
     /// 只接受实时协议的 wss 地址（iOS 版只实现了实时分离协议）。
     static func allowed(_ url: String) -> Bool {

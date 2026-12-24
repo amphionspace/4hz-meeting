@@ -11,8 +11,8 @@ enum IncompleteReason: String {
 
 struct SavedSpeaker: Equatable, Identifiable {
     let id: String; let label: Int; var name: String
-    /// 名字为空时（旧数据或外部导入）按编号显示，不出现空白头像。
-    var display: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? "说话人 \(label)" : name }
+    /// 名字为空时（旧数据或外部导入）按编号显示，不出现空白头像。存的默认名「说话人N」按界面语言显示，不改写存储。
+    var display: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "说话人 \(label)") : SpeakerNames.display(name) }
 }
 struct SavedLine: Equatable { var speakerId: String; var start: Double; var end: Double; var text: String }
 
@@ -28,6 +28,11 @@ struct Meeting: Identifiable, Equatable {
     var lines: [SavedLine]
 
     func speakerName(_ id: String) -> String { speakers.first { $0.id == id }?.display ?? MeetingReducer.unassigned }
+    /// 存储里的名字（默认名保持「说话人N」标记），整理发给大模型的文字时用；名字为空时按编号，找不到时为「未确认说话人」。
+    func rawSpeakerName(_ id: String) -> String {
+        guard let s = speakers.first(where: { $0.id == id }) else { return SpeakerNames.unassignedMarker }
+        return s.name.trimmingCharacters(in: .whitespaces).isEmpty ? "说话人 \(s.label)" : s.name
+    }
     func label(_ id: String) -> Int? { speakers.first { $0.id == id }?.label }
 }
 
@@ -149,9 +154,13 @@ final class MeetingStore {
         for id in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] { try? fm.removeItem(at: dir(id)) }
     }
 
+    /// 默认会议标题，按新建时的界面语言：「12月23日 14:05 的会议」/「Meeting, Dec 23 14:05」。已存的标题不改。
     static func defaultTitle(_ time: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 HH:mm"
-        return f.string(from: time) + " 的会议"
+        let lang = AppLanguage.current
+        let f = DateFormatter(); f.locale = lang.locale
+        if lang == .en { f.setLocalizedDateFormatFromTemplate("MMMd HH:mm") } else { f.dateFormat = "M月d日 HH:mm" }
+        let date = f.string(from: time)
+        return String(localized: "\(date) 的会议")
     }
 
     static func toJson(_ m: Meeting) -> JSON {

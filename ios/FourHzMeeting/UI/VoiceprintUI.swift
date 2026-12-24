@@ -62,8 +62,8 @@ struct SpeakerNameSheet: View {
     }
 
     private func enlistNote(_ voice: Voiceprint) -> String {
-        settings.enlist(voice) ? "「\(voice.name)」已存入声纹库，以后开会会自动认出 TA"
-                               : "「\(voice.name)」已存入声纹库；识别名单已满 \(Voiceprints.max) 人，到声纹管理里调整后才会自动认出"
+        settings.enlist(voice) ? String(localized: "「\(voice.name)」已存入声纹库，以后开会会自动认出 TA")
+                               : String(localized: "「\(voice.name)」已存入声纹库；识别名单已满 \(Voiceprints.max) 人，到声纹管理里调整后才会自动认出")
     }
 
     private func save() async {
@@ -75,20 +75,20 @@ struct SpeakerNameSheet: View {
         defer { working = false }
         do {
             if try await api.list().contains(where: { $0.name == n }) {
-                error = "声纹库里已经有「\(n)」了。换个名字，或先到声纹管理里删掉旧的"; return
+                error = String(localized: "声纹库里已经有「\(n)」了。换个名字，或先到声纹管理里删掉旧的"); return
             }
             var clips = VoiceSample.meeting(audio: app.store.audio(meeting.id), lines: meeting.lines, speaker: speaker.id, maxSeconds: 18)
                 .map(VoiceSample.split) ?? []
             if clips.count < 3, let ref = app.store.enrollments(meeting.id)[speaker.id], let wav = VoiceSample.reference(ref, minSeconds: 15) {
                 clips = VoiceSample.split(wav)
             }
-            if clips.count < 3 { error = "TA 在这场会里清晰的单人发言不够 15 秒，没法注册。可以改为现场录一段。"; return }
+            if clips.count < 3 { error = String(localized: "TA 在这场会里清晰的单人发言不够 15 秒，没法注册。可以改为现场录一段。"); return }
             let voice = try await api.register(name: n, clips: clips)
             let m = rename()
             onSaved(m, enlistNote(voice))
             dismiss()
         } catch {
-            self.error = (error as? VoiceError)?.message ?? "注册失败，请稍后重试"
+            self.error = (error as? VoiceError)?.message ?? String(localized: "注册失败，请稍后重试")
         }
     }
 }
@@ -140,7 +140,7 @@ struct VoiceLibraryView: View {
                         try await api.rename(u)
                         if settings.voiceSelection[v.id] != nil { settings.voiceSelection[v.id] = name }
                         await load()
-                    } catch { self.error = (error as? VoiceError)?.message ?? "改名失败，请重试" }
+                    } catch { self.error = (error as? VoiceError)?.message ?? String(localized: "改名失败，请重试") }
                 }
             }
         }
@@ -149,7 +149,7 @@ struct VoiceLibraryView: View {
                 Task {
                     guard let api = Voiceprints(settings: settings) else { return }
                     do { try await api.delete(v.id); settings.voiceSelection[v.id] = nil; await load() }
-                    catch { self.error = (error as? VoiceError)?.message ?? "删除失败，请重试" }
+                    catch { self.error = (error as? VoiceError)?.message ?? String(localized: "删除失败，请重试") }
                 }
             }
             Button("取消", role: .cancel) {}
@@ -187,7 +187,7 @@ struct VoiceLibraryView: View {
     }
 
     private func load() async {
-        guard let api = Voiceprints(settings: settings) else { error = "当前服务不支持声纹库"; loading = false; return }
+        guard let api = Voiceprints(settings: settings) else { error = String(localized: "当前服务不支持声纹库"); loading = false; return }
         loading = true
         do {
             voices = try await api.list()
@@ -195,7 +195,7 @@ struct VoiceLibraryView: View {
             // 声纹库里已经没有的，从识别名单去掉
             let ids = Set(voices.map(\.id))
             for id in settings.voiceSelection.keys where !ids.contains(id) { settings.voiceSelection[id] = nil }
-        } catch { self.error = (error as? VoiceError)?.message ?? "读取声纹库失败，请重试" }
+        } catch { self.error = (error as? VoiceError)?.message ?? String(localized: "读取声纹库失败，请重试") }
         loading = false
     }
 }
@@ -220,9 +220,9 @@ struct RegisterVoiceSheet: View {
     @State private var playingIndex: Int?
 
     private static let prompts = [
-        "今天的会议主要讨论下周的工作安排和分工。",
-        "我负责的部分已经完成了一大半，周五前可以提交。",
-        "如果有问题，我们会后再单独沟通一下细节。",
+        String(localized: "今天的会议主要讨论下周的工作安排和分工。"),
+        String(localized: "我负责的部分已经完成了一大半，周五前可以提交。"),
+        String(localized: "如果有问题，我们会后再单独沟通一下细节。"),
     ]
 
     private var need: Int { 3 - clips.count }
@@ -307,9 +307,9 @@ struct RegisterVoiceSheet: View {
         error = nil; notice = nil; seconds = 0; level = 0; paused = false
         switch AVAudioApplication.shared.recordPermission {
         case .granted: break
-        case .denied: error = "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风"; return
+        case .denied: error = String(localized: "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风"); return
         default:
-            AVAudioApplication.requestRecordPermission { ok in DispatchQueue.main.async { if ok { begin() } else { error = "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风" } } }
+            AVAudioApplication.requestRecordPermission { ok in DispatchQueue.main.async { if ok { begin() } else { error = String(localized: "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风") } } }
             return
         }
         let c = VoiceSample.Control()
@@ -323,11 +323,11 @@ struct RegisterVoiceSheet: View {
             DispatchQueue.main.async {
                 control = nil
                 switch result {
-                case .success(let got) where c.cancel || got.isEmpty: notice = "已取消，这次没有保存"
+                case .success(let got) where c.cancel || got.isEmpty: notice = String(localized: "已取消，这次没有保存")
                 case .success(let got):
                     clips += got.prefix(3 - clips.count)
-                    notice = clips.count == 3 ? "三段都录好了，可以试听后点「注册」" : "已保存 \(got.count) 段，还差 \(3 - clips.count) 段"
-                case .failure(let e): error = (e as? VoiceError)?.message ?? (e is AudioFailure ? "麦克风正被其他应用使用，关掉它再试一次" : "录音失败，请再试一次")
+                    notice = clips.count == 3 ? String(localized: "三段都录好了，可以试听后点「注册」") : String(localized: "已保存 \(got.count) 段，还差 \(3 - clips.count) 段")
+                case .failure(let e): error = (e as? VoiceError)?.message ?? (e is AudioFailure ? String(localized: "麦克风正被其他应用使用，关掉它再试一次") : String(localized: "录音失败，请再试一次"))
                 }
             }
         }.start()
@@ -351,12 +351,12 @@ struct RegisterVoiceSheet: View {
         defer { submitting = false }
         do {
             if try await api.list().contains(where: { $0.name == n }) {
-                error = "声纹库里已经有「\(n)」了。换个名字，或先删掉旧的"; return
+                error = String(localized: "声纹库里已经有「\(n)」了。换个名字，或先删掉旧的"); return
             }
             let voice = try await api.register(name: n, clips: clips)
             onRegistered(voice)
             dismiss()
-        } catch { self.error = (error as? VoiceError)?.message ?? "注册失败，请重试" }
+        } catch { self.error = (error as? VoiceError)?.message ?? String(localized: "注册失败，请重试") }
     }
 }
 

@@ -51,12 +51,16 @@ final class MicSource: AudioSource {
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] note in
             guard let self else { return }
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
-            let notice: String? = reason == .oldDeviceUnavailable ? "收音设备断开了，已换回「\(self.inputName)」" : nil
+            let notice: String? = reason == .oldDeviceUnavailable ? String(localized: "收音设备断开了，已换回「\(self.inputName)」") : nil
             self.onRoute?(self.inputName, notice)
         })
     }
 
-    var inputName: String { AVAudioSession.sharedInstance().currentRoute.inputs.first?.portName ?? "手机麦克风" }
+    /// 内置麦克风统一叫「手机麦克风」（系统给的名字随机型和模拟器变化）；外接设备用系统名字。
+    var inputName: String {
+        guard let port = AVAudioSession.sharedInstance().currentRoute.inputs.first, port.portType != .builtInMic else { return String(localized: "手机麦克风") }
+        return port.portName
+    }
 
     private func start() throws {
         let input = engine.inputNode

@@ -8,6 +8,7 @@ struct Speaker: Equatable, Identifiable {
     let progress: Double
     let name: String?
 
+    /// 存储和比较用的名字：没起名时是中文标记「说话人N」，界面显示时经 SpeakerNames.display 按语言换掉。
     var displayName: String {
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
         return "说话人\(label)"
@@ -85,7 +86,13 @@ final class MeetingReducer {
     private(set) var enrollments = Ordered<String, Enrollment>()
     private(set) var profiles: [Any]?
 
-    init(readySeconds: Double = 2.0) { self.readySeconds = readySeconds }
+    /// 待核对句子前的标记，写进句子文字，按生成时的界面语言。
+    let reviewMark: String
+
+    init(readySeconds: Double = 2.0, lang: AppLanguage = .current) {
+        self.readySeconds = readySeconds
+        reviewMark = lang.pick("【待核对】", "[Check] ")
+    }
 
     private func canon(_ id: String) -> String {
         var current = id
@@ -180,13 +187,13 @@ final class MeetingReducer {
             let sorted = copies.stableSorted { $0.start < $1.start }
             for (a, b) in zip(sorted, sorted.dropFirst()) {
                 if a.segment == b.segment || b.start - a.start > 2.0 { continue }
-                if result.contains(where: { $0.text == "【待核对】" + a.text && $0.start <= b.end && $0.end >= a.start }) { continue }
+                if result.contains(where: { $0.text == reviewMark + a.text && $0.start <= b.end && $0.end >= a.start }) { continue }
                 let nearby = finals.filter { $0.end >= a.start - 1 && $0.start <= b.end + 1 }
                 if nearby.contains(where: { $0.segment == a.segment || $0.segment == b.segment }) { continue }
                 if nearby.contains(where: { Coverage.remainder(a.text, [$0.text]).trimmingCharacters(in: .whitespaces).isEmpty }) { continue }
                 var line = a
                 line.key = "review:\(a.segment)"; line.speakerId = nil; line.partial = false
-                line.text = "【待核对】" + a.text; line.end = max(a.end, b.end)
+                line.text = reviewMark + a.text; line.end = max(a.end, b.end)
                 result.append(line)
             }
         }
@@ -346,8 +353,8 @@ final class MeetingReducer {
         return true
     }
 
-    /// 没认出是谁说的整段原文，显示和保存时用这个名字。
-    static let unassigned = "未确认说话人"
+    /// 没认出是谁说的整段原文，界面显示用这个名字（按界面语言）。存储里的标记见 SpeakerNames.unassignedMarker。
+    static var unassigned: String { String(localized: "未确认说话人") }
 
     static func clock(_ seconds: Double) -> String {
         if !seconds.isFinite || seconds >= 100 * 3600 { return "--:--" }

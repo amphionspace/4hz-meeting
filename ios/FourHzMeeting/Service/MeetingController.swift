@@ -35,7 +35,8 @@ struct LiveState {
     /// 导入转写时 App 退到了后台：读文件暂停，回到前台后接着转写。
     var suspended = false
 
-    func name(_ s: Speaker) -> String { names[s.id] ?? matchedNames[s.id] ?? s.displayName }
+    /// 界面显示的名字：默认名「说话人N」按界面语言显示。
+    func name(_ s: Speaker) -> String { SpeakerNames.display(names[s.id] ?? matchedNames[s.id] ?? s.displayName) }
 }
 
 /// 一场会议（或一次导入）的全过程：音频来源 → 本地录音文件 + 转写服务 → 事件折叠 → 结束收尾 → 保存。
@@ -125,11 +126,11 @@ struct LiveState {
     private func failed(_ error: Error, imported: Bool) {
         let message: String
         switch error as? AudioFailure {
-        case .micDenied: message = "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风后再试"
-        case .micUnavailable: message = "麦克风正被其他应用使用，关掉它再试一次"
-        case .tooLong: message = "录音超过 4 小时，请先剪短再导入"
-        case .tooShort: message = "录音太短（不到 1 秒），换一个文件试试"
-        default: message = imported ? "这个文件读不出来，换一个试试" : "没能开始录音，请再试一次"
+        case .micDenied: message = String(localized: "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风后再试")
+        case .micUnavailable: message = String(localized: "麦克风正被其他应用使用，关掉它再试一次")
+        case .tooLong: message = String(localized: "录音超过 4 小时，请先剪短再导入")
+        case .tooShort: message = String(localized: "录音太短（不到 1 秒），换一个文件试试")
+        default: message = imported ? String(localized: "这个文件读不出来，换一个试试") : String(localized: "没能开始录音，请再试一次")
         }
         client?.cancel(); client = nil
         publish { $0 = LiveState(error: message) }

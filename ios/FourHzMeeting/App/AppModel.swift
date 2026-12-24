@@ -27,6 +27,9 @@ struct SummaryJob: Equatable {
         self.settings = settings
         self.store = store
         self.controller = MeetingController(settings: settings, store: store)
+        #if DEBUG
+        DebugSeed.run(store)
+        #endif
         recovered = store.recoverInterrupted().count
         controller.onSaved = { [weak self] id, plan in
             guard let self else { return }
@@ -56,31 +59,33 @@ struct SummaryJob: Equatable {
         if runningSummary(id) { return }
         jobs[id] = SummaryJob(templateName: template.name, modelName: model.name)
         let glossary = settings.hotwords
+        // 总结用界面语言写：提示词和整理出的文字整次请求保持同一种语言
+        let lang = AppLanguage.current
         let store = self.store
         // 切到后台时多要一点时间把这次请求做完
         let bg = UIApplication.shared.beginBackgroundTask(withName: "summary")
         Task { @MainActor in
             defer { UIApplication.shared.endBackgroundTask(bg) }
             do {
-                guard let meeting = store.load(id) else { throw LlmError(message: "这场会议已经删除") }
-                let transcript = SummaryPrompt.transcript(meeting)
-                if transcript.isEmpty { throw LlmError(message: "这场会议没有文字，没法总结") }
+                guard let meeting = store.load(id) else { throw LlmError(message: String(localized: "这场会议已经删除")) }
+                let transcript = SummaryPrompt.transcript(meeting, lang: lang)
+                if transcript.isEmpty { throw LlmError(message: String(localized: "这场会议没有文字，没法总结")) }
                 let parts = SummaryPrompt.chunks(transcript)
                 var body = parts[0]
                 if parts.count > 1 {
                     var out: [String] = []
                     for (i, part) in parts.enumerated() {
-                        jobs[id]?.step = "长会议分段整理 \(i + 1)/\(parts.count)"
-                        let text = try await LlmClient.chat(model, system: SummaryPrompt.system,
-                                                            user: SummaryPrompt.condense(meeting, i, parts.count, part, glossary: glossary))
-                        out.append("### 第 \(i + 1) 段\n" + text)
+                        jobs[id]?.step = String(localized: "长会议分段整理 \(i + 1)/\(parts.count)")
+                        let text = try await LlmClient.chat(model, system: SummaryPrompt.system(lang),
+                                                            user: SummaryPrompt.condense(meeting, i, parts.count, part, glossary: glossary, lang: lang))
+                        out.append(lang.pick("### 第 \(i + 1) 段\n", "### Part \(i + 1)\n") + text)
                     }
                     body = out.joined(separator: "\n\n")
-                    jobs[id]?.step = "合并成总结"
+                    jobs[id]?.step = String(localized: "合并成总结")
                 }
-                let text = try await LlmClient.chat(model, system: SummaryPrompt.system,
-                                                    user: SummaryPrompt.final(meeting, template, body, condensed: parts.count > 1, glossary: glossary))
-                guard store.load(id) != nil else { throw LlmError(message: "这场会议已经删除") }
+                let text = try await LlmClient.chat(model, system: SummaryPrompt.system(lang),
+                                                    user: SummaryPrompt.final(meeting, template, body, condensed: parts.count > 1, glossary: glossary, lang: lang))
+                guard store.load(id) != nil else { throw LlmError(message: String(localized: "这场会议已经删除")) }
                 try store.addSummary(id, MeetingSummary(id: UUID().uuidString, templateName: template.name, modelName: model.name,
                                                         text: text, createdAt: Date(), auto: auto))
                 jobs[id] = nil
@@ -88,7 +93,7 @@ struct SummaryJob: Equatable {
             } catch let e as LlmError {
                 jobs[id] = SummaryJob(templateName: template.name, modelName: model.name, error: e.message, running: false)
             } catch {
-                jobs[id] = SummaryJob(templateName: template.name, modelName: model.name, error: "生成总结失败，请再试一次", running: false)
+                jobs[id] = SummaryJob(templateName: template.name, modelName: model.name, error: String(localized: "生成总结失败，请再试一次"), running: false)
             }
         }
     }

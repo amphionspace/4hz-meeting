@@ -65,8 +65,12 @@ enum TranscriptSearch {
     /// 搜索结果里展示的一小段原文：命中处前后各留 [context] 个字，截断处加省略号。
     static func snippet(_ text: String, _ hit: Range<Int>, context: Int = 16) -> (String, Range<Int>) {
         let chars = Array(text)
-        let from = max(0, hit.lowerBound - context)
-        let to = min(chars.count, hit.upperBound + context)
+        var from = max(0, hit.lowerBound - context)
+        var to = min(chars.count, hit.upperBound + context)
+        // 英文等用空格分词的文字不从单词中间截断：往命中处收到最近的空格
+        func inWord(_ i: Int) -> Bool { i > 0 && i < chars.count && chars[i - 1].isLetter && chars[i].isLetter && chars[i].isASCII }
+        if inWord(from), let s = chars[from..<hit.lowerBound].firstIndex(where: { $0 == " " }) { from = s + 1 }
+        if inWord(to), let s = chars[hit.upperBound..<to].lastIndex(where: { $0 == " " }) { to = s }
         let head = from > 0 ? "…" : ""
         let tail = to < chars.count ? "…" : ""
         let shift = head.count - from

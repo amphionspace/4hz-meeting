@@ -10,7 +10,7 @@ struct SettingsView: View {
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        return "\(v)（\(b)）"
+        return String(localized: "\(v)（\(b)）")
     }
 
     var body: some View {
@@ -21,7 +21,7 @@ struct SettingsView: View {
                     HStack {
                         Label("连接转写服务", systemImage: "antenna.radiowaves.left.and.right")
                         Spacer()
-                        Text(settings.configured ? "已配置" : "未配置").foregroundStyle(settings.configured ? Palette.ok : Palette.recordingInk)
+                        Text(settings.configured ? settings.region.name : String(localized: "未配置")).foregroundStyle(settings.configured ? Palette.ok : Palette.recordingInk)
                     }
                 }
                 NavigationLink { HotwordsView() } label: {
@@ -175,7 +175,7 @@ struct ModelEditor: View {
                         }
                     }
                 } footer: {
-                    if let p = Providers.find(model.provider) { Text("Key " + p.keyHint) }
+                    if let p = Providers.find(model.provider) { Text("Key \(p.keyHint)") }
                 }
                 Section {
                     Button { Task { await test() } } label: {
@@ -219,14 +219,14 @@ struct ModelEditor: View {
         do {
             let base = try await LlmClient.test(model)
             if base != LlmClient.normalize(model.baseUrl) { model.baseUrl = base }
-            result = (true, "连接正常")
-        } catch let e as LlmError { result = (false, e.message) } catch { result = (false, "测试失败，请稍后再试") }
+            result = (true, String(localized: "连接正常"))
+        } catch let e as LlmError { result = (false, e.message) } catch { result = (false, String(localized: "测试失败，请稍后再试")) }
     }
 
     private func fetch() async {
         testing = true; defer { testing = false }
-        do { (available, _) = try await LlmClient.listModels(model); result = (true, "找到 \(available.count) 个模型，点「选择」挑一个") }
-        catch let e as LlmError { result = (false, e.message) } catch { result = (false, "没能拉取模型列表") }
+        do { (available, _) = try await LlmClient.listModels(model); result = (true, String(localized: "找到 \(available.count) 个模型，点「选择」挑一个")) }
+        catch let e as LlmError { result = (false, e.message) } catch { result = (false, String(localized: "没能拉取模型列表")) }
     }
 }
 
@@ -239,8 +239,8 @@ struct TemplatesView: View {
         List {
             Section("内置") {
                 ForEach(Templates.builtIn) { t in
-                    Button { editing = SummaryTemplate(id: UUID().uuidString, name: t.name + "（副本）", prompt: t.prompt, description: t.description) } label: {
-                        row(t, hint: "点一下复制后修改")
+                    Button { editing = SummaryTemplate(id: UUID().uuidString, name: String(localized: "\(t.name)（副本）"), prompt: t.prompt, description: t.description) } label: {
+                        row(t, hint: String(localized: "点一下复制后修改"))
                     }
                 }
             }

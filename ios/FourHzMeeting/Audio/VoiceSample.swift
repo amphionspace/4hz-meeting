@@ -122,7 +122,7 @@ enum VoiceSample {
         }
         if control.cancel { return [] }
         let result = clips(pcm)
-        if result.isEmpty { throw VoiceError("录到的不到 5 秒，这段没有保存，请再录一次") }
+        if result.isEmpty { throw VoiceError(String(localized: "录到的不到 5 秒，这段没有保存，请再录一次")) }
         return result
     }
 
@@ -136,7 +136,7 @@ enum VoiceSample {
             if frame.isEmpty { break }
             pcm.append(frame.prefix(limit - pcm.count))
         }
-        if pcm.count < minBytes { throw VoiceError("有效录音不足 5 秒，请重新录制或选择其他音频") }
+        if pcm.count < minBytes { throw VoiceError(String(localized: "有效录音不足 5 秒，请重新录制或选择其他音频")) }
         return split(Wav.wrap(pcm))
     }
 }
