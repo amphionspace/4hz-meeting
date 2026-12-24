@@ -151,8 +151,18 @@ struct WelcomeView: View {
 
 #if DEBUG
 extension RootView {
-    /// 仅调试包：用启动参数 `-route settings|search|connect|detail` 直接打开某页，便于模拟器截图。
+    /// 仅调试包：用启动参数 `-route settings|search|connect|detail` 直接打开某页，便于模拟器截图；
+    /// `-importFile 文件名` 打开 App 文稿目录里这个录音的导入页（模拟器上点不了系统文件选择器时用）。
     func debugRoute() {
+        if let name = UserDefaults.standard.string(forKey: "importFile"), pendingImport == nil {
+            let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+            // 导入会挪走文件，这里先拷一份，原文件留着下次再用
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + name)
+            if (try? FileManager.default.copyItem(at: url, to: copy)) != nil {
+                pendingImport = PendingImport(url: copy, title: url.deletingPathExtension().lastPathComponent, retranscribe: false)
+                return
+            }
+        }
         guard path.isEmpty, let r = UserDefaults.standard.string(forKey: "route") else { return }
         switch r {
         case "settings": path = [.settings]
