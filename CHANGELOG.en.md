@@ -4,6 +4,10 @@ Versions follow `major.minor.patch`; the Android build number (versionCode) incr
 
 Entries before 0.6.0 are available in Chinese only, in [CHANGELOG.md](CHANGELOG.md).
 
+## 0.6.1
+
+When the speaker transcript misses a turn, the app can recover text from consistent live results and mark it “[Check]”. Tap the line to listen or press and hold to change the speaker.
+
 ## 0.6.0
 
 **English interface**

@@ -53,6 +53,57 @@ class RealtimeTest {
 
     private fun t(json: String) = reducer.receive(json)
 
+    @Test fun reviewsOnlyUncoveredSpeechBeforeTheNextSpeaker() {
+        t("""{"type":"partial","segment_id":"x","start":10,"end":12,"text":"这里需要先确认"}""")
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"b","enrollment_used":true,"final":false,"text":"好的"}""")
+        t("""{"type":"partial","segment_id":"x","start":10,"end":14,"text":"这里需要先确认一下预算。"}""")
+        t("""{"type":"partial","segment_id":"x","start":10,"end":17,"text":"这里需要先确认一下预算。好的，我看看。"}""")
+        t("""{"type":"segment","segment_id":"x","turns":[{"speaker_id":"a","start":10.3,"end":14.2},{"speaker_id":"b","start":15,"end":18}]}""")
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":""}""")
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"b","enrollment_used":true,"final":true,"start":10,"end":18,"text":"好的，我看看。"}""")
+        assertEquals("好的，我看看。", reducer.snapshot().lines.single().text)
+        t("""{"type":"done"}""")
+        val lines = reducer.snapshot(true).lines
+        assertEquals(listOf("【待核对】这里需要先确认一下预算。", "好的，我看看。"), lines.map { it.text })
+        assertNull(lines.first().speakerId)
+        assertEquals(10.3, lines.first().start, 0.001)
+        assertEquals(14.2, lines.first().end, 0.001)
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"start":10,"end":18,"text":"这里需要先确认一下预算。"}""")
+        assertTrue(reducer.snapshot(true).lines.none { it.speakerId == null })
+    }
+
+    @Test fun reviewsLongEmptyTurnOnceUnlessAlreadyCovered() {
+        t("""{"type":"partial","segment_id":"x","start":0,"end":2,"text":"请大家核对一下"}""")
+        t("""{"type":"partial","segment_id":"x","start":0,"end":4,"text":"请大家核对一下交付时间。"}""")
+        t("""{"type":"segment","segment_id":"x","turns":[{"speaker_id":"a","start":0,"end":4}]}""")
+        assertTrue(reducer.snapshot(true).lines.isEmpty())
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":""}""")
+        assertEquals("【待核对】请大家核对一下交付时间。", reducer.snapshot(true).lines.single().text)
+        t("""{"type":"transcript","segment_id":"y","speaker_id":"b","enrollment_used":true,"final":true,"start":4,"end":6,"text":"请大家核对一下交付时间。"}""")
+        assertEquals("b", reducer.snapshot(true).lines.single().speakerId)
+    }
+
+    @Test fun reviewUsesCorrectedOpeningButNeverRestoresFailedTarget() {
+        t("""{"type":"partial","segment_id":"x","start":0,"end":3.7,"text":"回去之后再确认交付日期。"}""")
+        t("""{"type":"partial","segment_id":"x","start":0,"end":4.8,"text":"回去以后再确认交付日期。"}""")
+        t("""{"type":"segment","segment_id":"x","turns":[{"speaker_id":"a","start":0,"end":4},{"speaker_id":"b","start":4.5,"end":7}]}""")
+        t("""{"type":"transcript_failure","segment_id":"x","speaker_id":"a","final":true}""")
+        assertTrue(reducer.snapshot(true).lines.single().failed)
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":""}""")
+        assertEquals("【待核对】回去以后再确认交付日期。", reducer.snapshot(true).lines.single().text)
+    }
+
+    @Test fun delayedSentenceEndingIsConfirmedByTheNextDraft() {
+        t("""{"type":"partial","segment_id":"x","start":0,"end":3.2,"text":"上次之后就联系不上了，这件事得先。"}""")
+        t("""{"type":"partial","segment_id":"x","start":0,"end":4.4,"text":"之后就联系不上了，这件事得先说清楚。"}""")
+        t("""{"type":"partial","segment_id":"x","start":0,"end":5.6,"text":"之后就联系不上了，这件事得先说清楚。好的，我明白。"}""")
+        t("""{"type":"segment","segment_id":"x","turns":[{"speaker_id":"a","start":0,"end":3.8},{"speaker_id":"b","start":4.2,"end":6}]}""")
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":""}""")
+        t("""{"type":"transcript","segment_id":"x","speaker_id":"b","enrollment_used":true,"final":true,"text":"好的，我明白。","start":0,"end":6}""")
+        assertEquals(listOf("【待核对】之后就联系不上了，这件事得先说清楚。", "好的，我明白。"),
+            reducer.snapshot(true).lines.map { it.text })
+    }
+
     @Test fun startFrameCarriesHotwordsWhenSet() {
         val start = startFrame("wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime", "k", listOf("王凯"))
         assertEquals("王凯", start.getJSONArray("hotwords").getString(0))
