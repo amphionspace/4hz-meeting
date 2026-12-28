@@ -49,11 +49,45 @@ class Settings(context: Context) {
     val streamUrl get() = urlOf(region)
     val realtime get() = StreamEndpoint.realtime(streamUrl)
     val apiKey get() = keyOf(region)
+    val globalManaged get() = prefs.getBoolean("global_managed", false)
+
+    fun globalSession(): PortalSession? = runCatching {
+        val data = JSONObject(decrypt(prefs.getString("global_session", null)))
+        PortalSession(data.getString("email"), data.getString("token"))
+    }.getOrNull()
+
+    fun saveGlobalSession(session: PortalSession) {
+        val data = JSONObject().put("email", session.email).put("token", session.token)
+        val editor = prefs.edit().putString("global_session", encrypt(data.toString()))
+        val changed = globalSession()?.email != session.email
+        if (changed) editor.remove("global_pending")
+        val clearManaged = changed && globalManaged
+        if (clearManaged) editor.remove("key_global").remove("voice_selection_global").remove("global_managed")
+        editor.apply()
+        if (clearManaged && region == Region.GLOBAL) candidates.value = emptyMap()
+    }
+
+    var pendingGlobalKey: String
+        get() = decrypt(prefs.getString("global_pending", null))
+        set(value) = prefs.edit().putString("global_pending", encrypt(value)).apply()
+
+    fun signOutGlobal() {
+        val editor = prefs.edit().remove("global_session").remove("global_pending")
+        if (prefs.getBoolean("global_managed", false)) {
+            editor.remove("key_global").remove("voice_selection_global").remove("global_managed")
+            if (region == Region.GLOBAL) candidates.value = emptyMap()
+        }
+        editor.apply()
+    }
 
     /** 测试通过后保存某个地区的连接并切换到它。换了 Key 或地址时，这个地区的识别名单清空（声纹编号只在同一个账号下有效）。 */
-    fun saveConnection(r: Region, url: String, key: String) {
+    fun saveConnection(r: Region, url: String, key: String, managed: Boolean = false) {
         val changed = key.trim() != keyOf(r) || (r == Region.CUSTOM && url.trim() != customUrl)
         val e = prefs.edit().putString("key_${r.id}", encrypt(key.trim()))
+        if (r == Region.GLOBAL) {
+            e.remove("global_pending").putBoolean("global_managed", managed)
+            if (!managed) e.remove("global_session")
+        }
         if (r == Region.CUSTOM) e.putString("custom_url", url.trim())
         if (changed) e.remove("voice_selection_${r.id}")
         e.apply()
@@ -62,7 +96,7 @@ class Settings(context: Context) {
 
     /** 清空所有地区的连接（清除数据时用）。 */
     fun clearConnection() {
-        val e = prefs.edit().remove("custom_url")
+        val e = prefs.edit().remove("custom_url").remove("global_session").remove("global_pending").remove("global_managed")
         Region.entries.forEach { e.remove("key_${it.id}").remove("voice_selection_${it.id}") }
         e.apply()
         candidates.value = emptyMap()

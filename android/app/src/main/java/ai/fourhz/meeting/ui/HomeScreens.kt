@@ -155,12 +155,13 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
     var region by remember { mutableStateOf(settings.region) }
     var url by remember { mutableStateOf(settings.customUrl) }
     var key by remember { mutableStateOf(settings.apiKey) }
+    var manual by remember { mutableStateOf(settings.configured(Region.GLOBAL) && settings.globalSession() == null) }
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val busy = MeetingController.busy
     val scope = rememberCoroutineScope()
-    fun pick(r: Region) { region = r; key = settings.keyOf(r); if (r == Region.CUSTOM) url = settings.customUrl; error = null }
+    fun pick(r: Region) { region = r; show = false; key = settings.keyOf(r); if (r == Region.CUSTOM) url = settings.customUrl; error = null }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.connect_title)) }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } })
@@ -189,6 +190,20 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
                 TextButton({ pick(if (region == Region.CUSTOM) (if (settings.region == Region.CUSTOM) Region.CN else settings.region) else Region.CUSTOM) }, enabled = !testing && !busy) {
                     Text(stringResource(if (region == Region.CUSTOM) R.string.connect_use_official else R.string.connect_use_custom))
                 }
+            }
+            if (region == Region.GLOBAL && !manual) {
+                GlobalAccount(settings, busy, testing, { testing = it }, onDone) {
+                    key = if (settings.globalManaged) "" else settings.keyOf(Region.GLOBAL)
+                    show = false
+                    manual = true
+                }
+                if (canSkip && (settings.region != Region.GLOBAL || !settings.configured)) {
+                    TextButton(onDone, Modifier.align(Alignment.CenterHorizontally), enabled = !testing) { Text(stringResource(R.string.action_skip)) }
+                }
+                return@Column
+            }
+            if (region == Region.GLOBAL) {
+                TextButton({ manual = false; error = null; show = false }, enabled = !testing) { Text(stringResource(R.string.account_use)) }
             }
             if (region == Region.CUSTOM) {
                 OutlinedTextField(url, {

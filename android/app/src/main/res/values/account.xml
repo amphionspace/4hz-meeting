@@ -1,0 +1,32 @@
+<resources>
+    <string name="account_register">Register</string>
+    <string name="account_login">Sign in</string>
+    <string name="account_email">Email</string>
+    <string name="account_code">Email code</string>
+    <string name="account_password">Password</string>
+    <string name="account_rule">6–32 characters with a letter and a number. No spaces.</string>
+    <string name="account_send">Send code</string>
+    <string name="account_sent">Check your email for the code.</string>
+    <string name="account_get_started">Register and connect</string>
+    <string name="account_connect">Sign in and connect</string>
+    <string name="account_retry">Connect to Global</string>
+    <string name="account_manual">Use an existing API Key</string>
+    <string name="account_use">Use a FourHz account</string>
+    <string name="account_signout">Sign out of Global</string>
+    <string name="account_balance">Available balance</string>
+    <string name="account_refresh">Refresh balance</string>
+    <string name="account_redeem">Redeem a voucher on the web</string>
+    <string name="account_web_hint">Sign in with the same email in your browser and choose Redeem voucher. Your balance refreshes when you return.</string>
+    <string name="account_failed">Could not reach FourHz. Try again later.</string>
+    <string name="account_conflict">This email is registered. Sign in instead.</string>
+    <string name="account_limit">Too many requests. Please try again later.</string>
+    <string name="account_login_failed">Check your email and password and try again.</string>
+    <string name="account_register_failed">Check your email, code and password, or request a new code.</string>
+    <string name="account_email_error">Enter a valid email address.</string>
+    <string name="account_key_error">Could not set up transcription. Check your API keys or enter one manually.</string>
+    <string name="account_expired">Sign in again to view your balance.</string>
+    <string name="account_done">Done</string>
+    <string name="account_auto">Connecting creates or reuses a meeting API key for this account.</string>
+    <string name="account_browser_failed">Unable to open the page. Check your browser settings.</string>
+    <string name="account_probe">Connection failed. Check your balance and network, then retry.</string>
+</resources>
