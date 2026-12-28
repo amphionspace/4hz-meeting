@@ -148,6 +148,9 @@ object Coverage {
 class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Boolean = false) {
     private val pending = mutableSetOf<Pair<String, String>>()
     private val provisional = mutableMapOf<String, Line>()
+    // partial 是整段累积的原文。轮次到达前先留存，避免候选人的空暂稿将其清掉。
+    private val rawDrafts = mutableMapOf<String, MutableList<Line>>()
+    private val openingTurns = mutableMapOf<String, Line>()
     private var sessionId: String? = null
     private var readySeconds = initialReadySeconds
     private val roster = LinkedHashMap<String, Speaker>()
@@ -300,6 +303,17 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                     text = mark + a.text, end = maxOf(a.end, b.end))
             }
         }
+        // 同一段后面的人可能有定稿，开头的人却只收到空定稿。仅保留有重复证据的原文，归属待核对。
+        for ((segment, draft) in openingTurns) {
+            val id = canon(draft.speakerId ?: continue)
+            if ("${draft.speakerId}:$segment" !in finished && "$id:$segment" !in finished) continue
+            if ("$id:$segment" in rows || "plain:$segment" in rows || "live:$segment" in rows) continue
+            val nearby = (finals.asSequence() + result.asSequence())
+                .filter { it.end >= draft.start - 1 && it.start <= draft.end + 1 }
+                .map { it.text }.toList()
+            if (remainder(draft.text, nearby).isBlank()) continue
+            result += draft.copy(key = "review:opening:$segment", speakerId = null, text = mark + draft.text)
+        }
         return result
     }
 
@@ -336,11 +350,42 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
      */
     private fun realtimeTurns(segment: String, list: JSONArray) {
         ended += segment
+        rawDrafts.remove(segment)?.let { rememberOpening(segment, list, it) }
         for (i in 0 until list.length()) {
             val t = list.getJSONObject(i)
             val who = t.optString("speaker_id").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon) ?: continue
             segmentStarts.getOrPut(segment) { mutableMapOf() }.putIfAbsent(who, t.optDouble("start", 0.0))
         }
+    }
+
+    // 只有开头轮次可以直接用累积原文定位。换人后停止取字，避免把下一人的回答也补进去。
+    private fun rememberOpening(segment: String, turns: JSONArray, drafts: List<Line>) {
+        val first = turns.optJSONObject(0) ?: return
+        val speaker = first.optString("speaker_id").takeUnless { it.isBlank() || it == "null" } ?: return
+        val start = first.optDouble("start")
+        val end = first.optDouble("end")
+        if (!start.isFinite() || !end.isFinite() || end - start < 2.0) return
+        val next = turns.optJSONObject(1)?.optDouble("start") ?: Double.POSITIVE_INFINITY
+        if (next < end) return
+        val inTurn = drafts.filter { it.end > start && it.end <= minOf(end + 0.25, next) }
+        val last = inTurn.lastOrNull() ?: return
+        if (end - last.end > 1.5 || meaningful(last.text) < 8) return
+        fun norm(text: String) = text.filter { it.isLetterOrDigit() }.lowercase()
+        val text = norm(last.text)
+        // 换人后首个暂稿可能纠正句首，或补齐上一句的末尾。补字需在后续暂稿中再次看到相同断句。
+        val revision = drafts.firstOrNull { it.end > last.end && it.end <= end + 1.2 }?.takeIf { candidate ->
+            val updated = norm(candidate.text)
+            val corrected = updated.length in 8..text.length && updated.commonSuffixWith(text).length >= 6
+            val tail = text.takeLast(8)
+            val position = updated.lastIndexOf(tail)
+            val completed = position in 0..(text.length - tail.length) &&
+                updated.length - position - tail.length in 1..4 &&
+                candidate.text.lastOrNull() in listOf('。', '！', '？', '.', '!', '?') &&
+                drafts.any { it.end > candidate.end && it.text.startsWith(candidate.text) }
+            corrected || completed
+        }
+        if (revision == null && inTurn.dropLast(1).none { text.commonPrefixWith(norm(it.text)).length >= 6 }) return
+        openingTurns[segment] = (revision ?: last).copy(speakerId = speaker, start = start, end = end, partial = false)
     }
 
     fun receive(event: JSONObject): Boolean {
@@ -432,9 +477,17 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                 // 实时协议里这段已经结束（轮次文字已到）时，迟到的 partial 是重复的，不再显示
                 if (text.isBlank() || rows.containsKey("plain:$segment")) return false
                 // 实时协议：这段已经结束（轮次文字已到），或已经有人的按人文字时，迟到的 partial 是同一句话，不再显示（与网页版一致）
-                if (realtime && (segment in ended || rows.values.any { it.segment == segment && it.speakerId != null && !it.preliminary && it.text.isNotBlank() })) return false
+                if (realtime && segment in ended) return false
                 val prev = rows["live:$segment"]
-                rows["live:$segment"] = Line("live:$segment", null, segment, event.optDouble("start", prev?.start ?: Double.MAX_VALUE), event.optDouble("end", Double.MAX_VALUE), text, partial = true, preliminary = false)
+                val line = Line("live:$segment", null, segment, event.optDouble("start", prev?.start ?: Double.MAX_VALUE),
+                    event.optDouble("end", Double.MAX_VALUE), text, partial = true, preliminary = false)
+                if (realtime) {
+                    if (line.end.isFinite() && line.end != Double.MAX_VALUE && meaningful(text) >= 6) {
+                        rawDrafts.getOrPut(segment) { mutableListOf() }.add(line)
+                    }
+                    if (rows.values.any { it.segment == segment && it.speakerId != null && !it.preliminary && it.text.isNotBlank() }) return false
+                }
+                rows[line.key] = line
             }
             "segment" -> {
                 val list = event.optJSONArray("turns") ?: JSONArray()
