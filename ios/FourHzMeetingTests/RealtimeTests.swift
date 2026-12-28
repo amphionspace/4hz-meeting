@@ -7,6 +7,32 @@ final class RealtimeTests: XCTestCase {
     private func t(_ json: String) { reducer.receive(json) }
     private func texts(_ save: Bool = true) -> [String] { reducer.snapshot(forSave: save).lines.map(\.text) }
 
+    func testRecoversOpeningWithDelayedEndingUntilCorrected() {
+        t(#"{"type":"partial","segment_id":"x","start":0,"end":3.2,"text":"上次之后就联系不上了，这件事得先。"}"#)
+        t(#"{"type":"partial","segment_id":"x","start":0,"end":4.4,"text":"之后就联系不上了，这件事得先说清楚。"}"#)
+        t(#"{"type":"partial","segment_id":"x","start":0,"end":5.6,"text":"之后就联系不上了，这件事得先说清楚。好的，我明白。"}"#)
+        t(#"{"type":"segment","segment_id":"x","turns":[{"speaker_id":"a","start":0,"end":3.8},{"speaker_id":"b","start":4.2,"end":6}]}"#)
+        t(#"{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":""}"#)
+        t(#"{"type":"transcript","segment_id":"x","speaker_id":"b","enrollment_used":true,"final":true,"text":"好的，我明白。","start":0,"end":6}"#)
+        XCTAssertEqual(texts(false), ["好的，我明白。"])
+        XCTAssertEqual(texts(), [reducer.reviewMark + "之后就联系不上了，这件事得先说清楚。", "好的，我明白。"])
+        XCTAssertNil(reducer.snapshot(forSave: true).lines.first?.speakerId)
+        t(#"{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":"这件事得先说清楚。","start":0,"end":6}"#)
+        XCTAssertEqual(texts(), ["这件事得先说清楚。", "好的，我明白。"])
+    }
+
+    func testRecoversOnlyUncoveredEmptyTurn() {
+        t(#"{"type":"partial","segment_id":"x","start":0,"end":2,"text":"请大家核对一下"}"#)
+        t(#"{"type":"partial","segment_id":"x","start":0,"end":4,"text":"请大家核对一下交付时间。"}"#)
+        t(#"{"type":"segment","segment_id":"x","turns":[{"speaker_id":"a","start":0.3,"end":4}]}"#)
+        XCTAssertTrue(texts().isEmpty)
+        t(#"{"type":"transcript","segment_id":"x","speaker_id":"a","enrollment_used":true,"final":true,"text":""}"#)
+        XCTAssertEqual(texts(), [reducer.reviewMark + "请大家核对一下交付时间。"])
+        XCTAssertEqual(reducer.snapshot(forSave: true).lines.first?.start, 0.3)
+        t(#"{"type":"transcript","segment_id":"y","speaker_id":"b","enrollment_used":true,"final":true,"start":4,"end":6,"text":"请大家核对一下交付时间。"}"#)
+        XCTAssertEqual(texts(), ["请大家核对一下交付时间。"])
+    }
+
     func testKeepsShortResidualUntilExplicitWithdrawal() {
         t(#"{"type":"transcript","segment_id":"x","speaker_id":null,"text":"OK","final":true,"enrollment_used":false}"#)
         t(#"{"type":"transcript","segment_id":"x","speaker_id":"a","text":"我来做","final":true,"enrollment_used":true}"#)

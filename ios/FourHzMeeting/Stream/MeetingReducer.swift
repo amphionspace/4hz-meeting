@@ -63,6 +63,8 @@ private let maxTime = Double.greatestFiniteMagnitude
 final class MeetingReducer {
     private var pending = Set<String>()
     private var provisional = Ordered<String, Line>()
+    private var rawDrafts: [String: [Line]] = [:]
+    private var openingTurns = Ordered<String, Line>()
     private var sessionId: String?
     private var readySeconds: Double
     private var roster = Ordered<String, Speaker>()
@@ -197,7 +199,59 @@ final class MeetingReducer {
                 result.append(line)
             }
         }
+        // 同段后面的人可能有定稿，开头的人却只收到空定稿。收尾时检查邻近文字，避免重复。
+        for (segment, draft) in openingTurns.entries {
+            guard let original = draft.speakerId else { continue }
+            let id = canon(original)
+            guard finished.contains("\(original):\(segment)") || finished.contains("\(id):\(segment)") else { continue }
+            if rows.contains("\(id):\(segment)") || rows.contains("plain:\(segment)") || rows.contains("live:\(segment)") { continue }
+            let nearby = (finals + result).filter { $0.end >= draft.start - 1 && $0.start <= draft.end + 1 }
+            if Coverage.remainder(draft.text, nearby.map(\.text)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            var line = draft
+            line.key = "review:opening:\(segment)"
+            line.speakerId = nil
+            line.text = reviewMark + draft.text
+            result.append(line)
+        }
         return result
+    }
+
+    /// 累积原文只能直接定位首轮。保留与 Android 一致的时间窗和文字一致性条件。
+    private func rememberOpening(_ segment: String, _ turns: [JSON], _ drafts: [Line]) {
+        guard let first = turns.first else { return }
+        let speaker = first.str("speaker_id")
+        let start = first.double("start")
+        let end = first.double("end")
+        let next = turns.dropFirst().first?.double("start") ?? .infinity
+        guard !speaker.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, speaker != "null",
+              start.isFinite, end.isFinite, end - start >= 2, next >= end else { return }
+        let inTurn = drafts.filter { $0.end > start && $0.end <= min(end + 0.25, next) }
+        guard let last = inTurn.last, end - last.end <= 1.5, meaningful(last.text) >= 8 else { return }
+        func norm(_ text: String) -> String { String(text.filter(isWordChar)).lowercased() }
+        let text = norm(last.text)
+        var selected = last
+        var confirmed = inTurn.dropLast().contains { norm($0.text).prefix(6) == text.prefix(6) }
+        // 换人后首个暂稿有时会修正句首，或补齐经后续断句确认的句尾。
+        if let candidate = drafts.first(where: { $0.end > last.end && $0.end <= end + 1.2 }) {
+            let updated = norm(candidate.text)
+            let corrected = (8...text.count).contains(updated.count) && updated.suffix(6) == text.suffix(6)
+            var completed = false
+            if let tail = updated.range(of: String(text.suffix(8)), options: .backwards),
+               updated[..<tail.upperBound].count <= text.count, (1...4).contains(updated[tail.upperBound...].count),
+               let punctuation = candidate.text.last, "。！？.!?".contains(punctuation) {
+                completed = drafts.contains { $0.end > candidate.end && $0.text.hasPrefix(candidate.text) }
+            }
+            if corrected || completed {
+                selected = candidate
+                confirmed = true
+            }
+        }
+        guard confirmed else { return }
+        selected.speakerId = speaker
+        selected.start = start
+        selected.end = end
+        selected.partial = false
+        openingTurns[segment] = selected
     }
 
     /// 实时协议的事件类型换成内部类型；未归属定稿已经由服务端扣除了逐人文字。
@@ -301,13 +355,20 @@ final class MeetingReducer {
         case "partial":
             let text = event.str("text")
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || rows.contains("plain:\(segment)") { return false }
-            if ended.contains(segment) || rows.values.contains(where: { $0.segment == segment && $0.speakerId != nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }) { return false }
+            if ended.contains(segment) { return false }
             let prev = rows["live:\(segment)"]
-            rows["live:\(segment)"] = Line(key: "live:\(segment)", speakerId: nil, segment: segment,
-                                           start: event.double("start", prev?.start ?? maxTime), end: event.double("end", maxTime), text: text, partial: true)
+            let line = Line(key: "live:\(segment)", speakerId: nil, segment: segment,
+                            start: event.double("start", prev?.start ?? maxTime), end: event.double("end", maxTime), text: text, partial: true)
+            if line.end.isFinite && line.end != maxTime && meaningful(text) >= 6 {
+                rawDrafts[segment, default: []].append(line)
+            }
+            if rows.values.contains(where: { $0.segment == segment && $0.speakerId != nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }) { return false }
+            rows[line.key] = line
         case "segment":
             ended.insert(segment)
-            for case let t as JSON in event.array("turns") ?? [] {
+            let turns = (event.array("turns") ?? []).compactMap { $0 as? JSON }
+            if let drafts = rawDrafts.removeValue(forKey: segment) { rememberOpening(segment, turns, drafts) }
+            for t in turns {
                 let who = t.str("speaker_id")
                 if who.isEmpty || who == "null" { continue }
                 let id = canon(who)
