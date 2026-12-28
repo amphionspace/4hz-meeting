@@ -25,6 +25,52 @@ final class RegionTests: XCTestCase {
         Settings(defaults: defaults, keyPrefix: prefix, cnDefault: cn, globalDefault: g, locale: Locale(identifier: locale))
     }
 
+    func testPortalSessionSwitchClearsOnlyManagedGlobalKey() throws {
+        let settings = make()
+        defer { settings.clearConnection() }
+        settings.saveConnection(region: .cn, url: cn, key: "mainland")
+        settings.saveConnection(region: .global, url: global, key: "manual")
+        let account = PortalSession(email: "one@example.invalid", token: "test-session")
+        try settings.saveGlobalSession(account)
+        try settings.signOutGlobal()
+        XCTAssertEqual(settings.apiKey, "manual")
+        try settings.saveGlobalSession(account)
+        try settings.savePendingKey("pending")
+        XCTAssertEqual(make().pendingGlobalKey, "pending")
+        settings.saveConnection(region: .global, url: global, key: "managed", managed: true)
+        XCTAssertTrue(settings.pendingGlobalKey.isEmpty)
+        XCTAssertEqual(make().globalSession, account)
+        try settings.saveGlobalSession(PortalSession(email: "two@example.invalid", token: "test-session-2"))
+        XCTAssertTrue(settings.keyOf(.global).isEmpty)
+        XCTAssertEqual(settings.keyOf(.cn), "mainland")
+        settings.clearConnection()
+        XCTAssertNil(make().globalSession)
+    }
+
+    func testMeetingKeyCreationAndReuse() async throws {
+        var keys: [JSON] = [["key_name": "personal"]]
+        var creates = 0
+        func resolve() async throws -> String {
+            try await GlobalPortal.resolveKey { path, body in
+                if let body {
+                    XCTAssertEqual(body.str("key_name"), "4Hz Meeting")
+                    keys.append(["id": 9, "key_name": "4Hz Meeting", "has_secret": true])
+                    creates += 1
+                } else if path == "user/api-keys" {
+                    return ["keys": keys, "limit": 2]
+                } else {
+                    XCTAssertEqual(path, "user/api-keys/9/secret")
+                }
+                return ["raw_key": "fixture"]
+            }
+        }
+        let first = try await resolve()
+        let second = try await resolve()
+        XCTAssertEqual(first, "fixture")
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(creates, 1)
+    }
+
     func testFirstInstallPicksRegionFromLocale() {
         XCTAssertEqual(make(locale: "zh_CN").region, .cn)
         defaults.removePersistentDomain(forName: suite)

@@ -9,7 +9,9 @@ struct ConnectView: View {
     @State private var region: Region = .cn
     @State private var url = ""
     @State private var key = ""
+    @State private var manual = false
     @State private var testing = false
+    @State private var accountTask: Task<Void, Never>?
     @State private var error: String?
     @State private var confirmClear = false
 
@@ -59,47 +61,58 @@ struct ConnectView: View {
                 }
             }
 
-            Section {
-                SecureField("API Key", text: $key)
-                    .textContentType(.password)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .disabled(testing)
-                    .onChange(of: key) { error = nil }
-            } header: {
-                Text("API Key")
-            } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(region == .custom ? String(localized: "使用这个服务签发的 API Key。密钥保存在本机钥匙串里，不会随备份迁移。")
-                                           : String(localized: "使用\(region.name)服务签发的 API Key，中国大陆和海外的 Key 不通用。密钥保存在本机钥匙串里，不会随备份迁移。"))
-                    if region != .custom {
-                        Button("没有 Key？查看获取方式") { openURL(keyHelp) }.font(.footnote)
+            if region == .global && !manual {
+                GlobalAccountView(working: $testing, job: $accountTask, done: onDone) {
+                    key = settings.globalManaged ? "" : settings.keyOf(.global)
+                    manual = true
+                }
+            } else {
+                if region == .global {
+                    Button("使用 FourHz 账号") { manual = false; error = nil }.disabled(testing)
+                }
+                Section {
+                    SecureField("API Key", text: $key)
+                        .textContentType(.password)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .disabled(testing)
+                        .onChange(of: key) { error = nil }
+                } header: {
+                    Text("API Key")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(region == .custom ? String(localized: "使用这个服务签发的 API Key。密钥保存在本机钥匙串里，不会随备份迁移。")
+                                               : String(localized: "使用\(region.name)服务签发的 API Key，中国大陆和海外的 Key 不通用。密钥保存在本机钥匙串里，不会随备份迁移。"))
+                        if region != .custom {
+                            Button("没有 Key？查看获取方式") { openURL(keyHelp) }.font(.footnote)
+                        }
                     }
                 }
-            }
 
-            if let error {
-                Section { Banner(kind: .error, text: error) }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            }
-
-            Section {
-                Button {
-                    Task { await connect() }
-                } label: {
-                    HStack {
-                        Spacer()
-                        if testing { ProgressView().padding(.trailing, 6); Text("正在连接…") } else { Text("测试并保存") }
-                        Spacer()
-                    }
-                    .frame(minHeight: 44)
+                if let error {
+                    Section { Banner(kind: .error, text: error) }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
-                .disabled(testing || key.trimmingCharacters(in: .whitespaces).isEmpty || target.isEmpty)
-                if Region.allCases.contains(where: { settings.configured($0) }) {
-                    Button("清除所有地区的 Key", role: .destructive) { confirmClear = true }.disabled(testing)
+
+                Section {
+                    Button {
+                        Task { await connect() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if testing { ProgressView().padding(.trailing, 6); Text("正在连接…") } else { Text("测试并保存") }
+                            Spacer()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .disabled(testing || key.trimmingCharacters(in: .whitespaces).isEmpty || target.isEmpty)
+                    if Region.allCases.contains(where: { settings.configured($0) }) {
+                        Button("清除所有地区的 Key", role: .destructive) { confirmClear = true }.disabled(testing)
+                    }
                 }
             }
         }
         .navigationTitle("连接转写服务")
+        .onDisappear { accountTask?.cancel() }
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("清除所有地区的 Key？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清除", role: .destructive) { settings.clearConnection(); pick(region) }
@@ -108,6 +121,7 @@ struct ConnectView: View {
         }
         .onAppear {
             region = settings.region
+            manual = settings.configured(.global) && settings.globalSession == nil
             url = settings.customUrl
             key = settings.apiKey
         }
@@ -145,7 +159,10 @@ struct ConnectView: View {
         testing = false
         switch failure {
         case nil:
-            settings.saveConnection(region: region, url: u, key: k)
+            guard settings.saveConnection(region: region, url: u, key: k) else {
+                error = PortalFailure.save.message
+                return
+            }
             onDone()
         case .unauthorized?: error = String(localized: "API Key 无效或没有权限，请核对后重试")
         case .unreachable?, .closed?: error = String(localized: "连不上转写服务，请检查网络和服务地址后重试")

@@ -14,14 +14,20 @@ enum Keychain {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func write(_ account: String, _ value: String) {
+    @discardableResult static func write(_ account: String, _ value: String) -> Bool {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        if value.isEmpty { return }
+        if value.isEmpty {
+            let status = SecItemDelete(base as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
         var add = base
         add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            return SecItemUpdate(base as CFDictionary, [kSecValueData as String: Data(value.utf8)] as CFDictionary) == errSecSuccess
+        }
+        return status == errSecSuccess
     }
 
     static func deleteAll() {
@@ -90,22 +96,57 @@ enum Keychain {
 
     var streamUrl: String { urlOf(region) }
     var apiKey: String { keyOf(region) }
+    var globalManaged: Bool { defaults.bool(forKey: "global_managed") }
+    var globalSession: PortalSession? {
+        try? JSONDecoder().decode(PortalSession.self, from: Data(Keychain.read(keyPrefix + "global_session").utf8))
+    }
+
+    func saveGlobalSession(_ session: PortalSession) throws {
+        let data = try JSONEncoder().encode(session)
+        if globalSession?.email != session.email { try signOutGlobal() }
+        guard Keychain.write(keyPrefix + "global_session", String(decoding: data, as: UTF8.self)) else { throw PortalFailure.save }
+    }
+
+    var pendingGlobalKey: String { Keychain.read(keyPrefix + "global_pending") }
+
+    func savePendingKey(_ key: String) throws {
+        guard Keychain.write(keyPrefix + "global_pending", key) else { throw PortalFailure.save }
+    }
+
+    func signOutGlobal() throws {
+        if globalManaged {
+            guard Keychain.write(keyPrefix + "api_key_global", "") else { throw PortalFailure.save }
+            keys[.global] = ""
+            defaults.removeObject(forKey: "voice_selection_global")
+            if region == .global { voiceSelection = [:] }
+            defaults.removeObject(forKey: "global_managed")
+        }
+        try savePendingKey("")
+        guard Keychain.write(keyPrefix + "global_session", "") else { throw PortalFailure.save }
+    }
     var configured: Bool { configured(region) }
     var supportsVoices: Bool { StreamEndpoint.voiceRoot(streamUrl) != nil }
 
     /// 测试通过后保存某个地区的连接并切换到它。换了 Key 或地址时，这个地区的识别名单清空（声纹编号只在同一个账号下有效）。
-    func saveConnection(region r: Region, url: String, key: String) {
+    @discardableResult func saveConnection(region r: Region, url: String, key: String, managed: Bool = false) -> Bool {
         let u = url.trimmingCharacters(in: .whitespacesAndNewlines), k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let changed = k != keyOf(r) || (r == .custom && u != customUrl)
+        guard Keychain.write(keyPrefix + "api_key_" + r.rawValue, k) else { return false }
         keys[r] = k
-        Keychain.write(keyPrefix + "api_key_" + r.rawValue, k)
+        if r == .global {
+            defaults.set(managed, forKey: "global_managed")
+            Keychain.write(keyPrefix + "global_pending", "")
+            if !managed { Keychain.write(keyPrefix + "global_session", "") }
+        }
         if r == .custom { customUrl = u; defaults.set(u, forKey: "custom_url") }
         if changed { defaults.removeObject(forKey: "voice_selection_" + r.rawValue) }
         if region == r { voiceSelection = changed ? [:] : voiceSelection } else { region = r }
+        return true
     }
 
     /// 清空所有地区的连接。
     func clearConnection() {
+        try? signOutGlobal()
         for r in Region.allCases {
             Keychain.write(keyPrefix + "api_key_" + r.rawValue, "")
             defaults.removeObject(forKey: "voice_selection_" + r.rawValue)
