@@ -16,6 +16,17 @@ internal class PlaybackTimeline(private val timed: List<SavedLine>) {
         return line.start
     }
 
+    /** 单句播放的尾部余量不能带出下一句。真实重叠的发言保留自身的结束时间。 */
+    fun segment(index: Int, duration: Double): TranscriptSearch.Segment? {
+        val line = timed.getOrNull(index) ?: return null
+        val clip = TranscriptSearch.segment(line, duration) ?: return null
+        val next = order.asSequence().map { timed[it].start }.firstOrNull { it > line.start }
+            ?: return clip
+        if (next > clip.end) return clip
+        val end = if (line.end.isFinite() && line.end > line.start) line.end else next
+        return clip.copy(end = minOf(end, clip.end))
+    }
+
     fun active(seconds: Double, selected: Int?): Int? {
         if (selected != null && selected in timed.indices) {
             val row = timed[selected]

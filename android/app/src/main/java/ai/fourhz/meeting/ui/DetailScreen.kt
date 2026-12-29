@@ -226,7 +226,11 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         while (playing && player != null && !dragging && !seeking) {
             position = player.currentPosition / 1000f
             val stop = stopAt
-            if (stop != null && position >= stop) { player.pause(); playing = false; stopAt = null }
+            // 自动暂停时保持单句定位，用户继续播放或跳转时再释放高亮。
+            if (stop != null && position >= stop) {
+                player.pause()
+                playing = false
+            }
             if (!player.isPlaying) playing = false
             delay(if (stop != null) 50 else 150)
         }
@@ -254,7 +258,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
             stopAt = null
         } else seekTo(start, index)
     }
-    fun segmentOf(i: Int) = player?.let { p -> lines.getOrNull(i)?.let { TranscriptSearch.segment(it, p.duration / 1000.0) } }
+    fun segmentOf(i: Int) = player?.let { timeline.segment(i, it.duration / 1000.0) }
     fun playLine(i: Int) {
         val seg = segmentOf(i) ?: return
         seekTo(seg.start, i, seg.end)
@@ -319,7 +323,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
             } })
         if (searching) SearchStatus(query, hits, hitAt, m,
             onMove = { step -> if (hits.isNotEmpty()) hitAt = (hitAt + step).mod(hits.size) },
-            canPlay = hit != null && segmentOf(hit.line) != null,
+            canPlay = remember(hit, player, timeline) { hit != null && segmentOf(hit.line) != null },
             onPlay = { hit?.let { playLine(it.line) } })
         else if (!compact) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(dateTimeLabel(m.createdAt) + " · " + durationLabel(m.durationSeconds) + (if (m.speakers.isNotEmpty()) " · " + pluralStringResource(R.plurals.home_people, m.speakers.size, m.speakers.size) else ""),

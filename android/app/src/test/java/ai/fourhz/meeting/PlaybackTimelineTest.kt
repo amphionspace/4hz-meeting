@@ -71,6 +71,18 @@ class PlaybackTimelineTest {
         assertEquals(2, timeline.active(17.2, null))
     }
 
+    @Test fun singleLinePlaybackDoesNotPadIntoTheNextTurn() {
+        val lines = listOf(
+            SavedLine("a", 142.56, 146.12, "散会"),
+            SavedLine("b", 137.96, 142.44, "SDK"),
+            SavedLine("a", 93.21, 99.97, "打样")
+        )
+        val timeline = PlaybackTimeline(lines)
+        assertEquals(142.44, timeline.segment(1, 146.66)!!.end, 0.001)
+        assertEquals(100.27, timeline.segment(2, 146.66)!!.end, 0.001)
+        assertEquals(146.42, timeline.segment(0, 146.66)!!.end, 0.001)
+    }
+
     @Test fun preciseOverlappingSpeechLeavesSelectionAtItsEnd() {
         val t = PlaybackTimeline(listOf(SavedLine("a", 1.0, 3.0, "yes"), SavedLine("b", 2.0, 4.0, "ok")))
         assertEquals(0, t.active(2.5, 0))
