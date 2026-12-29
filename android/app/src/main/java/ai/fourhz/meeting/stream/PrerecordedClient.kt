@@ -145,6 +145,7 @@ internal fun prerecordedResult(result: JSONObject): MeetingReducer {
     val reducer = MeetingReducer(realtime = true)
     val speakers = result.getJSONArray("speakers")
     val roster = JSONArray()
+    val transcriptsByStart = mutableMapOf<Double, MutableList<JSONObject>>()
     for (index in 0 until speakers.length()) {
         val speaker = speakers.getJSONObject(index)
         val id = speaker.getString("speaker_id")
@@ -165,7 +166,13 @@ internal fun prerecordedResult(result: JSONObject): MeetingReducer {
             require(line.getBoolean("final") && line.getBoolean("enrollment_used"))
             require(line.getDouble("start") >= 0 && line.getDouble("end") >= line.getDouble("start"))
             require(line.getString("segment_id").isNotBlank())
-            reducer.receive(JSONObject(line.toString()).put("type", "transcript").put("speaker_id", id))
+            val event = JSONObject(line.toString()).put("type", "transcript").put("speaker_id", id)
+            transcriptsByStart.getOrPut(line.getDouble("start")) { mutableListOf() }.add(event)
+        }
+    }
+    for (group in transcriptsByStart.values) {
+        for (event in group) {
+            if (!isActivityDuplicate(event, group)) reducer.receive(event)
         }
     }
     reducer.receive(JSONObject().put("type", "speakers").put("speakers", roster))
@@ -178,4 +185,17 @@ internal fun prerecordedResult(result: JSONObject): MeetingReducer {
     }
     reducer.receive(JSONObject().put("type", "done"))
     return reducer
+}
+
+/** 同起点的活动片段有时重复了另一人定稿的开头。仅处理时间和文字都被覆盖的情况。 */
+private fun isActivityDuplicate(event: JSONObject, group: List<JSONObject>): Boolean {
+    if (group.size < 2 || event.optString("timing_basis") != "speech_activity") return false
+    val text = normalized(event.getString("text"))
+    if (text.length < 5) return false
+    return group.any { other ->
+        other.optString("timing_basis") == "speaker_presence" &&
+            other.getString("speaker_id") != event.getString("speaker_id") &&
+            other.getDouble("end") >= event.getDouble("end") &&
+            normalized(other.getString("text")).startsWith(text)
+    }
 }

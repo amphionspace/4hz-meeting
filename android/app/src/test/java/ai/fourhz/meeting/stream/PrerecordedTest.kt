@@ -80,4 +80,39 @@ class PrerecordedTest {
         assertEquals(listOf("a","b"), saved.speakers.map { it.id })
         assertEquals("sample", reducer.enrollments["a"]?.audioBase64)
     }
+
+    @Test fun retainsSpeakerTimingWhenActivityRepeatsOnlyTheOpeningWords() {
+        val result = JSONObject("""{"speakers":[
+            {"speaker_id":"a","transcripts":[
+              {"segment_id":"x","start":58.62,"end":60,"text":"A.P.P.这边。","timing_basis":"speech_activity","enrollment_used":true,"final":true},
+              {"segment_id":"y","start":6.14,"end":16.42,"text":"硬件现状","timing_basis":"speaker_presence","enrollment_used":true,"final":true}]},
+            {"speaker_id":"b","transcripts":[
+              {"segment_id":"z","start":58.62,"end":70.31,"text":"APP这边有两条路线。","timing_basis":"speaker_presence","enrollment_used":true,"final":true}]}]}""")
+        val lines = prerecordedResult(result).snapshot(true).lines
+        assertEquals(listOf(6.14, 58.62), lines.map { it.start })
+        assertEquals("b", lines.last().speakerId)
+        assertEquals(70.31, lines.last().end, 0.0)
+        assertEquals("APP这边有两条路线。", lines.last().text)
+    }
+
+    @Test fun retainsOverlappingSpeechWithoutFullEvidenceOfDuplication() {
+        val result = JSONObject("""{"speakers":[
+            {"speaker_id":"a","transcripts":[
+              {"segment_id":"x","start":1,"end":5,"text":"会议马上开始","timing_basis":"speaker_presence","enrollment_used":true,"final":true}]},
+            {"speaker_id":"b","transcripts":[
+              {"segment_id":"y","start":1,"end":4,"text":"会议马上开始","timing_basis":"speech_activity","enrollment_used":true,"final":true}]}]}""")
+        val candidate = result.getJSONArray("speakers").getJSONObject(1).getJSONArray("transcripts").getJSONObject(0)
+        fun count() = prerecordedResult(result).snapshot(true).lines.size
+        assertEquals(1, count())
+        candidate.put("text", "会议马上开始了吗")
+        assertEquals(2, count())
+        candidate.put("text", "会议马上开始").put("end", 6)
+        assertEquals(2, count())
+        candidate.put("end", 4).put("start", 1.1)
+        assertEquals(2, count())
+        candidate.put("start", 1).put("timing_basis", "speaker_presence")
+        assertEquals(2, count())
+        candidate.remove("timing_basis")
+        assertEquals(2, count())
+    }
 }
