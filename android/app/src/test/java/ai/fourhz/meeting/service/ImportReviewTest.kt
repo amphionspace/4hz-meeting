@@ -19,7 +19,7 @@ class ImportReviewTest {
 
     @Test fun conflictingSuffixKeptOnceWithoutChoosingASpeaker() {
         val phrase = "对对对，下午客户多。"
-        val result = reviewImport(listOf(line("a", "谁回答？$phrase"), line("b", phrase), line("c", phrase, 20.0)), emptyList())
+        val result = reviewImport(listOf(line("a", "谁回答？对对对。下午客户多。"), line("b", phrase), line("c", phrase, 20.0)), emptyList())
         assertEquals(listOf("谁回答？", "【待核对】$phrase", phrase), result.map { it.text })
         assertEquals(listOf("a", null, "c"), result.map { it.speakerId })
     }

@@ -3,27 +3,12 @@ package ai.fourhz.meeting.service
 import ai.fourhz.meeting.data.SavedLine
 import ai.fourhz.meeting.i18n.Lang
 import ai.fourhz.meeting.stream.Line
-import ai.fourhz.meeting.stream.meaningful
 
 /** 同窗两人的文字若共享一整句，单列一次留待回听，不凭列表顺序决定属于谁。 */
 internal fun reviewImport(fresh: List<Line>, previous: List<SavedLine>): List<Line> {
     val check = Lang.pick("【待核对】", "[Check] ")
-    val reviewed = mutableListOf<Line>()
-    for (window in fresh.groupBy { it.start to it.end }.values) {
-        val lines = window.toMutableList()
-        for ((index, line) in window.withIndex()) {
-            val phrase = line.text.trim()
-            if (meaningful(phrase) < 6 || lines[index].text.isBlank()) continue
-            val other = lines.indexOfFirst {
-                it.speakerId != line.speakerId && it.text.endsWith(phrase) &&
-                    (it.text == phrase || it.text.dropLast(phrase.length).trimEnd().lastOrNull() in sentenceEnds)
-            }
-            if (other < 0) continue
-            lines[other] = lines[other].copy(text = lines[other].text.dropLast(phrase.length).trimEnd())
-            lines[index] = line.copy(speakerId = null, text = check + phrase)
-        }
-        reviewed += lines.filter { it.text.isNotBlank() }
-    }
+    val reviewed = fresh.groupBy { it.start to it.end }.values
+        .flatMap { reviewWindow(it, check) }.toMutableList()
 
     // 只补明显缺失的短句。粗粒度整窗旧稿、零散字词和局部改写都不拼进新稿。
     if (previous.isNotEmpty()) {
@@ -44,6 +29,35 @@ internal fun reviewImport(fresh: List<Line>, previous: List<SavedLine>): List<Li
         }
     }
     return reviewed.sortedBy { it.start }
+}
+
+// 标点断句可能随目标说话人变化。只在完整句边界匹配，保留前缀中的否定词。
+private fun duplicateStart(text: String, phrase: String): Int? {
+    var cursor = text.lastIndex
+    for (letter in phrase.reversed()) {
+        while (cursor >= 0 && !text[cursor].isLetterOrDigit()) cursor--
+        if (cursor < 0 || !text[cursor].equals(letter, ignoreCase = true)) return null
+        cursor--
+    }
+    val prefix = text.substring(0, cursor + 1).trimEnd()
+    return prefix.length.takeIf { prefix.isEmpty() || prefix.last() in sentenceEnds }
+}
+
+private fun reviewWindow(window: List<Line>, check: String): List<Line> {
+    if (window.size == 1) return window
+    val lines = window.toMutableList()
+    for ((index, line) in window.withIndex()) {
+        if (lines[index] != line || line.speakerId == null) continue
+        val phrase = line.text.filter { it.isLetterOrDigit() }
+        if (phrase.length < 6) continue
+        for ((otherIndex, other) in lines.withIndex()) {
+            if (other.speakerId == null || other.speakerId == line.speakerId) continue
+            val cut = duplicateStart(other.text, phrase) ?: continue
+            lines[otherIndex] = other.copy(text = other.text.take(cut))
+            lines[index] = line.copy(speakerId = null, text = check + line.text)
+        }
+    }
+    return lines.filter { it.text.isNotBlank() }
 }
 
 private val sentenceEnds = setOf('。', '！', '？', '.', '!', '?')
