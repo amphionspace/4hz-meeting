@@ -135,12 +135,10 @@ private fun reasonText(m: Meeting): String? = when (m.status) {
 fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: Int? = null, initialQuery: String? = null, onBack: () -> Unit, onRetranscribe: (Uri, String) -> Unit, onOpenSettings: () -> Unit) {
     // 会议在 IO 线程读，读的时候显示加载态；读不到（已被删除或文件损坏）给出说明和返回
     var meeting by remember(id) { mutableStateOf<Meeting?>(null) }
-    var timeline by remember(id) { mutableStateOf(PlaybackTimeline(emptyList())) }
     var hasSummaries by remember(id) { mutableStateOf(false) }
     var loaded by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
         val (found, summaries) = withContext(Dispatchers.IO) { runCatching { app.store.load(id) to app.store.summaries(id).isNotEmpty() }.getOrDefault(null to false) }
-        if (found != null) timeline = withContext(Dispatchers.IO) { app.store.playbackTimeline(found) }
         meeting = found; hasSummaries = summaries; loaded = true
     }
     BackHandler(onBack = onBack)
@@ -168,9 +166,8 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
     // 会议内搜索：只在「文字」页、按时间顺序的视图里进行
     var searching by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(initialQuery != null) }
     var query by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(initialQuery.orEmpty()) }
-    val lines = remember(m, timeline) {
-        m.lines.mapIndexed { i, row -> timeline.timed[i].copy(speakerId = row.speakerId) }
-    }
+    val lines = m.lines
+    val timeline = remember(lines) { PlaybackTimeline(lines) }
     val displayed = remember(timeline) { timeline.order.withIndex().associate { it.value to it.index } }
     val hits = remember(m, query) { TranscriptSearch.find(lines, query).sortedBy { displayed[it.line] } }
     var hitAt by remember(m, query) { mutableIntStateOf(hits.indexOfFirst { it.line == focusLine }.coerceAtLeast(0)) }
@@ -249,6 +246,14 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         }
         if (index != null) playing = true
     }
+    fun tapLine(index: Int) {
+        val playingAt = if (playing && !seeking && !dragging) player?.currentPosition?.div(1000.0) else null
+        val start = timeline.seekOnTap(index, playingAt)
+        if (start == null) {
+            selected = index
+            stopAt = null
+        } else seekTo(start, index)
+    }
     fun segmentOf(i: Int) = player?.let { p -> lines.getOrNull(i)?.let { TranscriptSearch.segment(it, p.duration / 1000.0) } }
     fun playLine(i: Int) {
         val seg = segmentOf(i) ?: return
@@ -264,7 +269,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         else -> timeline.active(position.toDouble(), selected)
     }
     fun highlighted(index: Int) = (playing || position > 0f) &&
-        timeline.highlighted(index, current, selected)
+        timeline.highlighted(index, current)
 
     val list = rememberLazyListState()
     val hit = hits.getOrNull(hitAt)
@@ -312,7 +317,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
                     if (audioState != AudioState.MISSING) DropdownMenuItem(text = { Text(stringResource(R.string.detail_retranscribe)) }, onClick = { menu = false; onRetranscribe(Uri.fromFile(audio), context.getString(R.string.detail_retranscribe_title, m.title)) })
                 }
             } })
-        if (searching) SearchStatus(query, hits, hitAt, m.copy(lines = lines),
+        if (searching) SearchStatus(query, hits, hitAt, m,
             onMove = { step -> if (hits.isNotEmpty()) hitAt = (hitAt + step).mod(hits.size) },
             canPlay = hit != null && segmentOf(hit.line) != null,
             onPlay = { hit?.let { playLine(it.line) } })
@@ -353,7 +358,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
             focus = { g -> current?.let { g.items.indexOf(it).takeIf { index -> index >= 0 } } },
             onHeaderLong = nameOf) { i ->
             val l = lines[i]
-            SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, highlighted(i), showName = false, shared = i in timeline.shared, onClick = { seekTo(l.start, i) }, onLongClick = { lineAction = m.lines[i] })
+            SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, highlighted(i), showName = false, shared = i in timeline.shared, onClick = { tapLine(i) }, onLongClick = { lineAction = m.lines[i] })
         }
         else Box(Modifier.weight(1f).fillMaxWidth()) {
             if (lines.isEmpty()) Text(stringResource(if (m.status == MeetingStatus.COMPLETE) R.string.detail_no_speech else R.string.detail_no_text), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -363,7 +368,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
                     val marks = if (searching) hits.firstOrNull { it.line == i }?.ranges.orEmpty() else emptyList()
                     SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, highlighted(i), showName = true,
                         marks = marks, focused = searching && hit?.line == i,
-                        shared = i in timeline.shared, onClick = { seekTo(l.start, i) }, onLongClick = { lineAction = m.lines[i] })
+                        shared = i in timeline.shared, onClick = { tapLine(i) }, onLongClick = { lineAction = m.lines[i] })
                 }
             }
         }

@@ -25,65 +25,50 @@ class PlaybackTimelineTest {
         assertNull(timeline.active(40.0, null))
     }
 
-    @Test fun sharedPlaybackHighlightsTheWindowUntilUserPicksASpecificLine() {
+    @Test fun tappingASharedLineDoesNotClaimTheOtherSpeakersAreSilent() {
         val timeline = PlaybackTimeline(group)
         fun highlights(at: Double, selected: Int?) = group.indices.filter {
-            timeline.highlighted(it, timeline.active(at, selected), selected)
+            timeline.highlighted(it, timeline.active(at, selected))
         }
-        assertEquals(listOf(0, 1, 2), highlights(3.0, null))
-        assertEquals(listOf(2), highlights(3.0, 2))
+        assertEquals(listOf(0, 1, 2), highlights(6.0, null))
+        assertEquals(listOf(0, 1, 2), highlights(17.0, 2))
         assertEquals(listOf(3), highlights(20.0, 2))
         assertTrue(highlights(40.0, 2).isEmpty())
     }
 
-    @Test fun exactRecordingRecoversOrderWithoutRewritingTextOrIdentity() {
-        val previous = listOf(
-            SavedLine("x", 0.7, 4.5, "今天对齐方案先确认核心需求"),
-            SavedLine("y", 6.2, 16.4, "好，我这边先同步硬件现状"),
-            SavedLine("z", 17.2, 24.7, "这点我也留意到了，APP")
-        )
-        val t = PlaybackTimeline(group, previous)
-        assertEquals(listOf(1, 0, 2, 3), t.order)
-        assertEquals(1, t.active(1.0, null))
-        assertNull(t.active(5.0, null))
-        assertEquals(0, t.active(7.0, null))
-        assertEquals(20.0, t.timed[2].end, 0.0)
-        assertEquals(group.map { it.text }, t.timed.map { it.text })
-        assertEquals(group.map { it.speakerId }, t.timed.map { it.speakerId })
-        assertEquals(group, PlaybackTimeline(group, previous.dropLast(1)).timed)
+    @Test fun usesOnlyCurrentTranscriptTimesAndPreservesSourceIndices() {
+        val lines = listOf(group.last(), group[1], group[0], group[2])
+        val timeline = PlaybackTimeline(lines)
+        assertEquals(listOf(1, 2, 3, 0), timeline.order)
+        assertEquals(setOf(1, 2, 3), timeline.shared)
+        assertEquals(1, timeline.active(6.0, null))
+        assertEquals(1, timeline.active(17.0, null))
+        assertEquals(0, timeline.active(20.0, null))
     }
 
-    @Test fun recoversChronologyWhenOneTurnIsSplitAcrossWindows() {
-        val raw = listOf(
-            SavedLine("A", 120.0, 140.0, "明白，第一版样品下周可以给到。"),
-            SavedLine("B", 120.0, 140.0, "好，就定这个，还有可靠性测试。"),
-            SavedLine("C", 120.0, 140.0, "采样格式收到，样品到了，我这边马上对接。")
-        )
-        val old = listOf(
-            SavedLine("1", 121.0, 122.0, "好就定这个。"),
-            SavedLine("1", 122.0, 130.0, "还有可靠性测试，后面打样。"),
-            SavedLine("2", 132.0, 137.8, "明白，第一版样品下周可以给到。"),
-            SavedLine("3", 138.0, 142.0, "到了我这边马上对接SDK先跑通文件获取流程。")
-        )
-        val t = PlaybackTimeline(raw, old)
-        assertEquals(listOf(1, 0, 2), t.order)
-        assertEquals(listOf(121.0, 132.0, 138.0), t.order.map { t.timed[it].start })
-        assertEquals(140.0, t.timed[2].end, 0.0)
+    @Test fun tappingAnotherSharedLineDuringPlaybackDoesNotRewind() {
+        val timeline = PlaybackTimeline(group)
+        assertNull(timeline.seekOnTap(1, 6.0))
+        assertNull(timeline.seekOnTap(2, 19.999))
+        assertEquals(0.0, timeline.seekOnTap(2, 20.0))
+        assertEquals(0.0, timeline.seekOnTap(1, null))
+        assertEquals(20.0, timeline.seekOnTap(3, 6.0))
+        assertEquals(20.0, timeline.seekOnTap(3, 24.0))
     }
 
-    @Test fun recoveredSearchSegmentEndsAtNextTurnEvenWhenOldTranscriptOverlaps() {
-        val window = listOf(
-            SavedLine("a", 140.0, 146.6, "今天散会"),
-            SavedLine("b", 140.0, 146.6, "SDK先跑通文件获取流程")
+    @Test fun preciseTimesInCurrentTranscriptAreUsedDirectly() {
+        val lines = listOf(
+            group[0].copy(start = 6.2, end = 16.4),
+            group[1].copy(start = 0.7, end = 4.5),
+            group[2].copy(start = 17.2)
         )
-        val reference = listOf(
-            window[1].copy(start = 138.0),
-            window[0].copy(start = 142.2)
-        )
-        val timeline = PlaybackTimeline(window, reference)
-        assertEquals(142.2, timeline.timed[1].end, 0.0)
-        assertEquals(0, timeline.active(142.3, 1))
-        assertEquals(146.6, timeline.timed[0].end, 0.0)
+        val timeline = PlaybackTimeline(lines)
+        assertTrue(timeline.shared.isEmpty())
+        assertEquals(listOf(1, 0, 2), timeline.order)
+        assertEquals(1, timeline.active(0.7, null))
+        assertNull(timeline.active(5.0, null))
+        assertEquals(0, timeline.active(6.2, null))
+        assertEquals(2, timeline.active(17.2, null))
     }
 
     @Test fun preciseOverlappingSpeechLeavesSelectionAtItsEnd() {
