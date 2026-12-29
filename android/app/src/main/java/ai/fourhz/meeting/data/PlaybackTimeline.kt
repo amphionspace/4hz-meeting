@@ -16,7 +16,7 @@ internal class PlaybackTimeline(lines: List<SavedLine>, reference: List<SavedLin
             val (start, end) = range
             if (indices.size < 2 || end <= start) continue
             while (first < old.size && old[first].end <= start) first++
-            val nearby = old.subList(first, old.size).takeWhile { it.start < end }
+            val nearby = old.subList(first, old.size).takeWhile { it.start < end }.filter { it.end > start }
             val matches = indices.map { i -> match(lines[i], nearby) }
             // Only reorder when every speaker has a distinct time anchor in the same recording.
             if (matches.any { it == null } || matches.map { it?.start }.distinct().size != indices.size) {
@@ -59,7 +59,9 @@ internal class PlaybackTimeline(lines: List<SavedLine>, reference: List<SavedLin
         val anchors = nearby.filter { old ->
             val key = old.text.filter(Char::isLetterOrDigit).lowercase()
             val length = minOf(text.length, key.length)
-            length >= 4 && key.windowed(4).count { it in text } * 2 >= length - 3
+            // 窗口边界可能截掉前后半句。连续长片段仍可定位同一份录音中的发言。
+            length >= 4 && (key.windowed(4).count { it in text } * 2 >= length - 3 ||
+                key.windowed(7).any { it in text })
         }
         val first = anchors.firstOrNull() ?: return null
         return line.copy(start = maxOf(line.start, first.start), end = minOf(line.end, anchors.maxOf { it.end }))

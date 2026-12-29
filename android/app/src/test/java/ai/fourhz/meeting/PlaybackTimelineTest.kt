@@ -42,6 +42,24 @@ class PlaybackTimelineTest {
         assertEquals(group, PlaybackTimeline(group, previous.dropLast(1)).timed)
     }
 
+    @Test fun recoversChronologyWhenOneTurnIsSplitAcrossWindows() {
+        val raw = listOf(
+            SavedLine("A", 120.0, 140.0, "明白，第一版样品下周可以给到。"),
+            SavedLine("B", 120.0, 140.0, "好，就定这个，还有可靠性测试。"),
+            SavedLine("C", 120.0, 140.0, "采样格式收到，样品到了，我这边马上对接。")
+        )
+        val old = listOf(
+            SavedLine("1", 121.0, 122.0, "好就定这个。"),
+            SavedLine("1", 122.0, 130.0, "还有可靠性测试，后面打样。"),
+            SavedLine("2", 132.0, 137.8, "明白，第一版样品下周可以给到。"),
+            SavedLine("3", 138.0, 142.0, "到了我这边马上对接SDK先跑通文件获取流程。")
+        )
+        val t = PlaybackTimeline(raw, old)
+        assertEquals(listOf(1, 0, 2), t.order)
+        assertEquals(listOf(121.0, 132.0, 138.0), t.order.map { t.timed[it].start })
+        assertEquals(140.0, t.timed[2].end, 0.0)
+    }
+
     @Test fun preciseOverlappingSpeechLeavesSelectionAtItsEnd() {
         val t = PlaybackTimeline(listOf(SavedLine("a", 1.0, 3.0, "yes"), SavedLine("b", 2.0, 4.0, "ok")))
         assertEquals(0, t.active(2.5, 0))

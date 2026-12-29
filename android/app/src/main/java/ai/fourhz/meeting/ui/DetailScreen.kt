@@ -1,6 +1,7 @@
 package ai.fourhz.meeting.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
@@ -210,8 +211,13 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
     var selected by remember { mutableStateOf<Int?>(null) }
     var dragging by remember { mutableStateOf(false) }
     var seeking by remember { mutableStateOf(false) }
+    var queuedSeek by remember { mutableStateOf<Long?>(null) }
     DisposableEffect(player) {
-        player?.setOnSeekCompleteListener { seeking = false }
+        player?.setOnSeekCompleteListener { mp ->
+            val next = queuedSeek
+            queuedSeek = null
+            if (next == null) seeking = false else mp.seekTo(next, MediaPlayer.SEEK_CLOSEST)
+        }
         onDispose { player?.release() }
     }
     LaunchedEffect(player, playing, dragging, seeking) {
@@ -228,8 +234,13 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         selected = index
         stopAt = end
         position = seconds.toFloat()
-        seeking = true
-        p.seekTo((seconds * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
+        val millis = kotlin.math.round(seconds * 1000).toLong()
+        if (seeking) {
+            queuedSeek = millis
+        } else {
+            seeking = true
+            p.seekTo(millis, MediaPlayer.SEEK_CLOSEST)
+        }
         if (index != null && !playing) { p.start(); playing = true }
     }
     fun segmentOf(i: Int) = player?.let { p -> lines.getOrNull(i)?.let { TranscriptSearch.segment(it, p.duration / 1000.0) } }
@@ -242,8 +253,8 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
     LaunchedEffect(player) { if (player != null && focusLine != null && !autoplayed) { autoplayed = true; playLine(focusLine) } }
 
     val current = when {
-        !playing || dragging -> null
-        stopAt != null -> selected
+        dragging -> null
+        seeking || stopAt != null -> selected
         else -> timeline.active(position.toDouble(), selected)
     }
     val list = rememberLazyListState()
@@ -263,7 +274,13 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         val info = list.layoutInfo
         if (info.visibleItemsInfo.none { it.index == row && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }) {
             if (kotlin.math.abs(row - list.firstVisibleItemIndex) > 5) list.scrollToItem(row)
-            else list.animateScrollToItem(row)
+            else {
+                val visible = info.visibleItemsInfo.firstOrNull { it.index == row }
+                val overflow = visible?.let { it.offset + it.size - info.viewportEndOffset }
+                if (visible != null && visible.offset >= 0 && overflow != null && overflow > 0) {
+                    list.animateScrollBy(overflow.toFloat())
+                } else list.animateScrollToItem(row)
+            }
         }
     }
     // 横屏手机高度不够：提示收起，切换按钮和「文字 / 总结」放一行，日期行也收起
