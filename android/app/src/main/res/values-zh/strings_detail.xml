@@ -4,7 +4,7 @@
     <string name="home_welcome_tagline">按人记录发言，随时查找和回听原话。</string>
     <string name="home_privacy_title">录音与隐私</string>
     <string name="home_continue">使用邮箱继续</string>
-    <string name="home_privacy_audio">会议音频会发送到你配置的转写服务</string>
+    <string name="home_privacy_audio">会议音频会以你的账号发送到 4Hz 转写服务，服务可能会保留录音和转写结果</string>
     <string name="home_privacy_llm">生成会议总结时，会议文字和热词会发给你选的大模型</string>
     <string name="home_privacy_local">会议记录保存在本机</string>
     <string name="home_privacy_pen">录音背贴的录音保存在背贴上，取回转写后不会从背贴删除</string>

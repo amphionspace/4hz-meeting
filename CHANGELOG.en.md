@@ -4,6 +4,13 @@ Versions follow `major.minor.patch`; the Android build number (versionCode) incr
 
 Entries before 0.6.0 are available in Chinese only, in [CHANGELOG.md](CHANGELOG.md).
 
+## 0.7.0
+
+- Sign up with your email to start transcribing. No API key needed. Claim offers from your account page.
+- Imported files and re-transcription are processed in the cloud and finish sooner.
+- You can delete your account from the account page.
+- Updated recording and privacy information.
+
 ## 0.6.1
 
 When the speaker transcript misses a turn, the app can recover text from consistent live results and mark it “[Check]”. Tap the line to listen or press and hold to change the speaker.

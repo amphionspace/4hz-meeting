@@ -32,4 +32,10 @@
     <string name="account_welcome">Welcome back</string>
     <string name="account_existing">Already have an account? Sign in</string>
     <string name="account_new">New to 4Hz? Create an account</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_delete_confirm">Delete</string>
+    <string name="account_delete_info">This permanently deletes your 4Hz account, voiceprints, remaining balance and offers. It can\'t be undone. Meetings on this phone are kept. Billing records are kept without your email.</string>
+    <string name="account_delete_password">Incorrect password.</string>
+    <string name="account_delete_blocked">This account is also used for other FourHz services. Delete it from the FourHz website or contact support.</string>
+    <string name="account_proof_failed">We couldn\'t verify this app. Install it from Google Play and try again.</string>
 </resources>

@@ -4,7 +4,7 @@
     <string name="home_welcome_tagline">See who said what and replay any moment of your meeting.</string>
     <string name="home_privacy_title">Recording and privacy</string>
     <string name="home_continue">Continue with email</string>
-    <string name="home_privacy_audio">Meeting audio is sent to the transcription service you set up</string>
+    <string name="home_privacy_audio">Meeting audio is sent to the 4Hz transcription service under your account. The service may keep audio and transcripts</string>
     <string name="home_privacy_llm">When you generate a summary, the transcript and hotwords are sent to the AI model you choose</string>
     <string name="home_privacy_local">Meeting records are stored on this phone</string>
     <string name="home_privacy_pen">Recordings on the AI PEN recorder stay on the recorder and aren\'t deleted after you fetch and transcribe them</string>

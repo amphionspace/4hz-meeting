@@ -34,6 +34,9 @@ object GlobalPortal {
                     response.code == 429 -> R.string.account_limit
                     response.code == 409 && path == "auth/register" -> R.string.account_conflict
                     response.code == 401 && token != null -> R.string.account_expired
+                    path == "meeting/delete" && response.code == 403 -> R.string.account_delete_password
+                    path == "meeting/delete" && response.code == 409 -> R.string.account_delete_blocked
+                    path == "auth/register" && response.code == 403 -> R.string.account_proof_failed
                     path == "auth/login" && response.code < 500 -> R.string.account_login_failed
                     path == "auth/register" && response.code == 400 -> R.string.account_register_failed
                     path == "auth/send-code" && response.code == 400 -> R.string.account_email_error
@@ -50,12 +53,25 @@ object GlobalPortal {
         request("auth/send-code", body = JSONObject().put("email", email).put("purpose", "register"))
     }
 
-    suspend fun authenticate(email: String, password: String, code: String?): PortalSession {
+    suspend fun challenge(): String = request("meeting/challenge", body = JSONObject()).getString("challenge")
+
+    /** 删除账号：先核对密码，再删这个账号下的声纹，最后删账号。中途失败可以重试。 */
+    suspend fun deleteAccount(session: PortalSession, password: String, voices: Voiceprints?) {
+        val fresh = try {
+            authenticate(session.email, password, null)
+        } catch (e: PortalFailure) {
+            throw if (e.messageId == R.string.account_login_failed) PortalFailure(R.string.account_delete_password) else e
+        }
+        if (voices != null) withContext(Dispatchers.IO) { voices.list().forEach { voices.delete(it.id) } }
+        request("meeting/delete", fresh.token, JSONObject().put("password", password))
+    }
+
+    suspend fun authenticate(email: String, password: String, code: String?, proof: JSONObject? = null): PortalSession {
         val body = JSONObject().put("email", email).put("password", password)
         if (code != null) {
             body.put("verification_code", code)
             body.put("meeting", JSONObject().put("channel", "4hz-meeting").put("platform", "android")
-                .put("store", "google-play").put("version", BuildConfig.VERSION_NAME))
+                .put("store", "google-play").put("version", BuildConfig.VERSION_NAME).put("proof", proof))
         }
         val result = request(if (code == null) "auth/login" else "auth/register", body = body)
         val token = result.getString("token")

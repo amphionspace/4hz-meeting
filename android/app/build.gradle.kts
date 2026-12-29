@@ -46,12 +46,14 @@ android {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.6.1"
+        versionCode = 26
+        versionName = "0.7.0"
         if (environment == "test") applicationIdSuffix = ".cntest"
         buildConfigField("String", "MEETING_DOMAIN", "\"$domain\"")
         buildConfigField("String", "GLOBAL_STREAM_URL", "\"$globalStreamUrl\"")
         buildConfigField("boolean", "DEVICES", "$devices")
+        // Play Integrity 所用的 Google Cloud 项目编号；没提供时不附带来源证明，注册的账号不能领取应用专属优惠
+        buildConfigField("long", "PLAY_PROJECT", "${(findProperty("meeting.PLAY_PROJECT") as String?)?.toLong() ?: 0L}L")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
@@ -89,6 +91,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.android.play:integrity:1.7.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

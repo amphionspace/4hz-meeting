@@ -41,6 +41,7 @@ internal fun ColumnScope.GlobalAccount(
     var sent by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<MeetingSetup?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     var connected by remember { mutableStateOf(settings.globalManaged && settings.region == Region.GLOBAL && settings.configured) }
     val enabled = !working && !busy
     val full = Modifier.fillMaxWidth()
@@ -127,7 +128,8 @@ internal fun ColumnScope.GlobalAccount(
         if (register) Text(stringResource(R.string.account_rule), style = MaterialTheme.typography.bodySmall)
         Button(enabled = enabled && valid && password.isNotEmpty() && (!register || code.isNotBlank()), modifier = full.heightIn(min = 56.dp), onClick = {
             runAction {
-                val signed = GlobalPortal.authenticate(address, password, code.takeIf { register })
+                val signed = GlobalPortal.authenticate(address, password, code.takeIf { register },
+                    if (register) AppProof.create(context, address) else null)
                 password = ""
                 code = ""
                 settings.saveGlobalSession(signed)
@@ -185,6 +187,40 @@ internal fun ColumnScope.GlobalAccount(
             error = null
             connected = false
         }) { Text(stringResource(R.string.account_signout)) }
+        TextButton(enabled = enabled, onClick = { error = null; deleting = true }) {
+            Text(stringResource(R.string.account_delete), color = MaterialTheme.colorScheme.error)
+        }
+        if (deleting) {
+            var confirm by remember { mutableStateOf("") }
+            AlertDialog(onDismissRequest = { if (!working) deleting = false },
+                title = { Text(stringResource(R.string.account_delete)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(R.string.account_delete_info))
+                        OutlinedTextField(confirm, { confirm = it; error = null }, full, enabled = enabled, singleLine = true,
+                            label = { Text(stringResource(R.string.account_password)) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = enabled && confirm.isNotEmpty(), onClick = {
+                        runAction {
+                            GlobalPortal.deleteAccount(account, confirm,
+                                if (connected && settings.supportsVoices) Voiceprints(settings) else null)
+                            settings.signOutGlobal()
+                            deleting = false
+                            session = null
+                            setup = null
+                            email = ""
+                            register = true
+                            connected = false
+                        }
+                    }) { Text(stringResource(R.string.account_delete_confirm), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(enabled = !working, onClick = { deleting = false }) { Text(stringResource(android.R.string.cancel)) } })
+        }
     }
     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }

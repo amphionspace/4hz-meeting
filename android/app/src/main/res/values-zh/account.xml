@@ -32,4 +32,10 @@
     <string name="account_welcome">欢迎回来</string>
     <string name="account_existing">已有账号？登录</string>
     <string name="account_new">还没有账号？注册</string>
+    <string name="account_delete">删除账号</string>
+    <string name="account_delete_confirm">删除</string>
+    <string name="account_delete_info">将永久删除你的 4Hz 账号、声纹、剩余余额和优惠，无法恢复。这台手机上的会议会保留。账单记录会保留，但不含你的邮箱。</string>
+    <string name="account_delete_password">密码不正确。</string>
+    <string name="account_delete_blocked">该账号还用于其他 FourHz 服务，请到 FourHz 网站处理或联系客服。</string>
+    <string name="account_proof_failed">无法验证当前应用，请从 Google Play 安装后重试。</string>
 </resources>
