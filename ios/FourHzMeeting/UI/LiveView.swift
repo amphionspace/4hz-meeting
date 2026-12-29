@@ -325,7 +325,10 @@ struct ImportSheet: View {
 
     private func begin() {
         let url = pending.url, temp = !pending.retranscribe
-        app.controller.start(imported: true, title: title.trimmingCharacters(in: .whitespaces), summaryPlan: summarize ? app.autoPlan?.0.name : nil) {
+        let originalID = url.deletingLastPathComponent().lastPathComponent
+        let previous = pending.retranscribe && url == app.store.audio(originalID) ? app.store.load(originalID)?.lines : nil
+        app.controller.start(imported: true, title: title.trimmingCharacters(in: .whitespaces),
+                             summaryPlan: summarize ? app.autoPlan?.0.name : nil, previous: previous ?? []) {
             let source = try FileSource(url: url)
             if temp { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { try? FileManager.default.removeItem(at: url) } }
             return source

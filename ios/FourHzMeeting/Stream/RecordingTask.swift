@@ -121,7 +121,17 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         if let receipt { try? fm.removeItem(at: receipt) }
     }
 
-    private func request(_ session: URLSession, _ request: URLRequest, file: URL? = nil, expected: Int = 200) throws -> JSON {
+    private func waitUnlessStopped(_ duration: TimeInterval) {
+        var remaining = duration
+        while remaining > 0 && !stopping() && !leavePending() {
+            let step = min(remaining, 0.1)
+            pause(step)
+            remaining -= step
+        }
+    }
+
+    private func request(_ session: URLSession, _ request: URLRequest, file: URL? = nil, expected: Int = 200,
+                         cancelDeadline: DispatchTime? = nil) throws -> JSON {
         var request = request
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         for attempt in 0...2 {
@@ -135,19 +145,29 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
             if let file { task = session.uploadTask(with: request, fromFile: file, completionHandler: handle) }
             else { task = session.dataTask(with: request, completionHandler: handle) }
             task.resume()
-            done.wait()
+            while done.wait(timeout: .now() + .milliseconds(100)) == .timedOut {
+                if let cancelDeadline {
+                    if DispatchTime.now() < cancelDeadline { continue }
+                } else if !stopping() && !leavePending() {
+                    continue
+                }
+                task.cancel()
+                throw RecordingFailure.pending
+            }
             let (data, response, error) = reply.value
             let status = response?.statusCode ?? 0
             if error == nil && (status == expected || (status == 202 && request.url?.lastPathComponent == "cancel")) {
                 guard let data, let json = try JSONSerialization.jsonObject(with: data) as? JSON else { throw RecordingFailure.invalid }
                 return json
             }
+            if cancelDeadline != nil || stopping() || leavePending() { throw RecordingFailure.pending }
             let delay = Double(response?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? Double(1 << attempt)
             guard attempt < 2, delay <= 120, error != nil || status == 429 || status >= 500 else {
                 throw error ?? RecordingFailure.status(status)
             }
             stage(.retrying)
-            pause(max(1, delay))
+            waitUnlessStopped(max(1, delay))
+            if stopping() || leavePending() { throw RecordingFailure.pending }
         }
         throw RecordingFailure.invalid
     }
@@ -236,19 +256,22 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         }
         guard let id = state["task"], !id.isEmpty, !id.contains("/"), id != ".", id != ".." else { throw RecordingFailure.invalid }
         let url = endpoint.appendingPathComponent(id)
-        var cancelSent = false
+        var checksLeft = 2
+        var cancelDeadline: DispatchTime?
         let deadline = Date().addingTimeInterval(4 * 3600)
         while Date() < deadline {
             var query = URLRequest(url: url)
-            if stopping() && !cancelSent {
+            if stopping() && cancelDeadline == nil {
                 stage(.cancelling)
-                cancelSent = true
+                cancelDeadline = .now() + .seconds(6)
                 query = URLRequest(url: url.appendingPathComponent("cancel"))
                 query.httpMethod = "POST"
             }
             let reply: JSON
             do {
-                reply = try request(session, query)
+                reply = try request(session, query, cancelDeadline: cancelDeadline)
+            } catch RecordingFailure.pending where cancelDeadline == nil && stopping() {
+                continue
             } catch RecordingFailure.status(410) {
                 completed()
                 throw RecordingFailure.status(410)
@@ -262,10 +285,18 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
                 completed()
                 throw reply.str("status") == "cancelled" ? RecordingFailure.cancelled : RecordingFailure.status(0)
             case "reconciling": stage(.reconciling)
-            case "queued", "submitted", "accepted": stage(cancelSent ? .cancelling : .queued)
-            default: stage(cancelSent ? .cancelling : .running)
+            case "queued", "submitted", "accepted": stage(cancelDeadline == nil ? .queued : .cancelling)
+            default: stage(cancelDeadline == nil ? .running : .cancelling)
             }
-            pause(2)
+            if let cancelDeadline {
+                guard checksLeft > 0, DispatchTime.now() + .seconds(1) < cancelDeadline else {
+                    throw RecordingFailure.pending
+                }
+                checksLeft -= 1
+                pause(1)
+            } else {
+                waitUnlessStopped(2)
+            }
             if leavePending() { throw RecordingFailure.pending }
         }
         throw URLError(.timedOut)

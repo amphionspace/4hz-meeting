@@ -100,7 +100,7 @@ struct LiveState {
     }
 
     /// 开始一场会议或导入。[open] 在后台线程里调用（导入的文件在这一步打开）。
-    func start(imported: Bool, title: String, summaryPlan: String?, open: @escaping () throws -> AudioSource) {
+    func start(imported: Bool, title: String, summaryPlan: String?, previous: [SavedLine] = [], open: @escaping () throws -> AudioSource) {
         if busy { return }
         lock.withLock { stopRequested = false; skipWait = false }
         publish { $0 = LiveState(phase: .live, imported: imported, title: title, transcribing: settings.configured ? .connecting : .audioOnly, summaryPlan: summaryPlan) }
@@ -111,7 +111,7 @@ struct LiveState {
         let t = Thread { [self] in
             do {
                 let source = try open()
-                run(imported: imported, title: title, summaryPlan: summaryPlan, source: source, config: config)
+                run(imported: imported, title: title, summaryPlan: summaryPlan, source: source, config: config, previous: previous)
             } catch {
                 failed(error, imported: imported)
             }
@@ -139,7 +139,7 @@ struct LiveState {
         let selected: [String: String]; let readySeconds: Double; let voices: Voiceprints?
     }
 
-    private func run(imported: Bool, title: String, summaryPlan: String?, source: AudioSource, config: Config) {
+    private func run(imported: Bool, title: String, summaryPlan: String?, source: AudioSource, config: Config, previous: [SavedLine]) {
         let configured = config.configured
         let streamUrl = config.url, apiKey = config.key, hotwords = config.hotwords
         let selected = config.selected
@@ -253,7 +253,7 @@ struct LiveState {
                                 createdAt: createdAt, durationSeconds: duration, status: .incomplete, reason: .interrupted,
                                 imported: true, speakers: [], lines: [])
             do {
-                try finishImport(draft, config: config, matcher: matcher, summaryPlan: summaryPlan)
+                try finishImport(draft, previous: previous, config: config, matcher: matcher, summaryPlan: summaryPlan)
             } catch {
                 failed(error, imported: true)
             }
@@ -307,7 +307,7 @@ struct LiveState {
             publish { $0 = LiveState(savedId: id) }
         }
     }
-    private func finishImport(_ draft: Meeting, config: Config, matcher: VoiceMatcher?, summaryPlan: String?) throws {
+    private func finishImport(_ draft: Meeting, previous: [SavedLine], config: Config, matcher: VoiceMatcher?, summaryPlan: String?) throws {
         let id = draft.id
         let audio = store.audio(id)
         try store.save(draft)
@@ -323,7 +323,8 @@ struct LiveState {
             guard draft.durationSeconds <= 10800 else { throw AudioFailure.tooLong }
             let result = try task.run()
             publish { $0.phase = .finishing; $0.importStage = .saving }
-            let snap = result.snapshot
+            var snap = result.snapshot
+            snap.lines = reviewImport(snap.lines, previous: previous)
             for (speaker, sample) in result.references { matcher?.offer(speaker, sample) }
             matcher?.finish(audio: audio, snapshot: snap, skip: false, offset: 0)
             let names = current.matchedNames
@@ -338,7 +339,7 @@ struct LiveState {
             meeting.status = .complete
             meeting.reason = nil
         } catch RecordingFailure.pending {
-            meeting.reason = .notWaited
+            meeting.reason = stopping ? .cancelPending : .notWaited
         } catch RecordingFailure.cancelled {
             meeting.reason = .stoppedImport
         } catch RecordingFailure.status(401), RecordingFailure.status(403) {

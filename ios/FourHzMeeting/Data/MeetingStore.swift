@@ -6,6 +6,7 @@ enum MeetingStatus: String { case complete = "COMPLETE", incomplete = "INCOMPLET
 /// 转写不完整的原因，详情页按它说明。
 enum IncompleteReason: String {
     case network = "NETWORK", service = "SERVICE", notWaited = "NOT_WAITED", stoppedImport = "STOPPED_IMPORT"
+    case cancelPending = "CANCEL_PENDING"
     case interrupted = "INTERRUPTED", notConnected = "NOT_CONNECTED", background = "BACKGROUND"
 }
 

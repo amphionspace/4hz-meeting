@@ -123,7 +123,7 @@ struct DetailView: View {
                     .buttonStyle(.borderless)
                 }
                 Section {
-                    if m.lines.isEmpty {
+                    if m.lines.isEmpty && m.status != .incomplete {
                         Text(m.status == .audioOnly ? "这场只有录音。连接转写服务后，可以在右上角「重新转写」补上文字。" : "这场会议没有识别出文字。")
                             .font(.subheadline).foregroundStyle(Palette.muted)
                     }
@@ -178,6 +178,7 @@ struct DetailView: View {
         case .network?: return String(localized: "网络断开太久，后面一段没有转写。录音是完整的，可以「重新转写」。")
         case .service?: return String(localized: "转写服务中途断开，后面一段没有转写。录音是完整的，可以「重新转写」。")
         case .notWaited?: return String(localized: "结束时没等最后几句整理完，可能缺最后几句。")
+        case .cancelPending?: return String(localized: "已保存录音，云端尚未确认取消。稍后可点击「重新转写」查看结果。")
         case .stoppedImport?: return String(localized: "已停止文件转写，录音已保留。")
         case .interrupted?: return String(localized: "上次会议意外中断，已保留录音和已转写的文字。")
         // 没有文字时下面的列表里已经说明「只有录音」，这里不重复提示

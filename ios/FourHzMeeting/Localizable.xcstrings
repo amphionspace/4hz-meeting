@@ -1215,6 +1215,22 @@
         }
       }
     },
+    "已保存录音，云端尚未确认取消。稍后可点击「重新转写」查看结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording saved. Cancellation is unconfirmed. Tap Re-transcribe later to check the result."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存录音，云端尚未确认取消。稍后可点击「重新转写」查看结果。"
+          }
+        }
+      }
+    },
     "停止导入转写": {
       "localizations": {
         "en": {

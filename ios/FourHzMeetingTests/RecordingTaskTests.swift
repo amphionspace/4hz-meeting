@@ -84,6 +84,14 @@ final class RecordingTaskTests: XCTestCase {
         XCTAssertEqual(RecordingStub.history.value.compactMap { $0.httpMethod }, ["POST", "GET", "GET"])
     }
 
+    func testCancellationPendingResumesByQueryOnly() throws {
+        XCTAssertThrowsError(try run(["accepted", "cancel_requested", "reconciling", "reconciling"], cancel: true)) {
+            guard case RecordingFailure.pending = $0 else { return XCTFail("Cancellation has not been confirmed") }
+        }
+        XCTAssertTrue(try run(["succeeded"]).snapshot.done)
+        XCTAssertEqual(RecordingStub.history.value.compactMap { $0.httpMethod }, ["POST", "POST", "GET", "GET", "GET"])
+    }
+
     func testCancellationCanLoseRace() throws {
         XCTAssertTrue(try run(["accepted", "succeeded"], cancel: true).snapshot.done)
     }

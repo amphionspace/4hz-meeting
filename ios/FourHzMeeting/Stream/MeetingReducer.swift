@@ -64,6 +64,8 @@ final class MeetingReducer {
     private var pending = Set<String>()
     private var provisional = Ordered<String, Line>()
     private var rawDrafts: [String: [Line]] = [:]
+    private var confirmedDrafts: [String: [String: String]] = [:]
+    private var reviewBySegment = Ordered<String, [ReviewTurn]>()
     private var openingTurns = Ordered<String, Line>()
     private var sessionId: String?
     private var readySeconds: Double
@@ -130,7 +132,16 @@ final class MeetingReducer {
             out.append(Line(key: "plain:\(segment)", speakerId: nil, segment: segment, start: start, end: end,
                              text: rest.trimmingCharacters(in: .whitespacesAndNewlines), partial: source.partial))
         }
-        if settled { out += reviewLines(out) }
+        if settled {
+            out = out.orderedGroups(by: { $0.segment }).flatMap { segment, lines -> [Line] in
+                guard var turns = reviewBySegment[segment], turns.count >= 2 else { return lines }
+                let original = turns[0].speaker
+                for i in turns.indices { turns[i].speaker = turns[i].speaker.map(canon) }
+                let withdrawn = [original, turns[0].speaker].compactMap { $0 }.contains { finished.contains("\($0):\(segment)") }
+                return reconcileTurns(turns, lines: lines, mark: reviewMark, firstFinished: withdrawn)
+            }
+            out += reviewLines(out)
+        }
         let sorted = out.stableSorted { a, b in
             if a.start != b.start { return a.start < b.start }
             let oa = order[a.segment] ?? .max, ob = order[b.segment] ?? .max
@@ -199,19 +210,32 @@ final class MeetingReducer {
                 result.append(line)
             }
         }
-        // 同段后面的人可能有定稿，开头的人却只收到空定稿。收尾时检查邻近文字，避免重复。
-        for (segment, draft) in openingTurns.entries {
-            guard let original = draft.speakerId else { continue }
-            let id = canon(original)
-            guard finished.contains("\(original):\(segment)") || finished.contains("\(id):\(segment)") else { continue }
-            if rows.contains("\(id):\(segment)") || rows.contains("plain:\(segment)") || rows.contains("live:\(segment)") { continue }
-            let nearby = (finals + result).filter { $0.end >= draft.start - 1 && $0.start <= draft.end + 1 }
-            if Coverage.remainder(draft.text, nearby.map(\.text)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-            var line = draft
-            line.key = "review:opening:\(segment)"
-            line.speakerId = nil
-            line.text = reviewMark + draft.text
-            result.append(line)
+        let groups = Dictionary(grouping: finals, by: \.segment)
+        for (segment, turns) in reviewBySegment.entries {
+            let lines = groups[segment] ?? []
+            if lines.contains(where: { $0.speakerId == nil }) { continue }
+            for (index, turn) in turns.enumerated() {
+                guard let original = turn.speaker else { continue }
+                let id = canon(original)
+                guard finished.contains("\(original):\(segment)") || finished.contains("\(id):\(segment)") else { continue }
+                let text: String
+                if let own = lines.first(where: { $0.speakerId == id }) {
+                    guard !own.failed, !own.partial, let draft = turn.text,
+                          let tail = missingTail(draft, final: own.text) else { continue }
+                    text = tail
+                } else {
+                    let opening = index == 0 ? openingTurns[segment]?.text : nil
+                    guard let draft = opening ?? turn.text else { continue }
+                    text = draft
+                }
+                let nearby = (finals + result).filter { $0.end >= turn.start - 1 && $0.start <= turn.end + 1 }
+                    .map { withoutReviewMark($0.text) }
+                let key = normalizedSpeech(text)
+                if nearby.contains(where: { normalizedSpeech($0).contains(key) }) { continue }
+                if meaningful(text) >= 4 && Coverage.remainder(text, nearby).trimmingCharacters(in: .whitespaces).isEmpty { continue }
+                result.append(Line(key: "review:turn:\(segment):\(index)", speakerId: nil, segment: segment,
+                                   start: turn.start, end: turn.end, text: reviewMark + text, partial: false))
+            }
         }
         return result
     }
@@ -359,15 +383,18 @@ final class MeetingReducer {
             let prev = rows["live:\(segment)"]
             let line = Line(key: "live:\(segment)", speakerId: nil, segment: segment,
                             start: event.double("start", prev?.start ?? maxTime), end: event.double("end", maxTime), text: text, partial: true)
-            if line.end.isFinite && line.end != maxTime && meaningful(text) >= 6 {
+            if line.end.isFinite && line.end != maxTime && meaningful(text) >= 2 {
                 rawDrafts[segment, default: []].append(line)
             }
             if rows.values.contains(where: { $0.segment == segment && $0.speakerId != nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }) { return false }
             rows[line.key] = line
         case "segment":
-            ended.insert(segment)
+            guard ended.insert(segment).inserted else { return false }
             let turns = (event.array("turns") ?? []).compactMap { $0 as? JSON }
-            if let drafts = rawDrafts.removeValue(forKey: segment) { rememberOpening(segment, turns, drafts) }
+            let drafts = rawDrafts.removeValue(forKey: segment) ?? []
+            let confirmed = confirmedDrafts.removeValue(forKey: segment) ?? [:]
+            reviewBySegment[segment] = reviewTurns(turns, drafts: drafts, confirmed: confirmed)
+            rememberOpening(segment, turns, drafts.filter { meaningful($0.text) >= 6 })
             for t in turns {
                 let who = t.str("speaker_id")
                 if who.isEmpty || who == "null" { continue }
@@ -386,6 +413,12 @@ final class MeetingReducer {
             let start = event.has("start") ? event.double("start") : rows[key]?.start
             let s = start ?? 0
             let line = Line(key: key, speakerId: speaker, segment: segment, start: s, end: event.double("end", s), text: text, partial: partial)
+            if partial, !ended.contains(segment), let previous = rows[key], previous.end < line.end,
+               meaningful(text) >= 3, let last = text.trimmingCharacters(in: .whitespaces).last,
+               "。！？.!?".contains(last), normalizedSpeech(previous.text) == normalizedSpeech(text),
+               confirmedDrafts[segment]?[speaker] == nil {
+                confirmedDrafts[segment, default: [:]][speaker] = normalizedSpeech(text)
+            }
             rows[key] = line
             if partial && meaningful(text) >= 4, let last = text.last, "。！？.!?".contains(last) { provisional[key] = line }
         case "transcript_edit":
