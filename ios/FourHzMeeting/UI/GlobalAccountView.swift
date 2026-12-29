@@ -17,6 +17,8 @@ struct GlobalAccountView: View {
     @State private var setup: MeetingSetup?
     @State private var connected = false
     @State private var initialized = false
+    @State private var deleting = false
+    @State private var confirm = ""
 
     private var address: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var valid: Bool { address.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil }
@@ -97,8 +99,9 @@ struct GlobalAccountView: View {
         let validForm = valid && !password.isEmpty && (!register || !code.isEmpty)
         Button {
             run {
+                let proof = register ? try await AppProof.create(email: address) : nil
                 let signed = try await GlobalPortal.authenticate(email: address, password: password,
-                                                                code: register ? code.trimmingCharacters(in: .whitespaces) : nil)
+                                                                code: register ? code.trimmingCharacters(in: .whitespaces) : nil, proof: proof)
                 password = ""
                 code = ""
                 try settings.saveGlobalSession(signed)
@@ -158,6 +161,32 @@ struct GlobalAccountView: View {
                     connected = false
                 }
             }
+        }
+        Section {
+            Button("删除账号", role: .destructive) { error = nil; confirm = ""; deleting = true }
+                .alert("删除账号", isPresented: $deleting) {
+                    SecureField("密码", text: $confirm)
+                    Button("取消", role: .cancel) { confirm = "" }
+                    Button("删除", role: .destructive) { remove(account) }
+                } message: {
+                    Text("将永久删除你的 4Hz 账号、声纹、剩余余额和优惠，无法恢复。这台手机上的会议会保留。账单记录会保留，但不含你的邮箱。")
+                }
+        }
+    }
+
+    private func remove(_ account: PortalSession) {
+        let password = confirm
+        confirm = ""
+        guard !password.isEmpty else { error = PortalFailure.password.message; return }
+        run {
+            try await GlobalPortal.deleteAccount(account, password: password,
+                                                 voices: connected && settings.supportsVoices ? Voiceprints(settings: settings) : nil)
+            try settings.signOutGlobal()
+            session = nil
+            setup = nil
+            email = ""
+            register = true
+            connected = false
         }
     }
 

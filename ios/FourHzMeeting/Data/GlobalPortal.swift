@@ -6,7 +6,7 @@ struct PortalSession: Codable, Equatable {
 }
 
 enum PortalFailure: Error {
-    case expired, credentials, registration, conflict, limit, key, save, probe, network
+    case expired, credentials, registration, conflict, limit, key, save, probe, network, password, linked, proof, voices
 
     var message: String {
         switch self {
@@ -19,6 +19,10 @@ enum PortalFailure: Error {
         case .save: String(localized: "无法在本机安全保存账号，请重试。")
         case .probe: String(localized: "转写连接失败，请检查余额和网络后重试。")
         case .network: String(localized: "暂时无法连接 FourHz，请稍后重试。")
+        case .password: String(localized: "密码不正确。")
+        case .linked: String(localized: "该账号还用于其他 FourHz 服务，请到 FourHz 网站处理或联系客服。")
+        case .proof: String(localized: "无法验证当前应用，请从 App Store 安装后重试。")
+        case .voices: String(localized: "暂时无法删除声纹，账号未删除，请稍后重试。")
         }
     }
 }
@@ -57,6 +61,9 @@ enum GlobalPortal {
         case 429: throw PortalFailure.limit
         case 409 where path == "auth/register": throw PortalFailure.conflict
         case 409 where path == "meeting/bootstrap": throw PortalFailure.key
+        case 403 where path == "meeting/delete": throw PortalFailure.password
+        case 409 where path == "meeting/delete": throw PortalFailure.linked
+        case 403 where path == "auth/register": throw PortalFailure.proof
         case 401 where token != nil: throw PortalFailure.expired
         case 400...499 where path == "auth/login": throw PortalFailure.credentials
         case 400 where path.hasPrefix("auth/"): throw PortalFailure.registration
@@ -71,12 +78,32 @@ enum GlobalPortal {
         _ = try await request("auth/send-code", body: ["email": email, "purpose": "register"])
     }
 
-    static func authenticate(email: String, password: String, code: String?) async throws -> PortalSession {
+    static func challenge() async throws -> String {
+        let value = try await request("meeting/challenge", body: [:]).str("challenge")
+        guard !value.isEmpty else { throw PortalFailure.network }
+        return value
+    }
+
+    /// 删除账号：先核对密码，再删这个账号下的声纹，最后删账号。中途失败可以重试。
+    static func deleteAccount(_ session: PortalSession, password: String, voices: Voiceprints?) async throws {
+        let fresh: PortalSession
+        do { fresh = try await authenticate(email: session.email, password: password, code: nil) }
+        catch PortalFailure.credentials { throw PortalFailure.password }
+        if let voices {
+            do { for voice in try await voices.list() { try await voices.delete(voice.id) } }
+            catch { throw PortalFailure.voices }
+        }
+        _ = try await request("meeting/delete", token: fresh.token, body: ["password": password])
+    }
+
+    static func authenticate(email: String, password: String, code: String?, proof: JSON? = nil) async throws -> PortalSession {
         var body: JSON = ["email": email, "password": password]
         if let code {
             body["verification_code"] = code
-            body["meeting"] = ["channel": "4hz-meeting", "platform": "ios", "store": "app-store",
-                               "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"]
+            var meeting: JSON = ["channel": "4hz-meeting", "platform": "ios", "store": "app-store",
+                                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"]
+            if let proof { meeting["proof"] = proof }
+            body["meeting"] = meeting
         }
         let result = try await request(code == nil ? "auth/login" : "auth/register", body: body)
         guard let address = result.object("user")?["email"] as? String, address.lowercased() == email.lowercased(),
