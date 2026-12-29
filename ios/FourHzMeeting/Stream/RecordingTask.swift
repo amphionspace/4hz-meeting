@@ -3,7 +3,7 @@ import CryptoKit
 import AVFoundation
 
 enum ImportStage {
-    case preparing, uploading, queued, running, retrying, cancelling, saving
+    case preparing, uploading, queued, running, retrying, cancelling, reconciling, saving
 
     var title: String {
         switch self {
@@ -13,12 +13,13 @@ enum ImportStage {
         case .running: String(localized: "云端转写中")
         case .retrying: String(localized: "正在重试连接")
         case .cancelling: String(localized: "正在确认取消结果")
+        case .reconciling: String(localized: "正在确认任务结果")
         case .saving: String(localized: "正在保存")
         }
     }
 }
 
-enum RecordingFailure: Error { case status(Int), cancelled, invalid }
+enum RecordingFailure: Error { case status(Int), cancelled, pending, invalid }
 
 struct RecordingResult {
     let snapshot: MeetingSnapshot
@@ -74,6 +75,7 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
     private let key: String
     private let wav: URL
     private let stopping: () -> Bool
+    private let leavePending: () -> Bool
     private let stage: (ImportStage) -> Void
     private let pause: (TimeInterval) -> Void
     private let fm = FileManager.default
@@ -81,6 +83,7 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
     private let limit = 100 * 1024 * 1024
 
     init(streamURL: String, key: String, wav: URL, stopping: @escaping () -> Bool,
+         leavePending: @escaping () -> Bool = { false },
          stage: @escaping (ImportStage) -> Void, pause: @escaping (TimeInterval) -> Void = Thread.sleep(forTimeInterval:)) throws {
         guard var url = URLComponents(string: streamURL), url.scheme == "wss", url.path == StreamEndpoint.path else {
             throw RecordingFailure.invalid
@@ -92,6 +95,7 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         self.key = key
         self.wav = wav
         self.stopping = stopping
+        self.leavePending = leavePending
         self.stage = stage
         self.pause = pause
     }
@@ -257,10 +261,12 @@ final class RecordingTask: NSObject, URLSessionTaskDelegate, @unchecked Sendable
             case "failed", "interrupted", "cancelled":
                 completed()
                 throw reply.str("status") == "cancelled" ? RecordingFailure.cancelled : RecordingFailure.status(0)
+            case "reconciling": stage(.reconciling)
             case "queued", "submitted", "accepted": stage(cancelSent ? .cancelling : .queued)
             default: stage(cancelSent ? .cancelling : .running)
             }
             pause(2)
+            if leavePending() { throw RecordingFailure.pending }
         }
         throw URLError(.timedOut)
     }

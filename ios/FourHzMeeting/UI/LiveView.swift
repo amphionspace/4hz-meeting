@@ -256,7 +256,9 @@ struct ImportProgressView: View {
                 .font(.footnote).foregroundStyle(Palette.muted)
             if let plan = live.summaryPlan { Text("完成后用模板「\(plan)」生成总结").font(.footnote).foregroundStyle(Palette.muted) }
             Spacer()
-            if live.phase == .live && live.importStage != .cancelling {
+            if live.importStage == .reconciling {
+                Button("稍后查看结果") { app.controller.skipWaiting() }.frame(maxWidth: .infinity, minHeight: 44)
+            } else if live.phase == .live && live.importStage != .cancelling {
                 Button("停止导入转写", role: .destructive) { confirmStop = true }.frame(maxWidth: .infinity, minHeight: 44)
             }
         }

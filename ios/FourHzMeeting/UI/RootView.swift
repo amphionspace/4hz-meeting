@@ -36,6 +36,7 @@ struct RootView: View {
                                 DetailView(id: id, focusLine: line, query: query, summaryTab: summary,
                                            onRetranscribe: { m in pendingImport = PendingImport(url: app.store.audio(m.id), title: m.title, retranscribe: true) },
                                            openSettings: { path.append(.settings) })
+                                    .id(id)
                             case .search: SearchView(open: { path.append($0) })
                             case .settings: SettingsView(openConnect: { path.append(.connect) })
                             case .connect: ConnectView(onDone: { path.removeLast() })

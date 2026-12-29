@@ -26,7 +26,7 @@ private final class RecordingStub: URLProtocol {
 
 final class RecordingTaskTests: XCTestCase {
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    private let endpoint = "https://solution.fourhz.ai/v1/multi-speaker-separation/pre-recorded"
+    private let endpoint = "https://solution.\(StreamEndpoint.domain)/v1/multi-speaker-separation/pre-recorded"
 
     override func setUpWithError() throws {
         RecordingStub.history.value = []
@@ -37,7 +37,7 @@ final class RecordingTaskTests: XCTestCase {
         try FileManager.default.removeItem(at: directory)
     }
 
-    private func run(_ replies: [String], cancel: Bool = false) throws -> RecordingResult {
+    private func run(_ replies: [String], cancel: Bool = false, leavePending: Bool = false) throws -> RecordingResult {
         let dir = directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let wav = dir.appendingPathComponent("audio.wav")
@@ -46,7 +46,7 @@ final class RecordingTaskTests: XCTestCase {
         config.protocolClasses = [RecordingStub.self]
         RecordingStub.replies.value = replies
         let task = try RecordingTask(streamURL: StreamEndpoint.global, key: "sample", wav: wav,
-                                     stopping: { cancel && !RecordingStub.history.value.isEmpty }, stage: { _ in }, pause: { _ in })
+                                     stopping: { cancel && !RecordingStub.history.value.isEmpty }, leavePending: { leavePending }, stage: { _ in }, pause: { _ in })
         let result = try task.run(config: config)
         task.completed()
         return result
@@ -73,6 +73,15 @@ final class RecordingTaskTests: XCTestCase {
         }
         XCTAssertEqual(RecordingStub.history.value.dropFirst().first?.url?.absoluteString, endpoint + "/job1/cancel")
         XCTAssertEqual(RecordingStub.history.value.last?.httpMethod, "GET")
+    }
+
+    func testLeavingReconciliationResumesWithoutResubmission() throws {
+        XCTAssertThrowsError(try run(["accepted", "reconciling"], leavePending: true)) {
+            guard case RecordingFailure.pending = $0 else { return XCTFail("Expected a pending task") }
+        }
+        let result = try run(["succeeded"])
+        XCTAssertTrue(result.snapshot.done)
+        XCTAssertEqual(RecordingStub.history.value.compactMap { $0.httpMethod }, ["POST", "GET", "GET"])
     }
 
     func testCancellationCanLoseRace() throws {

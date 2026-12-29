@@ -313,7 +313,8 @@ struct LiveState {
         try store.save(draft)
         var meeting = draft
         let task = try RecordingTask(streamURL: config.url, key: config.key, wav: audio,
-                                     stopping: { [self] in stopping }, stage: { [self] stage in
+                                     stopping: { [self] in stopping },
+                                     leavePending: { [self] in skipping }, stage: { [self] stage in
             publish { $0.importStage = stage }
         })
         do {
@@ -336,6 +337,8 @@ struct LiveState {
             try? Data(Json.string(["enrollments": refs]).utf8).write(to: store.dir(id).appendingPathComponent("speakers.json"), options: .atomic)
             meeting.status = .complete
             meeting.reason = nil
+        } catch RecordingFailure.pending {
+            meeting.reason = .notWaited
         } catch RecordingFailure.cancelled {
             meeting.reason = .stoppedImport
         } catch RecordingFailure.status(401), RecordingFailure.status(403) {

@@ -167,6 +167,7 @@ struct DetailView: View {
         guard m.status != .complete else { return nil }
         if m.imported {
             switch m.reason {
+            case .notWaited: return String(localized: "云端仍在确认结果。稍后点击「重新转写」继续查询。")
             case .network: return String(localized: "连接中断，已保留录音和任务信息。请点击「重新转写」继续。")
             case .service: return String(localized: "未能完成文件转写，已保留录音。")
             case .notConnected: return String(localized: "请重新登录，然后重试文件转写。")

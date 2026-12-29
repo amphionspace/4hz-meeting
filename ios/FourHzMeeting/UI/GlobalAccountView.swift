@@ -85,7 +85,10 @@ struct GlobalAccountView: View {
             }
             if sent { Text("验证码已发送，请查收邮件。").font(.footnote) }
         }
-        SecureField("密码", text: $password).textContentType(register ? .newPassword : .password)
+        SecureField("密码", text: $password)
+            .textContentType(.password)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
             .accountField()
         if register {
             Text("6–32 位，包含英文字母和数字，不能有空格")

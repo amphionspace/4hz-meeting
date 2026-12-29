@@ -1167,6 +1167,54 @@
         }
       }
     },
+    "正在确认任务结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking task status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认任务结果"
+          }
+        }
+      }
+    },
+    "稍后查看结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again later"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "稍后查看结果"
+          }
+        }
+      }
+    },
+    "云端仍在确认结果。稍后点击「重新转写」继续查询。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result is still pending. Tap Retranscribe later to check again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端仍在确认结果。稍后点击「重新转写」继续查询。"
+          }
+        }
+      }
+    },
     "停止导入转写": {
       "localizations": {
         "en": {
