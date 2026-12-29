@@ -71,6 +71,21 @@ class PlaybackTimelineTest {
         assertEquals(140.0, t.timed[2].end, 0.0)
     }
 
+    @Test fun recoveredSearchSegmentEndsAtNextTurnEvenWhenOldTranscriptOverlaps() {
+        val window = listOf(
+            SavedLine("a", 140.0, 146.6, "今天散会"),
+            SavedLine("b", 140.0, 146.6, "SDK先跑通文件获取流程")
+        )
+        val reference = listOf(
+            window[1].copy(start = 138.0),
+            window[0].copy(start = 142.2)
+        )
+        val timeline = PlaybackTimeline(window, reference)
+        assertEquals(142.2, timeline.timed[1].end, 0.0)
+        assertEquals(0, timeline.active(142.3, 1))
+        assertEquals(146.6, timeline.timed[0].end, 0.0)
+    }
+
     @Test fun preciseOverlappingSpeechLeavesSelectionAtItsEnd() {
         val t = PlaybackTimeline(listOf(SavedLine("a", 1.0, 3.0, "yes"), SavedLine("b", 2.0, 4.0, "ok")))
         assertEquals(0, t.active(2.5, 0))

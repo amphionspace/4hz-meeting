@@ -22,7 +22,12 @@ internal class PlaybackTimeline(lines: List<SavedLine>, reference: List<SavedLin
             if (matches.any { it == null } || matches.map { it?.start }.distinct().size != indices.size) {
                 grouped.addAll(indices)
             } else {
-                indices.forEachIndexed { n, index -> adjusted[index] = requireNotNull(matches[n]) }
+                // 旧稿可能把相邻发言并入同一行。恢复出的时间段只延续到下一条的起点。
+                val turns = indices.zip(matches.filterNotNull()).sortedBy { it.second.start }
+                turns.forEachIndexed { n, (index, turn) ->
+                    val until = turns.getOrNull(n + 1)?.second?.start ?: end
+                    adjusted[index] = turn.copy(end = minOf(turn.end, until))
+                }
             }
         }
         timed = adjusted
