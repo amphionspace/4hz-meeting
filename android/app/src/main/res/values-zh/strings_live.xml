@@ -74,7 +74,15 @@
     <string name="import_retranscribe">重新转写</string>
     <string name="import_title">导入录音</string>
     <string name="import_duration">时长 %1$s · 转写约需 %2$s</string>
-    <string name="import_duration_unknown">时长未知，仍可导入；转写用时和录音一样长</string>
+    <string name="file_preparing">正在准备录音</string>
+    <string name="file_uploading">正在上传录音</string>
+    <string name="file_processing">正在转写</string>
+    <string name="file_cancelling">正在取消</string>
+    <string name="file_upload">上传录音</string>
+    <string name="file_duration">时长 %1$s</string>
+    <string name="file_hint">录音将上传后转写，可锁屏或切换应用。</string>
+    <string name="file_stop">录音会保留，之后可以重新转写。已完成的任务会保存转写结果。</string>
+    <string name="import_duration_unknown">时长未知，仍可导入</string>
     <string name="import_reading_duration">正在读取时长…</string>
     <string name="import_meeting_name">会议名称</string>
     <string name="import_too_long">当前服务单次最多转写 3 小时，请分段后导入。</string>

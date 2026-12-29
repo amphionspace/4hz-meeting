@@ -4,6 +4,10 @@ Versions follow `major.minor.patch`; the Android build number (versionCode) incr
 
 Entries before 0.6.0 are available in Chinese only, in [CHANGELOG.md](CHANGELOG.md).
 
+## 0.6.3
+
+Imported files, repeated transcriptions and recordings transferred from the recorder now use background file transcription. You can check the task status, stop the task or switch apps.
+
 ## 0.6.2
 
 The app can recover some missing short turns and sentence endings. You can replay more quick exchanges one turn at a time. Uncertain lines are marked “[Check]” and flagged for review when generating minutes.

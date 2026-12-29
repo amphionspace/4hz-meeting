@@ -76,10 +76,11 @@ class MeetingService : Service() {
                 if (s.phase == Phase.IDLE) return@collect
                 val text = when {
                     s.phase == Phase.FINISHING -> getString(R.string.service_finishing)
+                    s.importStage != null -> getString(s.importStage.label)
                     s.imported -> getString(R.string.service_importing, MeetingReducer.clock(s.elapsed), MeetingReducer.clock(s.total ?: 0.0))
                     else -> getString(R.string.service_recording_time, MeetingReducer.clock(s.elapsed))
                 }
-                val total = s.total?.toInt() ?: 0
+                val total = if (s.importStage != null) 0 else s.total?.toInt() ?: 0
                 // 状态每秒会发布多次，只在通知内容变化时更新，避免超过系统每秒 5 次的上限被丢弃
                 val shown = Triple(text, s.elapsed.toInt(), total)
                 if (shown == lastShown) return@collect

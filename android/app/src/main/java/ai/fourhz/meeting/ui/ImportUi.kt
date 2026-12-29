@@ -10,6 +10,8 @@ import ai.fourhz.meeting.service.LiveState
 import ai.fourhz.meeting.service.MeetingController
 import ai.fourhz.meeting.service.MeetingService
 import ai.fourhz.meeting.service.Phase
+import ai.fourhz.meeting.service.label
+import ai.fourhz.meeting.stream.ImportStage
 import ai.fourhz.meeting.service.Transcribing
 import ai.fourhz.meeting.stream.MeetingReducer
 import android.app.Activity
@@ -102,7 +104,8 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
         }
         durationUnknown = seconds == null
     }
-    val tooLong = s.realtime && (seconds ?: 0.0) > 10800
+    val fileTask = s.realtime
+    val tooLong = fileTask && (seconds ?: 0.0) > 10800
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(stringResource(if (retranscribe) R.string.import_retranscribe else R.string.import_title), style = MaterialTheme.typography.titleLarge)
@@ -114,12 +117,17 @@ fun ImportSheet(app: MeetingApp, uri: Uri, fileName: String, retranscribe: Boole
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    Hint(seconds?.let { stringResource(R.string.import_duration, MeetingReducer.clock(it), durationLabel(it)) } ?: stringResource(if (durationUnknown) R.string.import_duration_unknown else R.string.import_reading_duration))
+                    Hint(when {
+                        seconds != null && fileTask -> stringResource(R.string.file_duration, MeetingReducer.clock(seconds!!))
+                        seconds != null -> stringResource(R.string.import_duration, MeetingReducer.clock(seconds!!), durationLabel(seconds!!))
+                        durationUnknown -> stringResource(R.string.import_duration_unknown)
+                        else -> stringResource(R.string.import_reading_duration)
+                    })
                 }
             }
             OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.import_meeting_name)) }, singleLine = true)
             if (tooLong) Text(stringResource(R.string.import_too_long), color = MaterialTheme.colorScheme.error)
-            else Hint(stringResource(R.string.import_realtime_hint))
+            else Hint(stringResource(if (fileTask) R.string.file_hint else R.string.import_realtime_hint))
 
             Card(padding = 14) {
                 Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,6 +171,7 @@ fun ImportScreen(live: LiveState) {
     val context = LocalContext.current
     var confirmStop by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    val stage = live.importStage
     val finishing = live.phase == Phase.FINISHING
     BackHandler { leaving = true }
     val snap = live.snapshot
@@ -179,72 +188,90 @@ fun ImportScreen(live: LiveState) {
             navigationIcon = { IconButton({ leaving = true }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(if (finishing) stringResource(R.string.import_finishing) else "${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(10.dp))
-                    Text("${MeetingReducer.clock(minOf(live.elapsed, total))} / ${MeetingReducer.clock(total)}", Modifier.padding(bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (stage != null) {
+                Card {
+                    Text(stringResource(stage.label), style = MaterialTheme.typography.headlineSmall)
+                    Gap(10)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(PillShape))
+                    Gap(10)
+                    Hint(stringResource(R.string.file_hint))
                 }
-                Gap(10)
-                LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(6.dp).clip(PillShape), drawStopIndicator = {})
-                Gap(10)
-                val left = ((total - live.elapsed) / 60).toInt().coerceAtLeast(0)
-                Hint(when {
-                    finishing -> stringResource(R.string.import_finishing_hint)
-                    left < 1 -> stringResource(R.string.import_less_than_minute)
-                    else -> stringResource(R.string.import_minutes_left, left)
-                })
-            }
-            transcribingIssue(live)?.let { Banner(it, tone = transcribingTone(live), inset = 0) }
-
-            Card {
-                val identified = speakers.count { it.enrolled }
-                Step(stringResource(R.string.import_step_transcribe), if (finishing) stringResource(R.string.import_step_done) else pluralStringResource(R.plurals.import_step_progress, identified, identified), if (finishing) StepState.DONE else StepState.ACTIVE)
-                Step(stringResource(R.string.live_step_finalize), if (!finishing) null else if (pending != null && pending > 0) stringResource(R.string.live_segments_left, pending) else stringResource(R.string.live_almost_done), if (finishing) StepState.ACTIVE else StepState.WAITING, last = live.summaryPlan == null)
-                live.summaryPlan?.let { Step(stringResource(R.string.live_step_summary), stringResource(R.string.import_summary_detail, it), StepState.WAITING, last = true) }
-                if (finishing && live.canSkipWait) TextButton(MeetingController::skipWaiting, Modifier.padding(start = 26.dp)) { Text(stringResource(R.string.live_skip_wait)) }
-            }
-
-            if (speakers.any { it.enrolled }) {
-                SectionTitle(stringResource(R.string.import_speakers))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    speakers.filter { it.enrolled }.forEach { sp ->
-                        Row(Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SpeakerDot(sp.label); Spacer(Modifier.width(6.dp)); Text(name(sp.id) ?: "", style = MaterialTheme.typography.labelLarge)
-                        }
+                Card {
+                    val sent = stage == ImportStage.PROCESSING || stage == ImportStage.CANCELLING
+                    Step(stringResource(R.string.file_upload), if (total > 0) stringResource(R.string.file_duration, MeetingReducer.clock(total)) else null,
+                        if (sent) StepState.DONE else StepState.ACTIVE)
+                    Step(stringResource(R.string.import_step_transcribe), null,
+                        if (sent) StepState.ACTIVE else StepState.WAITING, last = live.summaryPlan == null)
+                    live.summaryPlan?.let { Step(stringResource(R.string.live_step_summary), stringResource(R.string.import_summary_detail, it), StepState.WAITING, last = true) }
+                }
+            } else {
+                Card {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (finishing) stringResource(R.string.import_finishing) else "${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(10.dp))
+                        Text("${MeetingReducer.clock(minOf(live.elapsed, total))} / ${MeetingReducer.clock(total)}", Modifier.padding(bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Gap(10)
+                    LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(6.dp).clip(PillShape), drawStopIndicator = {})
+                    Gap(10)
+                    val left = ((total - live.elapsed) / 60).toInt().coerceAtLeast(0)
+                    Hint(when {
+                        finishing -> stringResource(R.string.import_finishing_hint)
+                        left < 1 -> stringResource(R.string.import_less_than_minute)
+                        else -> stringResource(R.string.import_minutes_left, left)
+                    })
                 }
-            }
+                transcribingIssue(live)?.let { Banner(it, tone = transcribingTone(live), inset = 0) }
 
-            SectionTitle(if (finals.isEmpty()) stringResource(R.string.import_transcript) else pluralStringResource(R.plurals.import_transcript_count, finals.size, finals.size))
-            if (finals.isEmpty()) Hint(stringResource(if (live.elapsed < 20) R.string.import_ready_hint else R.string.import_no_assigned))
-            finals.takeLast(4).forEach { l ->
-                androidx.compose.runtime.key(l.key) {
-                    var shown by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { shown = true }
-                    AnimatedVisibility(shown, enter = fadeIn()) {
-                        val sp = speakers.firstOrNull { it.id == l.speakerId }
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                            Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("${name(l.speakerId) ?: stringResource(R.string.speaker_unassigned)} · ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(l.text, style = MaterialTheme.typography.bodyLarge)
+                Card {
+                    val identified = speakers.count { it.enrolled }
+                    Step(stringResource(R.string.import_step_transcribe), if (finishing) stringResource(R.string.import_step_done) else pluralStringResource(R.plurals.import_step_progress, identified, identified), if (finishing) StepState.DONE else StepState.ACTIVE)
+                    Step(stringResource(R.string.live_step_finalize), if (!finishing) null else if (pending != null && pending > 0) stringResource(R.string.live_segments_left, pending) else stringResource(R.string.live_almost_done), if (finishing) StepState.ACTIVE else StepState.WAITING, last = live.summaryPlan == null)
+                    live.summaryPlan?.let { Step(stringResource(R.string.live_step_summary), stringResource(R.string.import_summary_detail, it), StepState.WAITING, last = true) }
+                    if (finishing && live.canSkipWait) TextButton(MeetingController::skipWaiting, Modifier.padding(start = 26.dp)) { Text(stringResource(R.string.live_skip_wait)) }
+                }
+
+                if (speakers.any { it.enrolled }) {
+                    SectionTitle(stringResource(R.string.import_speakers))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        speakers.filter { it.enrolled }.forEach { sp ->
+                            Row(Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                SpeakerDot(sp.label); Spacer(Modifier.width(6.dp)); Text(name(sp.id) ?: "", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
                 }
+
+                SectionTitle(if (finals.isEmpty()) stringResource(R.string.import_transcript) else pluralStringResource(R.plurals.import_transcript_count, finals.size, finals.size))
+                if (finals.isEmpty()) Hint(stringResource(if (live.elapsed < 20) R.string.import_ready_hint else R.string.import_no_assigned))
+                finals.takeLast(4).forEach { l ->
+                    androidx.compose.runtime.key(l.key) {
+                        var shown by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) { shown = true }
+                        AnimatedVisibility(shown, enter = fadeIn()) {
+                            val sp = speakers.firstOrNull { it.id == l.speakerId }
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                Box(Modifier.width(3.dp).fillMaxHeight().clip(PillShape).background(sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.outlineVariant))
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("${name(l.speakerId) ?: stringResource(R.string.speaker_unassigned)} · ${MeetingReducer.clock(l.start)}", style = MaterialTheme.typography.labelMedium, color = sp?.let { Palette.speaker(it.label) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(l.text, style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (finals.size > 4) Hint(stringResource(R.string.import_recent_only))
             }
-            if (finals.size > 4) Hint(stringResource(R.string.import_recent_only))
             Gap(8)
         }
         if (!finishing) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
+            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).height(48.dp), enabled = stage != ImportStage.CANCELLING) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
             Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.live_continue_background)) }
         }
     }
     if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false }, title = { Text(stringResource(R.string.import_stop_title)) },
-        text = { Text(stringResource(R.string.import_stop_text)) },
+        text = { Text(stringResource(if (stage != null) R.string.file_stop else R.string.import_stop_text)) },
         confirmButton = { TextButton({ confirmStop = false; MeetingService.stop(context) }) { Text(stringResource(R.string.live_stop), color = Palette.danger) } },
         dismissButton = { TextButton({ confirmStop = false }) { Text(stringResource(R.string.live_keep_transcribing)) } })
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text(stringResource(R.string.live_importing)) },

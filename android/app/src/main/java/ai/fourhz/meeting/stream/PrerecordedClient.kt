@@ -1,0 +1,141 @@
+package ai.fourhz.meeting.stream
+
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+enum class ImportStage { PREPARING, UPLOADING, PROCESSING, CANCELLING }
+
+/** 同一份录音只提交一次，轮询和取消都使用原服务地址及凭据。 */
+internal class PrerecordedClient(
+    streamUrl: String,
+    private val key: String,
+    private val stopped: () -> Boolean,
+    private val stage: (ImportStage) -> Unit,
+    private val http: OkHttpClient = client,
+    private val waitMillis: Long = 2000,
+) {
+    private val endpoint = fileEndpoint(streamUrl)
+    private fun request(url: HttpUrl) = Request.Builder().url(url).header("Authorization", "Bearer $key")
+
+    fun transcribe(file: File, id: String): JSONObject? {
+        if (stopped()) return null
+        require(file.length() in 1..MAX_BYTES)
+        val mime = if (file.extension == "m4a") "audio/mp4" else "audio/wav"
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("audio", file.name, file.asRequestBody(mime.toMediaType())).build()
+        stage(ImportStage.UPLOADING)
+        val response = execute(request(endpoint).header("Idempotency-Key", id).post(body).build())
+        val taskId = response.getString("task_id")
+        require(taskId.isNotBlank() && taskId != "." && taskId != "..")
+        val task = endpoint.newBuilder().addPathSegment(taskId).build()
+        File(file.parentFile, "task.id").writeText(taskId)
+        stage(ImportStage.PROCESSING)
+        var cancelling = false
+        var state = response
+        val deadline = System.nanoTime() + TimeUnit.HOURS.toNanos(4)
+        while (System.nanoTime() < deadline) {
+            when (state.getString("status")) {
+                "succeeded" -> return state.getJSONObject("result")
+                "cancelled" -> return null
+                "failed", "interrupted" -> throw IOException("Transcription failed")
+            }
+            if (!cancelling && stopped()) {
+                cancelling = true
+                stage(ImportStage.CANCELLING)
+                val cancel = task.newBuilder().addPathSegment("cancel").build()
+                state = execute(request(cancel).post(ByteArray(0).toRequestBody()).build())
+            } else {
+                Thread.sleep(waitMillis)
+                state = execute(request(task).build())
+            }
+        }
+        throw IOException("Transcription timed out")
+    }
+
+    private fun execute(request: Request): JSONObject {
+        var delay = 1000L
+        for (attempt in 0..4) {
+            try {
+                http.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) return JSONObject(response.body!!.string())
+                    if (response.code !in listOf(408, 429, 500, 502, 503, 504)) {
+                        throw IllegalStateException("HTTP ${response.code}")
+                    }
+                    delay = response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 120)?.times(1000) ?: delay
+                }
+            } catch (e: IOException) {
+                if (attempt == 4) throw e
+            }
+            if (attempt == 4) break
+            Thread.sleep(delay)
+            delay = (delay * 2).coerceAtMost(30000)
+        }
+        throw IOException("Service unavailable")
+    }
+
+    companion object {
+        const val MAX_BYTES = 100L * 1024 * 1024
+        private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS).build()
+
+        fun fileEndpoint(streamUrl: String): HttpUrl {
+            require(streamUrl.startsWith("wss://"))
+            val url = streamUrl.replaceFirst("wss://", "https://").toHttpUrl()
+            val path = url.encodedPath.trimEnd('/')
+            require(path.endsWith("/v1/multi-speaker-separation/realtime"))
+            return url.newBuilder().encodedPath(path.substringBeforeLast('/') + "/pre-recorded").build()
+        }
+    }
+}
+
+/** 离线结果按人分组，同一片段可以有多位说话人，时间从文件开头算起。 */
+internal fun prerecordedResult(result: JSONObject): MeetingReducer {
+    val reducer = MeetingReducer(realtime = true)
+    val speakers = result.getJSONArray("speakers")
+    val roster = JSONArray()
+    for (index in 0 until speakers.length()) {
+        val speaker = speakers.getJSONObject(index)
+        val id = speaker.getString("speaker_id")
+        require(id.isNotBlank())
+        val item = JSONObject().put("id", id).put("speech", speaker.optDouble("speech_seconds", 0.0))
+        val audio = speaker.optJSONObject("reference_audio")?.optString("data_base64")
+        if (speaker.optBoolean("ready")) item.put("enroll", JSONObject())
+        if (!audio.isNullOrBlank()) {
+            reducer.receive(JSONObject().put("type", "enrollment").put("speaker_id", id)
+                .put("wav_b64", audio).put("version", speaker.optString("version"))
+                .put("speech", speaker.optDouble("speech_seconds", 0.0)))
+        }
+        roster.put(item)
+        val transcripts = speaker.getJSONArray("transcripts")
+        for (i in 0 until transcripts.length()) {
+            val line = transcripts.getJSONObject(i)
+            if (line.getString("text").isBlank()) continue
+            require(line.getBoolean("final") && line.getBoolean("enrollment_used"))
+            require(line.getDouble("start") >= 0 && line.getDouble("end") >= line.getDouble("start"))
+            require(line.getString("segment_id").isNotBlank())
+            reducer.receive(JSONObject(line.toString()).put("type", "transcript").put("speaker_id", id))
+        }
+    }
+    reducer.receive(JSONObject().put("type", "speakers").put("speakers", roster))
+    val merges = result.optJSONArray("merges") ?: JSONArray()
+    for (i in 0 until merges.length()) {
+        val merge = merges.getJSONObject(i)
+        val gone = merge.get("gone")
+        reducer.receive(JSONObject().put("type", "merge").put("keep", merge.getString("keep"))
+            .put("gone", if (gone is JSONArray) gone else JSONArray().put(gone)))
+    }
+    reducer.receive(JSONObject().put("type", "done"))
+    return reducer
+}

@@ -1,0 +1,72 @@
+package ai.fourhz.meeting.stream
+
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class PrerecordedTest {
+    @get:Rule val files = TemporaryFolder()
+    private val stream = "wss://solution.fourhz.cn/v1/multi-speaker-separation/realtime"
+    private val requests = mutableListOf<Request>()
+
+    private fun submit(vararg states: String, stop: Boolean = false): JSONObject? {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val state = states[requests.size]
+            requests += request
+            val result = if (state == "succeeded") ""","result":{"speakers":[]}""" else ""
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if (requests.size == 1) 202 else 200).message("OK")
+                .body("""{"task_id":"job1","status":"$state"$result}""".toResponseBody()).build()
+        }.build()
+        val wav = files.newFile("audio.wav").apply { writeText("fixture") }
+        return PrerecordedClient(stream, "sample", { stop && requests.isNotEmpty() }, {}, http, 0)
+            .transcribe(wav, "meeting1")
+    }
+
+    @Test fun pollsOneFileUntilCompletion() {
+        val result = submit("accepted", "queued", "new_state", "running", "succeeded")
+        assertTrue(prerecordedResult(result!!).snapshot().done)
+        assertEquals("https://solution.fourhz.cn/v1/multi-speaker-separation/pre-recorded", requests.first().url.toString())
+        assertEquals("meeting1", requests.first().header("Idempotency-Key"))
+        assertTrue(requests.first().body!!.contentType().toString().startsWith("multipart/form-data"))
+        assertTrue(requests.drop(1).all { it.method == "GET" && it.url.encodedPath.endsWith("/job1") })
+        assertTrue(requests.all { it.header("Authorization") == "Bearer sample" })
+    }
+
+    @Test fun cancellationWaitsForActualStatus() {
+        assertNull(submit("accepted", "cancel_requested", "cancelled", stop = true))
+        assertTrue(requests[1].url.encodedPath.endsWith("/job1/cancel"))
+        assertEquals("GET", requests.last().method)
+    }
+
+    @Test fun completedBeforeCancellationIsSaved() {
+        assertNotNull(submit("accepted", "succeeded", stop = true))
+    }
+
+    @Test fun failedTaskIsNotEmptySuccess() {
+        assertThrows(java.io.IOException::class.java) { submit("accepted", "failed") }
+    }
+
+    @Test fun retainsSimultaneousSpeakersReferencesAndTimeOrder() {
+        val result = JSONObject("""{"speakers":[
+            {"speaker_id":"a","ready":true,"reference_audio":{"data_base64":"sample"},"transcripts":[
+              {"segment_id":"1","start":20,"end":30,"text":"后半段","enrollment_used":true,"final":true},
+              {"segment_id":"0","start":0,"end":20,"text":"开场","enrollment_used":true,"final":true}]},
+            {"speaker_id":"b","ready":true,"transcripts":[
+              {"segment_id":"0","start":0,"end":20,"text":"回应","enrollment_used":true,"final":true}]},
+            {"speaker_id":"c","ready":false,"transcripts":[]}],"merges":[{"gone":["c"],"keep":"a"}]}""")
+        val reducer = prerecordedResult(result)
+        val saved = reducer.snapshot(true)
+        assertEquals(listOf("开场", "回应", "后半段"), saved.lines.map { it.text })
+        assertEquals(listOf("a","b"), saved.speakers.map { it.id })
+        assertEquals("sample", reducer.enrollments["a"]?.audioBase64)
+    }
+}

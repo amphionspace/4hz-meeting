@@ -3,6 +3,10 @@ package ai.fourhz.meeting.service
 import ai.fourhz.meeting.i18n.tr
 import ai.fourhz.meeting.R
 import ai.fourhz.meeting.audio.AudioSource
+import ai.fourhz.meeting.audio.compressImport
+import ai.fourhz.meeting.stream.ImportStage
+import ai.fourhz.meeting.stream.PrerecordedClient
+import ai.fourhz.meeting.stream.prerecordedResult
 import ai.fourhz.meeting.audio.VoiceSample
 import ai.fourhz.meeting.audio.FRAME_BYTES
 import ai.fourhz.meeting.data.IncompleteReason
@@ -23,6 +27,13 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.FileOutputStream
 import java.util.UUID
+
+internal val ImportStage.label: Int get() = when (this) {
+    ImportStage.PREPARING -> R.string.file_preparing
+    ImportStage.UPLOADING -> R.string.file_uploading
+    ImportStage.PROCESSING -> R.string.file_processing
+    ImportStage.CANCELLING -> R.string.file_cancelling
+}
 
 enum class Phase { IDLE, LIVE, FINISHING }
 
@@ -56,6 +67,7 @@ data class LiveState(
     val inputNotice: String? = null,
     /** 这场结束后要生成的总结（模板名），导入进度页的步骤用；null 表示不总结。 */
     val summaryPlan: String? = null,
+    val importStage: ImportStage? = null,
 )
 
 /**
@@ -77,7 +89,7 @@ object MeetingController {
     @Volatile var preparing = false
         private set
     /** 服务收下这一场、线程还没跑起来时就算「准备中」，避免背贴同步在这几毫秒里误判。 */
-    fun accepting() { preparing = true }
+    fun accepting() { stopRequested = false; preparing = true }
 
     fun requestStop() { stopRequested = true }
     fun skipWaiting() { skipWait = true }
@@ -126,14 +138,18 @@ object MeetingController {
     /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
     /** [startedAt]：会议实际开始的时刻（背贴录音取回后导入时是背贴开始录音的时刻），默认现在。 */
     fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, openSource: () -> AudioSource): String {
-        stopRequested = false; skipWait = false
+        skipWait = false
+        audioOffset = 0.0
         reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
         val id = UUID.randomUUID().toString()
         val createdAt = startedAt ?: System.currentTimeMillis()
+        val fileTask = imported && settings.realtime && settings.configured
+        if (fileTask) publish { LiveState(Phase.LIVE, id, true, title, summaryPlan = summaryPlan, importStage = ImportStage.PREPARING) }
         preparing = true
         val source = try { openSource() } finally { preparing = false }
         val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
-        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, summaryPlan = summaryPlan) }
+        publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, summaryPlan = summaryPlan,
+            importStage = if (fileTask) ImportStage.PREPARING else null) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
             mic = m
             m.watch { label, notice -> publish { if (it.phase != Phase.LIVE) it else it.copy(input = label, inputNotice = notice ?: it.inputNotice) } }
@@ -148,6 +164,9 @@ object MeetingController {
                 else if (name != null) current.copy(matchedNames = current.matchedNames + (speaker to name))
                 else current
             }
+        }
+        if (fileTask) {
+            return importFile(source, settings, store, matcher, id, title, createdAt)
         }
         val stream = if (!settings.configured) null else StreamClient(settings.streamUrl, settings.apiKey,
             onEvent = { text ->
@@ -251,11 +270,6 @@ object MeetingController {
         stream?.cancel(); client = null
 
         val snap = synchronized(reducer) { reducer.snapshot(forSave = true) }
-        matcher?.finish(store.audio(id), snap, skipWait, audioOffset)
-        val names = _state.value.matchedNames + _state.value.names
-        val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName()) }
-        // 保存所有已出字的行（包括还没定稿的）；没认出是谁的话记在「未确认说话人」（空编号）名下，一个字都不丢。
-        val lines = snap.lines.filter { it.text.isNotBlank() && !it.failed }.map { saved(it) }
         val (status, reason) = when {
             !audioAllowed.get() -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
             stream?.stalled == true -> MeetingStatus.INCOMPLETE to IncompleteReason.NETWORK
@@ -264,6 +278,71 @@ object MeetingController {
             !waited -> MeetingStatus.INCOMPLETE to IncompleteReason.NOT_WAITED
             else -> MeetingStatus.COMPLETE to null
         }
+        return save(store, id, title, createdAt, duration, imported, matcher, snap, status, reason)
+    }
+
+    private fun importFile(
+        source: AudioSource, settings: Settings, store: MeetingStore, matcher: VoiceMatcher?,
+        id: String, title: String, createdAt: Long,
+    ): String {
+        val dir = store.dir(id)
+        try {
+            require((source.totalSeconds ?: 0.0) <= 10800) { "too long" }
+            dir.mkdirs()
+            store.pcm(id).outputStream().buffered().use { output ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count <= 0) break
+                    output.write(buffer, 0, count)
+                }
+            }
+        } finally {
+            source.close()
+        }
+        val duration = store.finishAudio(id)
+        val wav = store.audio(id)
+        val compressed = java.io.File(dir, "upload.m4a")
+        val task = PrerecordedClient(settings.streamUrl, settings.apiKey, { stopRequested }, { stage ->
+            publish { it.copy(importStage = stage) }
+        })
+        // 在提交前先保存可回听的完整录音，网络异常或进程中断也能重新转写。
+        store.save(Meeting(id, title.ifBlank { MeetingStore.defaultTitle(createdAt) }, createdAt, duration,
+            MeetingStatus.INCOMPLETE, IncompleteReason.INTERRUPTED, true, emptyList(), emptyList()))
+        val reason = try {
+            val upload = if (wav.length() <= PrerecordedClient.MAX_BYTES) wav else {
+                compressImport(wav, compressed) { stopRequested }
+                compressed
+            }
+            val result = task.transcribe(upload, id)
+            if (result == null) IncompleteReason.STOPPED_IMPORT else {
+                reducer = prerecordedResult(result)
+                reducer.enrollments.values.forEach { matcher?.offer(it.speakerId, it.audioBase64) }
+                null
+            }
+        } catch (e: java.io.IOException) {
+            IncompleteReason.NETWORK
+        } catch (e: Exception) {
+            IncompleteReason.SERVICE
+        } finally {
+            compressed.delete()
+        }
+        val snap = reducer.snapshot(forSave = true)
+        publish { it.copy(phase = Phase.FINISHING, snapshot = snap, elapsed = duration, importStage = null) }
+        val status = if (reason == null) MeetingStatus.COMPLETE else MeetingStatus.INCOMPLETE
+        return save(store, id, title, createdAt, duration, true, matcher, snap, status, reason)
+    }
+
+    private fun save(
+        store: MeetingStore, id: String, title: String, createdAt: Long, duration: Double, imported: Boolean,
+        matcher: VoiceMatcher?, snap: MeetingSnapshot, status: MeetingStatus, reason: IncompleteReason?,
+    ): String {
+        val dir = store.dir(id)
+        matcher?.finish(store.audio(id), snap, skipWait, audioOffset)
+        val names = _state.value.matchedNames + _state.value.names
+        val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id]?.takeIf { n -> n.isNotBlank() } ?: it.displayName()) }
+        // 保存所有已出字的行（包括还没定稿的）；没认出是谁的话记在「未确认说话人」（空编号）名下，一个字都不丢。
+        val lines = snap.lines.filter { it.text.isNotBlank() && !it.failed }.map { saved(it) }
         val meeting = Meeting(id, title.ifBlank { MeetingStore.defaultTitle(createdAt) }, createdAt, duration, status, reason, imported, speakers, lines)
         store.save(meeting)
         // 服务端给的注册音频和 profiles 原样存一份：会后注册声纹时录音里切不出样本就用它兜底（MeetingStore.enrollments）。

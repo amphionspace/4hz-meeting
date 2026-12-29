@@ -74,7 +74,15 @@
     <string name="import_retranscribe">Transcribe again</string>
     <string name="import_title">Import recording</string>
     <string name="import_duration">Duration %1$s · Transcription takes about %2$s</string>
-    <string name="import_duration_unknown">Duration unknown. You can still import; transcription takes as long as the recording</string>
+    <string name="file_preparing">Preparing recording</string>
+    <string name="file_uploading">Uploading recording</string>
+    <string name="file_processing">Transcribing</string>
+    <string name="file_cancelling">Cancelling</string>
+    <string name="file_upload">Upload recording</string>
+    <string name="file_duration">Duration %1$s</string>
+    <string name="file_hint">Your recording will be uploaded for transcription. You can lock the screen or switch apps.</string>
+    <string name="file_stop">The recording will be kept so you can transcribe it again. If the task has already finished, its transcript will be saved.</string>
+    <string name="import_duration_unknown">Duration unknown. You can still import.</string>
     <string name="import_reading_duration">Reading duration…</string>
     <string name="import_meeting_name">Meeting name</string>
     <string name="import_too_long">This service transcribes up to 3 hours at a time. Split the recording before importing.</string>
