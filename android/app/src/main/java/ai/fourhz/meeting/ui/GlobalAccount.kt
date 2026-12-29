@@ -207,8 +207,7 @@ internal fun ColumnScope.GlobalAccount(
                 confirmButton = {
                     TextButton(enabled = enabled && confirm.isNotEmpty(), onClick = {
                         runAction {
-                            GlobalPortal.deleteAccount(account, confirm,
-                                if (connected && settings.supportsVoices) Voiceprints(settings) else null)
+                            GlobalPortal.deleteAccount(account, confirm)
                             settings.signOutGlobal()
                             deleting = false
                             session = null

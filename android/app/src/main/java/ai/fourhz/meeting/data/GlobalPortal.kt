@@ -55,15 +55,8 @@ object GlobalPortal {
 
     suspend fun challenge(): String = request("meeting/challenge", body = JSONObject()).getString("challenge")
 
-    /** 删除账号：先核对密码，再删这个账号下的声纹，最后删账号。中途失败可以重试。 */
-    suspend fun deleteAccount(session: PortalSession, password: String, voices: Voiceprints?) {
-        val fresh = try {
-            authenticate(session.email, password, null)
-        } catch (e: PortalFailure) {
-            throw if (e.messageId == R.string.account_login_failed) PortalFailure(R.string.account_delete_password) else e
-        }
-        if (voices != null) withContext(Dispatchers.IO) { voices.list().forEach { voices.delete(it.id) } }
-        request("meeting/delete", fresh.token, JSONObject().put("password", password))
+    suspend fun deleteAccount(session: PortalSession, password: String) {
+        request("meeting/delete", session.token, JSONObject().put("password", password))
     }
 
     suspend fun authenticate(email: String, password: String, code: String?, proof: JSONObject? = null): PortalSession {

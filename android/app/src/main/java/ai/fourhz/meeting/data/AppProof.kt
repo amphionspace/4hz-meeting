@@ -27,9 +27,10 @@ object AppProof {
         if (BuildConfig.PLAY_PROJECT == 0L) return null
         return try {
             withTimeout(20_000) {
+                val challenge = GlobalPortal.challenge()
+                if (challenge.isEmpty()) return@withTimeout null
                 val provider = IntegrityManagerFactory.createStandard(context.applicationContext).prepareIntegrityToken(
                     PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(BuildConfig.PLAY_PROJECT).build()).result()
-                val challenge = GlobalPortal.challenge()
                 val token = provider.request(
                     StandardIntegrityTokenRequest.builder().setRequestHash(binding(challenge, email)).build()).result().token()
                 JSONObject().put("challenge", challenge).put("evidence", token)
