@@ -240,52 +240,31 @@ struct LiveSpeakerSheet: View {
     }
 }
 
-/// 导入转写的进度页：按原速转写，显示进度和预计剩余时间。
+/// 文件任务只显示服务端已确认的阶段。
 struct ImportProgressView: View {
     @Environment(AppModel.self) private var app
     @State private var confirmStop = false
 
     var body: some View {
         let live = app.controller.state
-        let total = live.total ?? 0
-        let fraction = total > 0 ? min(1, live.elapsed / total) : 0
-        let left = Int(((total - live.elapsed) / 60).rounded(.up))
-        let lines = (live.snapshot?.lines ?? []).filter { !$0.partial && !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: 16) {
-            Text(live.phase == .live ? "正在导入转写" : "正在保存").font(.title2.weight(.semibold))
+            Text(verbatim: live.importStage.title).font(.title2.weight(.semibold))
             Text(live.title).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(2)
-            ProgressView(value: fraction)
-            HStack {
-                Text("\(clockText(live.elapsed)) / \(clockText(total))").font(.footnote.monospacedDigit())
-                Spacer()
-                if live.phase == .live { Text(left <= 1 ? "还要不到 1 分钟" : "还要约 \(left) 分钟").font(.footnote).foregroundStyle(Palette.muted) }
-            }
-            StatusLine(live: live)
-            if live.suspended {
-                Banner(kind: .warning, text: String(localized: "App 在后台，转写已暂停；回到这里后会接着转写（5 分钟内回来不影响结果）。"))
-            } else {
-                Text("转写按录音原速进行。iOS 会暂停后台的 App，请让 4Hz 会议保持在前台，屏幕会保持常亮。")
-                    .font(.footnote).foregroundStyle(Palette.faint)
-            }
+            ProgressView().frame(maxWidth: .infinity).padding()
+            if let duration = live.total { Text("录音时长 \(clockText(duration))").font(.subheadline) }
+            Text("录音上传后由云端转写，回到 App 可查看进度。")
+                .font(.footnote).foregroundStyle(Palette.muted)
             if let plan = live.summaryPlan { Text("完成后用模板「\(plan)」生成总结").font(.footnote).foregroundStyle(Palette.muted) }
-            Divider()
-            Text("最近识别的话").font(.subheadline.weight(.semibold))
-            ForEach(lines.suffix(4)) { l in
-                Text(l.text).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(3)
-            }
-            if lines.isEmpty { Text("说完一句后会出现在这里").font(.subheadline).foregroundStyle(Palette.faint) }
             Spacer()
-            if live.phase == .live {
+            if live.phase == .live && live.importStage != .cancelling {
                 Button("停止导入转写", role: .destructive) { confirmStop = true }.frame(maxWidth: .infinity, minHeight: 44)
-            } else if live.canSkipWait {
-                Button("不等了，先保存") { app.controller.skipWaiting() }.frame(maxWidth: .infinity, minHeight: 44)
             }
         }
         .padding(24)
         .alert("停止导入转写？", isPresented: $confirmStop) {
             Button("停止", role: .destructive) { app.controller.requestStop() }
             Button("继续转写", role: .cancel) {}
-        } message: { Text("已转写的部分会保存，这场会标为「转写不完整」，之后可以在详情页重新转写。") }
+        } message: { Text("将请求取消任务并保留录音。如果任务已经完成，会保存转写结果。") }
     }
 }
 
@@ -307,10 +286,10 @@ struct ImportSheet: View {
                 Section("名称") { TextField("会议名称", text: $title) }
                 Section {
                     if let duration {
-                        Text("时长 \(clockText(duration)) · 转写约需 \(durationLabel(duration))")
+                        Text("录音时长 \(clockText(duration))")
                     } else if error == nil { ProgressView() }
                     if let error { Text(error).foregroundStyle(Palette.danger) }
-                } footer: { Text("按录音原速转写，期间请让 App 保持在前台。") }
+                } footer: { Text("录音上传后由云端转写，回到 App 可查看进度。") }
                 Section {
                     if app.autoPlan != nil {
                         Toggle("完成后生成总结", isOn: $summarize)

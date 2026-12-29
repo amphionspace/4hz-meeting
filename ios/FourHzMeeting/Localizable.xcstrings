@@ -293,22 +293,6 @@
         }
       }
     },
-    "App 在后台，转写已暂停；回到这里后会接着转写（5 分钟内回来不影响结果）。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The app is in the background, so transcription is paused. It resumes when you return (coming back within 5 minutes doesn't affect the result)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App 在后台，转写已暂停；回到这里后会接着转写（5 分钟内回来不影响结果）。"
-          }
-        }
-      }
-    },
     "Key %@": {
       "localizations": {
         "zh-Hans": {
@@ -2212,29 +2196,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import recording"
+            "value": "Import"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "导入录音"
-          }
-        }
-      }
-    },
-    "导入转写中途停止了，只转写了前面一段。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The import stopped partway; only the first part was transcribed."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入转写中途停止了，只转写了前面一段。"
           }
         }
       }
@@ -2347,22 +2315,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已转写的部分会保存，这场会标为「转写不完整」。"
-          }
-        }
-      }
-    },
-    "已转写的部分会保存，这场会标为「转写不完整」，之后可以在详情页重新转写。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The transcribed part will be saved, and this meeting will be marked as incomplete. You can transcribe it again from the details page."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已转写的部分会保存，这场会标为「转写不完整」，之后可以在详情页重新转写。"
           }
         }
       }
@@ -2500,7 +2452,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start transcribing"
+            "value": "Start"
           }
         },
         "zh-Hans": {
@@ -3035,22 +2987,6 @@
         }
       }
     },
-    "按录音原速转写，期间请让 App 保持在前台。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcription runs at the recording's normal speed. Keep the app in the foreground meanwhile."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按录音原速转写，期间请让 App 保持在前台。"
-          }
-        }
-      }
-    },
     "换个词试试，或少输几个字": {
       "localizations": {
         "en": {
@@ -3355,22 +3291,6 @@
         }
       }
     },
-    "时长 %@ · 转写约需 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duration %@ · Transcription takes about %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "时长 %1$@ · 转写约需 %2$@"
-          }
-        }
-      }
-    },
     "智谱 GLM": {
       "localizations": {
         "en": {
@@ -3415,22 +3335,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多操作"
-          }
-        }
-      }
-    },
-    "最近识别的话": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recently recognized"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近识别的话"
           }
         }
       }
@@ -3671,22 +3575,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在听…"
-          }
-        }
-      }
-    },
-    "正在导入转写": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importing and transcribing"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在导入转写"
           }
         }
       }
@@ -5019,22 +4907,6 @@
         }
       }
     },
-    "转写按录音原速进行。iOS 会暂停后台的 App，请让 4Hz 会议保持在前台，屏幕会保持常亮。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcription runs at the recording's normal speed. iOS pauses apps in the background, so keep 4Hz Meeting in the foreground. The screen stays on."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转写按录音原速进行。iOS 会暂停后台的 App，请让 4Hz 会议保持在前台，屏幕会保持常亮。"
-          }
-        }
-      }
-    },
     "转写服务": {
       "localizations": {
         "en": {
@@ -5171,50 +5043,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没连接转写服务，开会只能录音。"
-          }
-        }
-      }
-    },
-    "还要不到 1 分钟": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Less than 1 min left"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还要不到 1 分钟"
-          }
-        }
-      }
-    },
-    "还要约 %lld 分钟": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "About %lld min left"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "About %lld min left"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还要约 %lld 分钟"
           }
         }
       }
@@ -6223,6 +6051,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有账号？注册"
+          }
+        }
+      }
+    },
+    "正在准备录音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing recording"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备录音"
+          }
+        }
+      }
+    },
+    "正在上传录音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploading recording"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在上传录音"
+          }
+        }
+      }
+    },
+    "正在排队": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting in queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在排队"
+          }
+        }
+      }
+    },
+    "云端转写中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing recording"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端转写中"
+          }
+        }
+      }
+    },
+    "正在重试连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retrying connection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重试连接"
+          }
+        }
+      }
+    },
+    "正在确认取消结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for cancellation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认取消结果"
+          }
+        }
+      }
+    },
+    "录音时长 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duration %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音时长 %@"
+          }
+        }
+      }
+    },
+    "录音上传后由云端转写，回到 App 可查看进度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once uploaded, your recording is transcribed in the cloud. Return to the app to check its status."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音上传后由云端转写，回到 App 可查看进度。"
+          }
+        }
+      }
+    },
+    "将请求取消任务并保留录音。如果任务已经完成，会保存转写结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request cancellation and keep the recording. If the task has finished, its transcript will be saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将请求取消任务并保留录音。如果任务已经完成，会保存转写结果。"
+          }
+        }
+      }
+    },
+    "连接中断，已保留录音和任务信息。请点击「重新转写」继续。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection lost. Tap Transcribe again to resume the saved task."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接中断，已保留录音和任务信息。请点击「重新转写」继续。"
+          }
+        }
+      }
+    },
+    "未能完成文件转写，已保留录音。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription could not finish. Your recording was saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成文件转写，已保留录音。"
+          }
+        }
+      }
+    },
+    "请重新登录，然后重试文件转写。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again to retry transcription."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新登录，然后重试文件转写。"
+          }
+        }
+      }
+    },
+    "已停止文件转写，录音已保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription stopped. Your recording was saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止文件转写，录音已保留。"
           }
         }
       }

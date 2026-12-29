@@ -165,11 +165,19 @@ struct DetailView: View {
 
     private func statusNote(_ m: Meeting) -> String? {
         guard m.status != .complete else { return nil }
+        if m.imported {
+            switch m.reason {
+            case .network: return String(localized: "连接中断，已保留录音和任务信息。请点击「重新转写」继续。")
+            case .service: return String(localized: "未能完成文件转写，已保留录音。")
+            case .notConnected: return String(localized: "请重新登录，然后重试文件转写。")
+            default: break
+            }
+        }
         switch m.reason {
         case .network?: return String(localized: "网络断开太久，后面一段没有转写。录音是完整的，可以「重新转写」。")
         case .service?: return String(localized: "转写服务中途断开，后面一段没有转写。录音是完整的，可以「重新转写」。")
         case .notWaited?: return String(localized: "结束时没等最后几句整理完，可能缺最后几句。")
-        case .stoppedImport?: return String(localized: "导入转写中途停止了，只转写了前面一段。")
+        case .stoppedImport?: return String(localized: "已停止文件转写，录音已保留。")
         case .interrupted?: return String(localized: "上次会议意外中断，已保留录音和已转写的文字。")
         // 没有文字时下面的列表里已经说明「只有录音」，这里不重复提示
         case .notConnected?: return m.lines.isEmpty ? nil : String(localized: "这场没连上转写服务，只有录音。连接后可以「重新转写」。")

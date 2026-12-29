@@ -11,6 +11,7 @@ struct LiveState {
     var phase: Phase = .idle
     var meetingId: String?
     var imported = false
+    var importStage: ImportStage = .preparing
     var title = ""
     var elapsed = 0.0
     /// 导入文件的总时长。
@@ -32,8 +33,6 @@ struct LiveState {
     var inputNotice: String?
     /// 这场结束后要生成的总结（模板名）；nil 表示不总结。
     var summaryPlan: String?
-    /// 导入转写时 App 退到了后台：读文件暂停，回到前台后接着转写。
-    var suspended = false
 
     /// 界面显示的名字：默认名「说话人N」按界面语言显示。
     func name(_ s: Speaker) -> String { SpeakerNames.display(names[s.id] ?? matchedNames[s.id] ?? s.displayName) }
@@ -85,7 +84,6 @@ struct LiveState {
     /// App 前后台切换：导入转写在后台不读文件（iOS 会挂起后台的 App），回来后接着推。
     func setForeground(_ active: Bool) {
         lock.withLock { foreground = active }
-        if current.phase == .live && current.imported { publish { $0.suspended = !active } }
     }
 
     private var stopping: Bool { lock.withLock { stopRequested } }
@@ -166,7 +164,7 @@ struct LiveState {
                 }
             }
         }
-        let stream: StreamClient? = configured ? StreamClient(url: streamUrl, key: apiKey, hotwords: hotwords, resumable: true,
+        let stream: StreamClient? = configured && !imported ? StreamClient(url: streamUrl, key: apiKey, hotwords: hotwords, resumable: true,
             onEvent: { [weak self] event in
                 guard let self else { return }
                 let changed = self.reducerLock.withLock { self.reducer.receive(event) }
@@ -216,10 +214,9 @@ struct LiveState {
         var pending: [Data] = [] // ready 之前只留最近 2 秒，丢掉的计入 audioOffset
         var frames = 0
         var base = Date()
-        var sourceEnded = false
-        while !stopping {
+        while imported || !stopping {
             let frame = source.read()
-            if frame.isEmpty { sourceEnded = true; break }
+            if frame.isEmpty { break }
             pcm?.write(frame)
             frames += 1
             if let stream {
@@ -234,9 +231,9 @@ struct LiveState {
                     pending.append(frame)
                 }
             }
-            if frames % 2 == 0 { let e = Double(frames) * 0.1; publish { $0.elapsed = e } }
-            // 导入的文件按原速推：服务端按实时处理。麦克风本身就是实时的。
-            if source.totalSeconds != nil {
+            if !imported && frames % 2 == 0 { let e = Double(frames) * 0.1; publish { $0.elapsed = e } }
+            // 调试时用文件模拟麦克风，按录音原速发送。
+            if !imported && source.totalSeconds != nil {
                 // 断线重连、App 在后台时先不读文件，恢复后从这里接着推
                 if stream?.isReconnecting == true || !isForeground {
                     while (stream?.isReconnecting == true || !isForeground) && !stopping { Thread.sleep(forTimeInterval: 0.2) }
@@ -250,8 +247,20 @@ struct LiveState {
         try? pcm?.close()
         lock.withLock { recordingFile = nil }
         source.close()
+        if imported {
+            let duration = store.finishAudio(id)
+            let draft = Meeting(id: id, title: title.isEmpty ? MeetingStore.defaultTitle(createdAt) : title,
+                                createdAt: createdAt, durationSeconds: duration, status: .incomplete, reason: .interrupted,
+                                imported: true, speakers: [], lines: [])
+            do {
+                try finishImport(draft, config: config, matcher: matcher, summaryPlan: summaryPlan)
+            } catch {
+                failed(error, imported: true)
+            }
+            return
+        }
         let elapsed = Double(frames) * 0.1
-        publish { $0.phase = .finishing; $0.elapsed = elapsed; $0.suspended = false }
+        publish { $0.phase = .finishing; $0.elapsed = elapsed }
         let duration = store.finishAudio(id)
 
         // 收尾：发 stop，等 done，最多 180 秒；15 秒后允许「不等了」。
@@ -280,7 +289,6 @@ struct LiveState {
             if !audioAllowed.value { return (.audioOnly, .notConnected) }
             if stream?.isStalled == true { return (.incomplete, .network) }
             if snap.gatewayClosed || failure.value != nil { return (.incomplete, .service) }
-            if imported && !sourceEnded { return (.incomplete, .stoppedImport) }
             if !waited { return (.incomplete, .notWaited) }
             return (.complete, nil)
         }()
@@ -299,6 +307,53 @@ struct LiveState {
             publish { $0 = LiveState(savedId: id) }
         }
     }
+    private func finishImport(_ draft: Meeting, config: Config, matcher: VoiceMatcher?, summaryPlan: String?) throws {
+        let id = draft.id
+        let audio = store.audio(id)
+        try store.save(draft)
+        var meeting = draft
+        let task = try RecordingTask(streamURL: config.url, key: config.key, wav: audio,
+                                     stopping: { [self] in stopping }, stage: { [self] stage in
+            publish { $0.importStage = stage }
+        })
+        do {
+            guard !stopping else { throw RecordingFailure.cancelled }
+            guard config.configured else { throw RecordingFailure.status(401) }
+            guard draft.durationSeconds <= 10800 else { throw AudioFailure.tooLong }
+            let result = try task.run()
+            publish { $0.phase = .finishing; $0.importStage = .saving }
+            let snap = result.snapshot
+            for (speaker, sample) in result.references { matcher?.offer(speaker, sample) }
+            matcher?.finish(audio: audio, snapshot: snap, skip: false, offset: 0)
+            let names = current.matchedNames
+            meeting.speakers = snap.speakers.map {
+                SavedSpeaker(id: $0.id, label: $0.label, name: names[$0.id] ?? $0.displayName)
+            }
+            meeting.lines = snap.lines.map {
+                SavedLine(speakerId: $0.speakerId ?? "", start: $0.start, end: $0.end, text: $0.text)
+            }
+            let refs = result.references.mapValues { ["audio": $0] }
+            try? Data(Json.string(["enrollments": refs]).utf8).write(to: store.dir(id).appendingPathComponent("speakers.json"), options: .atomic)
+            meeting.status = .complete
+            meeting.reason = nil
+        } catch RecordingFailure.cancelled {
+            meeting.reason = .stoppedImport
+        } catch RecordingFailure.status(401), RecordingFailure.status(403) {
+            meeting.reason = .notConnected
+        } catch is URLError {
+            meeting.reason = .network
+        } catch {
+            meeting.reason = .service
+        }
+        try store.save(meeting)
+        if meeting.status == .complete { task.completed() }
+        let plan = meeting.lines.isEmpty ? nil : summaryPlan
+        DispatchQueue.main.async { [self] in
+            onSaved?(id, plan)
+            publish { $0 = LiveState(savedId: id) }
+        }
+    }
+
 }
 
 /// 加锁的小盒子，给几个线程共用的标志。
