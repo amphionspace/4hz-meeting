@@ -14,6 +14,13 @@ struct DetailView: View {
 
     @State private var meeting: Meeting?
     @State private var player = ClipPlayer()
+    @State private var timeline = PlaybackTimeline([])
+    @State private var loading = true
+    @State private var focused = false
+    private var active: Int? {
+        guard player.playing || player.position > 0 || player.clipLine != nil else { return nil }
+        return player.clipLine ?? timeline.active(at: player.position, selected: nil)
+    }
     @State private var tab = 0
     @State private var search = ""
     @State private var hitIndex = 0
@@ -23,7 +30,12 @@ struct DetailView: View {
     @State private var share: ShareItem?
     @State private var note: String?
 
-    private var hits: [TranscriptSearch.Hit] { meeting.map { TranscriptSearch.find($0.lines, search) } ?? [] }
+    private var hits: [TranscriptSearch.Hit] {
+        guard !search.isEmpty else { return [] }
+        let matches = TranscriptSearch.find(timeline.lines, search)
+        let byLine = Dictionary(uniqueKeysWithValues: matches.map { ($0.line, $0) })
+        return timeline.order.compactMap { byLine[$0] }
+    }
 
     var body: some View {
         Group {
@@ -35,6 +47,8 @@ struct DetailView: View {
                 }
                 .background(Palette.page)
                 .safeAreaInset(edge: .bottom) { if tab == 0 && !player.failed && player.duration > 0 { PlayerBar(player: player) } }
+            } else if loading {
+                ProgressView()
             } else {
                 ContentUnavailableView("这场会议已经删除", systemImage: "trash")
             }
@@ -57,7 +71,19 @@ struct DetailView: View {
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "在这场会里搜索")
         .onAppear(perform: load)
         .onDisappear { player.stop() }
-        .onChange(of: app.revision) { _, _ in meeting = app.store.load(id) }
+        .task(id: app.revision) {
+            guard let saved = app.store.load(id) else {
+                meeting = nil
+                loading = false
+                return
+            }
+            let store = app.store
+            let result = await Task.detached(priority: .userInitiated) { store.playbackTimeline(saved) }.value
+            guard !Task.isCancelled else { return }
+            timeline = result
+            meeting = saved
+            loading = false
+        }
         .onChange(of: search) { _, _ in hitIndex = 0 }
         .sheet(isPresented: $renaming) {
             RenameSheet(title: "重命名", initial: meeting?.title ?? "") { name in
@@ -78,14 +104,15 @@ struct DetailView: View {
     }
 
     private func load() {
-        meeting = app.store.load(id)
         if summaryTab { tab = 1 }
         if let query, search.isEmpty { search = query }
         player.load(app.store.audio(id))
     }
 
-    @ViewBuilder private func transcript(_ m: Meeting) -> some View {
-        ScrollViewReader { proxy in
+    private func transcript(_ m: Meeting) -> some View {
+        let currentHit = hits[safe: hitIndex]?.line
+        let activeLine = active
+        return ScrollViewReader { proxy in
             List {
                 if let note {
                     Banner(kind: .ok, text: note, onClose: { self.note = nil }).listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -127,26 +154,36 @@ struct DetailView: View {
                         Text(m.status == .audioOnly ? "这场只有录音。连接转写服务后，可以在右上角「重新转写」补上文字。" : "这场会议没有识别出文字。")
                             .font(.subheadline).foregroundStyle(Palette.muted)
                     }
-                    ForEach(Array(m.lines.enumerated()), id: \.offset) { i, line in
+                    if !timeline.shared.isEmpty {
+                        Text("同一时段的发言共用回听起点，点按可播放该时段。").font(.footnote).foregroundStyle(Palette.muted)
+                    }
+                    ForEach(timeline.order, id: \.self) { i in
+                        let line = timeline.lines[i]
                         TranscriptRow(meeting: m, line: line, index: i, query: search,
-                                      current: hits.indices.contains(hitIndex) && hits[hitIndex].line == i,
-                                      playing: player.clipLine == i,
+                                      current: currentHit == i,
+                                      playing: player.playing && player.clipLine == i,
+                                      highlightedRow: timeline.highlighted(i, active: activeLine, selected: player.clipLine),
+                                      shared: timeline.shared.contains(i),
                                       canPlay: TranscriptSearch.segment(line, duration: player.duration) != nil && player.duration > 0,
-                                      onPlay: { togglePlay(line, i) },
+                                      onPlay: { togglePlay(i) },
                                       onSpeaker: { if let sp = m.speakers.first(where: { $0.id == line.speakerId }) { naming = sp } })
                             .id(i)
                     }
                 }
             }
             .listStyle(.insetGrouped)
-            .onAppear {
-                if let focusLine {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        proxy.scrollTo(focusLine, anchor: .center)
-                        if let line = meeting?.lines[safe: focusLine] { togglePlay(line, focusLine) }
-                        if let k = hits.firstIndex(where: { $0.line == focusLine }) { hitIndex = k }
-                    }
-                }
+            .onChange(of: activeLine) { _, index in
+                guard let index, player.playing else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(index, anchor: .center) }
+            }
+            .task {
+                guard let focusLine, !focused, timeline.lines.indices.contains(focusLine) else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                focused = true
+                proxy.scrollTo(focusLine, anchor: .center)
+                togglePlay(focusLine)
+                if let k = hits.firstIndex(where: { $0.line == focusLine }) { hitIndex = k }
             }
         }
     }
@@ -157,9 +194,9 @@ struct DetailView: View {
         withAnimation { proxy.scrollTo(hits[hitIndex].line, anchor: .center) }
     }
 
-    private func togglePlay(_ line: SavedLine, _ i: Int) {
-        if player.clipLine == i { player.pause(); return }
-        guard let seg = TranscriptSearch.segment(line, duration: player.duration) else { return }
+    private func togglePlay(_ i: Int) {
+        if player.playing && player.clipLine == i { player.pause(); return }
+        guard let seg = timeline.segment(i, duration: player.duration) else { return }
         player.playClip(seg, line: i)
     }
 
@@ -200,6 +237,8 @@ struct TranscriptRow: View {
     let query: String
     let current: Bool
     let playing: Bool
+    let highlightedRow: Bool
+    let shared: Bool
     let canPlay: Bool
     let onPlay: () -> Void
     let onSpeaker: () -> Void
@@ -217,20 +256,21 @@ struct TranscriptRow: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(label == nil)
-                Text(clockText(line.start)).font(.caption.monospacedDigit()).foregroundStyle(Palette.faint)
+                Text(shared ? "\(clockText(line.start))–\(clockText(line.end))" : clockText(line.start)).font(.caption.monospacedDigit()).foregroundStyle(Palette.faint)
                 Spacer()
                 if canPlay {
                     Button(action: onPlay) {
                         Image(systemName: playing ? "stop.circle.fill" : "play.circle").font(.title3)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(playing ? "停止" : "只播放这一句")
+                    .accessibilityLabel(playing ? Text("停止") : shared ? Text("播放这段") : Text("只播放这一句"))
                 }
             }
             Text(highlighted).font(.body).foregroundStyle(Palette.ink).textSelection(.enabled)
+                .onTapGesture { if canPlay { onPlay() } }
         }
         .padding(.vertical, 4)
-        .listRowBackground(playing ? Palette.brandSoft : Palette.paper)
+        .listRowBackground(highlightedRow ? Palette.brandSoft : Palette.paper)
     }
 
     private var highlighted: AttributedString {
@@ -248,17 +288,29 @@ struct TranscriptRow: View {
 /// 底部播放条：播放 / 暂停、拖动。
 struct PlayerBar: View {
     @Bindable var player: ClipPlayer
-    @State private var dragging: Double?
+    @State private var dragging = false
+    @State private var preview = 0.0
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: player.toggle) { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44) }
                 .accessibilityLabel(player.playing ? "暂停" : "播放录音")
-            Text(clockText(dragging ?? player.position)).font(.caption.monospacedDigit())
-            Slider(value: Binding(get: { dragging ?? player.position }, set: { dragging = $0 }), in: 0...max(player.duration, 0.1)) { editing in
-                if !editing, let d = dragging { player.seek(d); dragging = nil }
+            Text(clockText(dragging ? preview : player.position)).font(.caption.monospacedDigit())
+                .accessibilityIdentifier("playbackTime")
+            Slider(value: Binding(get: { dragging ? preview : player.position }, set: { value in
+                if dragging { preview = value } else { player.seek(value) }
+            }), in: 0...max(player.duration, 0.1)) { editing in
+                if editing { preview = player.position }
+                if !editing && dragging { player.seek(preview) }
+                dragging = editing
             }
+            .onChange(of: player.clipLine) { _, _ in dragging = false }
             Text(clockText(player.duration)).font(.caption.monospacedDigit()).foregroundStyle(Palette.muted)
+            Button(action: player.nextSpeed) {
+                Text(verbatim: player.speed.formatted() + "×")
+                    .font(.subheadline.monospacedDigit()).frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityIdentifier("playbackSpeed")
         }
         .padding(.horizontal, 16).padding(.vertical, 6)
         .background(.bar)

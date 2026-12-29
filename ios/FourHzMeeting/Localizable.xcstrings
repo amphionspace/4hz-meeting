@@ -1663,6 +1663,38 @@
         }
       }
     },
+    "同一时段的发言共用回听起点，点按可播放该时段。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speakers who share a time range play from the same point."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一时段的发言共用回听起点，点按可播放该时段。"
+          }
+        }
+      }
+    },
+    "播放这段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play this segment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放这段"
+          }
+        }
+      }
+    },
     "只播放这一句": {
       "localizations": {
         "en": {
@@ -6355,22 +6387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法验证当前应用，请从 App Store 安装后重试。"
-          }
-        }
-      }
-    },
-    "暂时无法删除声纹，账号未删除，请稍后重试。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t delete your voiceprints, so your account wasn’t deleted. Try again later."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂时无法删除声纹，账号未删除，请稍后重试。"
           }
         }
       }
