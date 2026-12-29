@@ -14,8 +14,8 @@ enum AppProof {
         let service = DCAppAttestService.shared
         guard service.isSupported else { return nil }
         do {
-            let key = try await service.generateKey()
             let challenge = try await GlobalPortal.challenge()
+            let key = try await service.generateKey()
             let evidence = try await service.attestKey(key, clientDataHash: binding(challenge: challenge, email: email))
             return ["challenge": challenge, "key_id": key, "evidence": evidence.base64EncodedString()]
         } catch {

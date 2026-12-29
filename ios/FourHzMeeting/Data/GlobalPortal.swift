@@ -6,7 +6,7 @@ struct PortalSession: Codable, Equatable {
 }
 
 enum PortalFailure: Error {
-    case expired, credentials, registration, conflict, limit, key, save, probe, network, password, linked, proof, voices
+    case expired, credentials, registration, conflict, limit, key, save, probe, network, password, linked, proof
 
     var message: String {
         switch self {
@@ -22,7 +22,6 @@ enum PortalFailure: Error {
         case .password: String(localized: "密码不正确。")
         case .linked: String(localized: "该账号还用于其他 FourHz 服务，请到 FourHz 网站处理或联系客服。")
         case .proof: String(localized: "无法验证当前应用，请从 App Store 安装后重试。")
-        case .voices: String(localized: "暂时无法删除声纹，账号未删除，请稍后重试。")
         }
     }
 }
@@ -84,16 +83,9 @@ enum GlobalPortal {
         return value
     }
 
-    /// 删除账号：先核对密码，再删这个账号下的声纹，最后删账号。中途失败可以重试。
-    static func deleteAccount(_ session: PortalSession, password: String, voices: Voiceprints?) async throws {
-        let fresh: PortalSession
-        do { fresh = try await authenticate(email: session.email, password: password, code: nil) }
-        catch PortalFailure.credentials { throw PortalFailure.password }
-        if let voices {
-            do { for voice in try await voices.list() { try await voices.delete(voice.id) } }
-            catch { throw PortalFailure.voices }
-        }
-        _ = try await request("meeting/delete", token: fresh.token, body: ["password": password])
+    // 服务端在同一事务中校验密码、注销账号并清理声纹。
+    static func deleteAccount(_ session: PortalSession, password: String) async throws {
+        _ = try await request("meeting/delete", token: session.token, body: ["password": password])
     }
 
     static func authenticate(email: String, password: String, code: String?, proof: JSON? = nil) async throws -> PortalSession {

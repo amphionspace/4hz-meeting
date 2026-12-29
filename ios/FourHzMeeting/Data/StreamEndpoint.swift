@@ -5,6 +5,7 @@ enum StreamEndpoint {
     static let path = "/v1/multi-speaker-separation/realtime"
     private static let voiceRoots: [String: String] = [
         "wss://solution.preview.fourhz.cn\(path)": "https://api.preview.fourhz.cn/v1/",
+        "wss://solution.test.fourhz.ai\(path)": "https://api.test.fourhz.ai/v1/",
         "wss://solution.test.fourhz.cn\(path)": "https://api.test.fourhz.cn/v1/",
         "wss://solution.fourhz.cn\(path)": "https://api.fourhz.cn/v1/",
         "wss://solution.fourhz.ai\(path)": "https://api.fourhz.ai/v1/",
@@ -12,6 +13,10 @@ enum StreamEndpoint {
     static let production = "wss://solution.fourhz.cn\(path)"
     static let domain: String = {
         #if DEBUG
+        if Bundle.main.bundleIdentifier?.hasSuffix(".globaltest") == true,
+           Bundle.main.object(forInfoDictionaryKey: "MeetingStreamURL") as? String == "wss://solution.test.fourhz.ai\(path)" {
+            return "test.fourhz.ai"
+        }
         if Bundle.main.bundleIdentifier?.hasSuffix(".cntest") == true,
            Bundle.main.object(forInfoDictionaryKey: "MeetingStreamURL") as? String == "wss://solution.test.fourhz.cn\(path)" {
             return "test.fourhz.cn"

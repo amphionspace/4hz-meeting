@@ -179,8 +179,7 @@ struct GlobalAccountView: View {
         confirm = ""
         guard !password.isEmpty else { error = PortalFailure.password.message; return }
         run {
-            try await GlobalPortal.deleteAccount(account, password: password,
-                                                 voices: connected && settings.supportsVoices ? Voiceprints(settings: settings) : nil)
+            try await GlobalPortal.deleteAccount(account, password: password)
             try settings.signOutGlobal()
             session = nil
             setup = nil
