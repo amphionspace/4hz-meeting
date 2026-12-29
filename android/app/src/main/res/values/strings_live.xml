@@ -6,7 +6,7 @@
     <string name="app_mic_text">Recording a meeting needs the microphone. Turn on the Microphone permission in system settings, then try again.</string>
     <string name="app_open_settings">Open system settings</string>
     <string name="app_offline_title">Can\'t reach the transcription service</string>
-    <string name="app_offline_text">You can record audio only for now, then add the text later with “Transcribe again” in the meeting details (takes as long as the recording).</string>
+    <string name="app_offline_text">You can record audio only for now, then add the text later with “Transcribe again” in the meeting details.</string>
     <string name="app_record_only">Record only</string>
     <string name="app_pen_title">Press the recorder button</string>
     <string name="app_pen_text">The AI PEN recorder is asleep. Press its button to wake it. Recording on it starts automatically once connected.</string>

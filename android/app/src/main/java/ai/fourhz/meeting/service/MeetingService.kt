@@ -58,7 +58,13 @@ class MeetingService : Service() {
         MeetingController.accepting()
         Thread({
             try {
-                val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name, startedAt) {
+                // 只用当前应用中同一份录音的旧稿作比对。外部选择的文件即使同名也不能混入。
+                val previous = importUri?.takeIf { it.scheme == "file" }?.path?.let { path ->
+                    val file = java.io.File(path)
+                    val sourceId = file.parentFile?.name ?: return@let null
+                    if (file == app.store.audio(sourceId)) app.store.load(sourceId) else null
+                }
+                val id = MeetingController.run(s, app.store, importUri != null, title, plan?.first?.name, startedAt, previous) {
                     if (importUri != null) FileSource.decode(this, importUri) else ai.fourhz.meeting.DebugHooks.micStandIn(this) ?: MicSource(this, s.inputDevice)
                 }
                 if (plan != null && app.store.load(id)?.lines?.any { it.text.isNotBlank() } == true)

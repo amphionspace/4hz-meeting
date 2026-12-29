@@ -91,7 +91,12 @@ object MeetingController {
     /** 服务收下这一场、线程还没跑起来时就算「准备中」，避免背贴同步在这几毫秒里误判。 */
     fun accepting() { stopRequested = false; preparing = true }
 
-    fun requestStop() { stopRequested = true }
+    @Volatile private var fileClient: PrerecordedClient? = null
+
+    fun requestStop() {
+        stopRequested = true
+        fileClient?.interruptTransfer()
+    }
     fun skipWaiting() { skipWait = true }
     fun consumeSaved() { _state.value = _state.value.copy(savedId = null) }
     fun clearError() { _state.value = _state.value.copy(error = null) }
@@ -137,7 +142,7 @@ object MeetingController {
 
     /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
     /** [startedAt]：会议实际开始的时刻（背贴录音取回后导入时是背贴开始录音的时刻），默认现在。 */
-    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, openSource: () -> AudioSource): String {
+    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, previous: Meeting? = null, openSource: () -> AudioSource): String {
         skipWait = false
         audioOffset = 0.0
         reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
@@ -166,7 +171,7 @@ object MeetingController {
             }
         }
         if (fileTask) {
-            return importFile(source, settings, store, matcher, id, title, createdAt)
+            return importFile(source, settings, store, matcher, id, title, createdAt, previous)
         }
         val stream = if (!settings.configured) null else StreamClient(settings.streamUrl, settings.apiKey,
             onEvent = { text ->
@@ -283,7 +288,7 @@ object MeetingController {
 
     private fun importFile(
         source: AudioSource, settings: Settings, store: MeetingStore, matcher: VoiceMatcher?,
-        id: String, title: String, createdAt: Long,
+        id: String, title: String, createdAt: Long, previous: Meeting?,
     ): String {
         val dir = store.dir(id)
         try {
@@ -314,6 +319,7 @@ object MeetingController {
                 compressImport(wav, compressed) { stopRequested }
                 compressed
             }
+            fileClient = task
             val result = task.transcribe(upload, id)
             if (result == null) IncompleteReason.STOPPED_IMPORT else {
                 reducer = prerecordedResult(result)
@@ -321,13 +327,15 @@ object MeetingController {
                 null
             }
         } catch (e: java.io.IOException) {
-            IncompleteReason.NETWORK
+            if (stopRequested) IncompleteReason.CANCEL_PENDING else IncompleteReason.NETWORK
         } catch (e: Exception) {
-            IncompleteReason.SERVICE
+            if (stopRequested) IncompleteReason.CANCEL_PENDING else IncompleteReason.SERVICE
         } finally {
+            fileClient = null
             compressed.delete()
         }
-        val snap = reducer.snapshot(forSave = true)
+        val raw = reducer.snapshot(forSave = true)
+        val snap = if (reason == null) raw.copy(lines = reviewImport(raw.lines, previous?.lines.orEmpty())) else raw
         publish { it.copy(phase = Phase.FINISHING, snapshot = snap, elapsed = duration, importStage = null) }
         val status = if (reason == null) MeetingStatus.COMPLETE else MeetingStatus.INCOMPLETE
         return save(store, id, title, createdAt, duration, true, matcher, snap, status, reason)

@@ -47,6 +47,17 @@ class PrerecordedTest {
         assertEquals("GET", requests.last().method)
     }
 
+    @Test fun pendingCancellationDoesNotPollIndefinitely() {
+        assertThrows(java.io.IOException::class.java) {
+            submit("accepted", "running", "reconciling", stop = true)
+        }
+        assertEquals(listOf("POST", "POST", "GET"), requests.map { it.method })
+    }
+
+    @Test fun completedDuringCancellationIsSaved() {
+        assertNotNull(submit("accepted", "cancel_requested", "succeeded", stop = true))
+    }
+
     @Test fun completedBeforeCancellationIsSaved() {
         assertNotNull(submit("accepted", "succeeded", stop = true))
     }

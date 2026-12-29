@@ -11,7 +11,7 @@ import java.io.RandomAccessFile
 enum class MeetingStatus { COMPLETE, INCOMPLETE, AUDIO_ONLY }
 
 /** 转写不完整的原因，详情页按它说明。 */
-enum class IncompleteReason { NETWORK, SERVICE, NOT_WAITED, STOPPED_IMPORT, INTERRUPTED, NOT_CONNECTED }
+enum class IncompleteReason { NETWORK, SERVICE, NOT_WAITED, STOPPED_IMPORT, CANCEL_PENDING, INTERRUPTED, NOT_CONNECTED }
 
 data class SavedSpeaker(val id: String, val label: Int, val name: String)
 data class SavedLine(val speakerId: String, val start: Double, val end: Double, val text: String)

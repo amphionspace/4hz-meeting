@@ -25,6 +25,12 @@ internal class PrerecordedClient(
     private val http: OkHttpClient = client,
     private val waitMillis: Long = 2000,
 ) {
+    @Volatile private var active: okhttp3.Call? = null
+
+    fun interruptTransfer() {
+        active?.cancel()
+    }
+
     private val endpoint = fileEndpoint(streamUrl)
     private fun request(url: HttpUrl) = Request.Builder().url(url).header("Authorization", "Bearer $key")
 
@@ -41,7 +47,6 @@ internal class PrerecordedClient(
         val task = endpoint.newBuilder().addPathSegment(taskId).build()
         File(file.parentFile, "task.id").writeText(taskId)
         stage(ImportStage.PROCESSING)
-        var cancelling = false
         var state = response
         val deadline = System.nanoTime() + TimeUnit.HOURS.toNanos(4)
         while (System.nanoTime() < deadline) {
@@ -50,24 +55,57 @@ internal class PrerecordedClient(
                 "cancelled" -> return null
                 "failed", "interrupted" -> throw IOException("Transcription failed")
             }
-            if (!cancelling && stopped()) {
-                cancelling = true
-                stage(ImportStage.CANCELLING)
-                val cancel = task.newBuilder().addPathSegment("cancel").build()
-                state = execute(request(cancel).post(ByteArray(0).toRequestBody()).build())
-            } else {
-                Thread.sleep(waitMillis)
+            pause(waitMillis)
+            if (stopped()) return cancel(task)
+            try {
                 state = execute(request(task).build())
+            } catch (e: IOException) {
+                if (stopped()) return cancel(task)
+                throw e
             }
         }
         throw IOException("Transcription timed out")
+    }
+
+    // 撤销和最后一次查询共享短时限。未确认终态时保留 task.id 和录音，不能当作已撤销。
+    private fun cancel(task: HttpUrl): JSONObject? {
+        stage(ImportStage.CANCELLING)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+        val cancel = task.newBuilder().addPathSegment("cancel").build()
+        val post = request(cancel).post(ByteArray(0).toRequestBody()).build()
+        for (req in listOf(post, request(task).build())) {
+            val call = http.newCall(req)
+            call.timeout().deadlineNanoTime(deadline)
+            val state = call.execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Cancellation unconfirmed")
+                JSONObject(response.body!!.string())
+            }
+            when (state.getString("status")) {
+                "succeeded" -> return state.getJSONObject("result")
+                "cancelled" -> return null
+            }
+            if (req == post) Thread.sleep(minOf(waitMillis, 1000L))
+        }
+        throw IOException("Cancellation unconfirmed")
+    }
+
+    private fun pause(millis: Long) {
+        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
+        while (!stopped()) {
+            val remaining = TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime())
+            if (remaining <= 0) return
+            Thread.sleep(minOf(remaining, 100L))
+        }
     }
 
     private fun execute(request: Request): JSONObject {
         var delay = 1000L
         for (attempt in 0..4) {
             try {
-                http.newCall(request).execute().use { response ->
+                val call = http.newCall(request)
+                active = call
+                if (stopped()) throw IOException("Stopped")
+                call.execute().use { response ->
                     if (response.isSuccessful) return JSONObject(response.body!!.string())
                     if (response.code !in listOf(408, 429, 500, 502, 503, 504)) {
                         throw IllegalStateException("HTTP ${response.code}")
@@ -75,10 +113,12 @@ internal class PrerecordedClient(
                     delay = response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 120)?.times(1000) ?: delay
                 }
             } catch (e: IOException) {
-                if (attempt == 4) throw e
+                if (attempt == 4 || stopped()) throw e
+            } finally {
+                active = null
             }
             if (attempt == 4) break
-            Thread.sleep(delay)
+            pause(delay)
             delay = (delay * 2).coerceAtMost(30000)
         }
         throw IOException("Service unavailable")

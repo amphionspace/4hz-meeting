@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -266,8 +267,8 @@ fun ImportScreen(live: LiveState) {
             Gap(8)
         }
         if (!finishing) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).height(48.dp), enabled = stage != ImportStage.CANCELLING) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
-            Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.live_continue_background)) }
+            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = stage != ImportStage.CANCELLING) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
+            Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(stringResource(R.string.live_continue_background), textAlign = TextAlign.Center) }
         }
     }
     if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false }, title = { Text(stringResource(R.string.import_stop_title)) },
@@ -276,7 +277,7 @@ fun ImportScreen(live: LiveState) {
         dismissButton = { TextButton({ confirmStop = false }) { Text(stringResource(R.string.live_keep_transcribing)) } })
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text(stringResource(R.string.live_importing)) },
         text = { Text(stringResource(R.string.import_leave_text)) },
-        confirmButton = { TextButton({ leaving = false; (context as Activity).moveTaskToBack(true) }) { Text(stringResource(R.string.live_continue_background)) } },
+        confirmButton = { TextButton({ leaving = false; (context as Activity).moveTaskToBack(true) }) { Text(stringResource(R.string.live_continue_background), textAlign = TextAlign.Center) } },
         dismissButton = { TextButton({ leaving = false }) { Text(stringResource(R.string.import_stay)) } })
 }
 
