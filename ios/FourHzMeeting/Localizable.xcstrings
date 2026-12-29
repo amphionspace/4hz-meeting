@@ -251,76 +251,12 @@
         }
       }
     },
-    "4Hz 会议": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4Hz Meeting"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4Hz 会议"
-          }
-        }
-      }
-    },
-    "4Hz（中国大陆）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4Hz (Mainland China)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4Hz（中国大陆）"
-          }
-        }
-      }
-    },
-    "4Hz（海外）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4Hz (International)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4Hz（海外）"
-          }
-        }
-      }
-    },
     "API Key": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "API Key"
-          }
-        }
-      }
-    },
-    "API Key 无效或没有权限，请核对后重试": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The API key is invalid or lacks permission. Check it and try again"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API Key 无效或没有权限，请核对后重试"
           }
         }
       }
@@ -459,16 +395,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "TA 说的话还不够（需要约 15 秒清晰的单人发言），名字已保存；会后可以在详情里再注册。"
-          }
-        }
-      }
-    },
-    "wss://": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "wss://"
           }
         }
       }
@@ -1205,70 +1131,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "会议文字和热词会发给所选的大模型。"
-          }
-        }
-      }
-    },
-    "使用 4Hz 服务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use 4Hz service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用 4Hz 服务"
-          }
-        }
-      }
-    },
-    "使用%@服务签发的 API Key，中国大陆和海外的 Key 不通用。密钥保存在本机钥匙串里，不会随备份迁移。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use an API key issued by the %@ service. Keys for Mainland China and International are separate. The key is stored in this phone's keychain and isn't included in backups."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用%@服务签发的 API Key，中国大陆和海外的 Key 不通用。密钥保存在本机钥匙串里，不会随备份迁移。"
-          }
-        }
-      }
-    },
-    "使用自建服务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use self-hosted"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用自建服务"
-          }
-        }
-      }
-    },
-    "使用这个服务签发的 API Key。密钥保存在本机钥匙串里，不会随备份迁移。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use an API key issued by this service. The key is stored in this phone's keychain and isn't included in backups."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用这个服务签发的 API Key。密钥保存在本机钥匙串里，不会随备份迁移。"
           }
         }
       }
@@ -2057,22 +1919,6 @@
         }
       }
     },
-    "填好转写服务的 API Key 才能出文字。也可以先只录音，之后在会议详情里重新转写。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the transcription service's API key to get text. You can also record only for now and re-transcribe from the meeting page later."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "填好转写服务的 API Key 才能出文字。也可以先只录音，之后在会议详情里重新转写。"
-          }
-        }
-      }
-    },
     "声纹": {
       "localizations": {
         "en": {
@@ -2421,22 +2267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存 %1$lld 段，还差 %2$lld 段"
-          }
-        }
-      }
-    },
-    "已保存 Key，测试并保存后切换到这个地区": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Key saved. Test and save to switch to this region"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已保存 Key，测试并保存后切换到这个地区"
           }
         }
       }
@@ -3637,22 +3467,6 @@
         }
       }
     },
-    "服务地区": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Service region"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务地区"
-          }
-        }
-      }
-    },
     "服务把一个人分成了两个时用。": {
       "localizations": {
         "en": {
@@ -3829,22 +3643,6 @@
         }
       }
     },
-    "正在使用": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In use"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在使用"
-          }
-        }
-      }
-    },
     "正在保存": {
       "localizations": {
         "en": {
@@ -3989,22 +3787,6 @@
         }
       }
     },
-    "正在连接…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在连接…"
-          }
-        }
-      }
-    },
     "正在连接转写服务…": {
       "localizations": {
         "en": {
@@ -4049,22 +3831,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "每行一个人名、产品名或术语，最多 30 个。开会时转写会优先写成这些词，生成总结时也会参考。"
-          }
-        }
-      }
-    },
-    "没有 Key？查看获取方式": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No key? See how to get one"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有 Key？查看获取方式"
           }
         }
       }
@@ -4341,22 +4107,6 @@
         }
       }
     },
-    "测试并保存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Test and save"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "测试并保存"
-          }
-        }
-      }
-    },
     "测试连接": {
       "localizations": {
         "en": {
@@ -4465,70 +4215,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "清空本机数据？"
-          }
-        }
-      }
-    },
-    "清除": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除"
-          }
-        }
-      }
-    },
-    "清除后要重新填写 Key 才能转写，会议记录不受影响。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After clearing, you'll need to enter a key again to transcribe. Meeting records aren't affected."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除后要重新填写 Key 才能转写，会议记录不受影响。"
-          }
-        }
-      }
-    },
-    "清除所有地区的 Key": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear keys for all regions"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除所有地区的 Key"
-          }
-        }
-      }
-    },
-    "清除所有地区的 Key？": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear keys for all regions?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除所有地区的 Key？"
           }
         }
       }
@@ -5045,22 +4731,6 @@
         }
       }
     },
-    "自建转写服务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Self-hosted service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自建转写服务"
-          }
-        }
-      }
-    },
     "至少录 5 秒才能保存": {
       "localizations": {
         "en": {
@@ -5265,22 +4935,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请求过于频繁，请稍后重试"
-          }
-        }
-      }
-    },
-    "请输入有效的 wss:// 实时转写服务地址": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid wss:// realtime transcription address"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请输入有效的 wss:// 实时转写服务地址"
           }
         }
       }
@@ -5773,22 +5427,6 @@
         }
       }
     },
-    "连不上转写服务，请检查网络和服务地址后重试": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't reach the transcription service. Check your network and the service address, then try again"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连不上转写服务，请检查网络和服务地址后重试"
-          }
-        }
-      }
-    },
     "连接正常": {
       "localizations": {
         "en": {
@@ -6173,38 +5811,6 @@
         }
       }
     },
-    "注册并连接": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Register and connect"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "注册并连接"
-          }
-        }
-      }
-    },
-    "登录并连接": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in and connect"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "登录并连接"
-          }
-        }
-      }
-    },
     "连接海外转写服务": {
       "localizations": {
         "en": {
@@ -6217,38 +5823,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接海外转写服务"
-          }
-        }
-      }
-    },
-    "使用已有 API Key": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use an existing API Key"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用已有 API Key"
-          }
-        }
-      }
-    },
-    "使用 FourHz 账号": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use a FourHz account"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用 FourHz 账号"
           }
         }
       }
@@ -6281,54 +5855,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可用余额"
-          }
-        }
-      }
-    },
-    "刷新余额": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh balance"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "刷新余额"
-          }
-        }
-      }
-    },
-    "前往网页兑换代金券": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Redeem a voucher on the web"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前往网页兑换代金券"
-          }
-        }
-      }
-    },
-    "请在浏览器用同一邮箱登录，选择「兑换代金券」。返回后自动刷新余额。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in with the same email in your browser and choose Redeem voucher. Your balance refreshes when you return."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请在浏览器用同一邮箱登录，选择「兑换代金券」。返回后自动刷新余额。"
           }
         }
       }
@@ -6413,22 +5939,6 @@
         }
       }
     },
-    "无法自动配置转写服务，请检查账号中的 API Key 或手动填写。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not set up transcription. Check your API keys or enter one manually."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法自动配置转写服务，请检查账号中的 API Key 或手动填写。"
-          }
-        }
-      }
-    },
     "登录已过期，请重新登录查看余额。": {
       "localizations": {
         "en": {
@@ -6457,22 +5967,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法在本机安全保存账号，请重试。"
-          }
-        }
-      }
-    },
-    "连接时会自动创建或复用此账号的会议 API Key。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting creates or reuses a meeting API key for this account."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接时会自动创建或复用此账号的会议 API Key。"
           }
         }
       }
@@ -6585,22 +6079,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写服务配置失败，请检查账号或重试。"
-          }
-        }
-      }
-    },
-    "登录后自动配置转写服务。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in to set up transcription automatically."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "登录后自动配置转写服务。"
           }
         }
       }
