@@ -52,10 +52,16 @@ sealed interface Route {
 }
 
 @Composable
-fun AppRoot(app: MeetingApp) {
+fun AppRoot(app: MeetingApp, offerReturns: Int = 0) {
     val context = LocalContext.current
     val live by MeetingController.state.collectAsStateWithLifecycle()
     var route by remember { mutableStateOf(if (!app.settings.privacyAccepted) Route.Welcome else Route.Home as Route) }
+    LaunchedEffect(offerReturns) {
+        if (app.settings.privacyAccepted && !MeetingController.busy && app.settings.globalSession() != null &&
+            (offerReturns > 0 || !app.settings.configured) && route !is Route.Connect) {
+            route = Route.Connect(fromSettings = false)
+        }
+    }
     val history = rememberLazyListState()
     var refresh by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf<Ask?>(null) }

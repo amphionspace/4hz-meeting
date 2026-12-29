@@ -12,7 +12,7 @@
     <string name="region_cn">Mainland China</string>
     <string name="region_global">International</string>
     <string name="region_custom">Self-hosted</string>
-    <string name="connect_title">Transcription service</string>
+    <string name="connect_title">4Hz account</string>
     <string name="connect_region">Service region</string>
     <string name="connect_service_cn">4Hz (Mainland China)</string>
     <string name="connect_service_global">4Hz (International)</string>

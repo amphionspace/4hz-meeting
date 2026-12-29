@@ -22,10 +22,7 @@ class Settings(context: Context) {
 
     init { migrateRegion() }
 
-    /** 构建是否提供海外服务（只有正式环境有）。 */
-    val hasGlobal get() = BuildConfig.GLOBAL_STREAM_URL.isNotEmpty()
-
-    private val regionState = androidx.compose.runtime.mutableStateOf(Region.of(prefs.getString("region", null)) ?: Region.CN)
+    private val regionState = androidx.compose.runtime.mutableStateOf(Region.GLOBAL)
     /** 当前服务地区。切换只换用哪套地址和 Key，另一个地区的 Key、识别名单都保留。 */
     var region: Region
         get() = regionState.value
@@ -39,9 +36,9 @@ class Settings(context: Context) {
     val customUrl get() = prefs.getString("custom_url", null).orEmpty()
 
     fun urlOf(r: Region): String = when (r) {
-        Region.CN -> BuildConfig.DEFAULT_STREAM_URL
-        Region.GLOBAL -> BuildConfig.GLOBAL_STREAM_URL.ifEmpty { BuildConfig.DEFAULT_STREAM_URL }
-        Region.CUSTOM -> customUrl.ifEmpty { BuildConfig.DEFAULT_STREAM_URL }
+        Region.CN -> ""
+        Region.GLOBAL -> BuildConfig.GLOBAL_STREAM_URL
+        Region.CUSTOM -> customUrl
     }
     fun keyOf(r: Region): String = decrypt(prefs.getString("key_${r.id}", null))
     fun configured(r: Region) = keyOf(r).isNotEmpty() && (r != Region.CUSTOM || customUrl.isNotEmpty())
@@ -61,15 +58,11 @@ class Settings(context: Context) {
         val editor = prefs.edit().putString("global_session", encrypt(data.toString()))
         val changed = globalSession()?.email != session.email
         if (changed) editor.remove("global_pending")
-        val clearManaged = changed && globalManaged
+        val clearManaged = changed
         if (clearManaged) editor.remove("key_global").remove("voice_selection_global").remove("global_managed")
         editor.apply()
         if (clearManaged && region == Region.GLOBAL) candidates.value = emptyMap()
     }
-
-    var pendingGlobalKey: String
-        get() = decrypt(prefs.getString("global_pending", null))
-        set(value) = prefs.edit().putString("global_pending", encrypt(value)).apply()
 
     fun signOutGlobal() {
         val editor = prefs.edit().remove("global_session").remove("global_pending")
@@ -109,20 +102,13 @@ class Settings(context: Context) {
     /** 老版本只有一组地址和 Key：按地址归到对应地区，Key 原样（仍是密文）挪过去，识别名单跟着走。只做一次。 */
     private fun migrateRegion() {
         if (prefs.contains("region")) return
-        val saved = prefs.getString("stream_url", null)
-        val key = prefs.getString("api_key", null)
+        // Only import credentials explicitly associated with this build's server.
         val e = prefs.edit()
-        val r = if (key.isNullOrEmpty() && saved.isNullOrEmpty()) {
-            val locale = java.util.Locale.getDefault()
-            Region.initial(locale.language, locale.country, hasGlobal)
-        } else Region.legacy(saved, prefs.getBoolean("stream_override", false), BuildConfig.DEFAULT_STREAM_URL, BuildConfig.GLOBAL_STREAM_URL)
-        // 老版本里 Key 只在「存的地址 = 实际使用的地址」时有效；随环境迁走的旧官方地址的 Key 本来就不再使用，不搬过来
-        val keyValid = r != Region.CN || saved.isNullOrEmpty() || saved == BuildConfig.DEFAULT_STREAM_URL
-        if (!key.isNullOrEmpty() && keyValid) e.putString("key_${r.id}", key)
-        if (r == Region.CUSTOM && !saved.isNullOrEmpty()) e.putString("custom_url", saved)
-        if (keyValid) prefs.getString("voice_selection", null)?.let { e.putString("voice_selection_${r.id}", it) }
-        e.remove("stream_url").remove("stream_override").remove("api_key").remove("voice_selection")
-            .putString("region", r.id).apply()
+        if (prefs.getString("stream_url", null) == BuildConfig.GLOBAL_STREAM_URL) {
+            e.putString("key_global", prefs.getString("api_key", null))
+            e.putString("voice_selection_global", prefs.getString("voice_selection", null))
+        }
+        e.putString("region", Region.GLOBAL.id).apply()
     }
 
     // 识别名单：开会和导入时比对的声纹（编号 → 姓名），最多 8 人。按地区保存在本机，每场都用；换 Key 或地址即清空。

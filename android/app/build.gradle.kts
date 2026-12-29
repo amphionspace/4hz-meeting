@@ -7,22 +7,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// 默认的多人会议转写服务地址；自建或换环境：./gradlew assembleRelease -Pmeeting.STREAM_URL=wss://…
+// 上架版只连接海外。联调使用独立应用 ID，隔离登录、密钥和声纹。
 val environment = providers.gradleProperty("meeting.ENV").orElse("production").get()
-val host = when (environment) {
-    "preview" -> "solution.preview.fourhz.cn"
-    "test" -> "solution.test.fourhz.cn"
-    "production" -> "solution.fourhz.cn"
-    else -> error("meeting.ENV 必须为 preview、test 或 production")
+val domain = when (environment) {
+    "test" -> "test.fourhz.cn"
+    "production" -> "fourhz.ai"
+    else -> error("meeting.ENV 必须为 test 或 production")
 }
-val streamUrl = providers.gradleProperty("meeting.STREAM_URL")
-    .orElse("wss://$host/v1/multi-speaker-separation/realtime").get()
-// 海外服务（fourhz.ai）只有正式环境；预览、测试或指定了 STREAM_URL 的构建不提供「海外」地区
-val globalStreamUrl = if (environment == "production" && !providers.gradleProperty("meeting.STREAM_URL").isPresent)
-    "wss://solution.fourhz.ai/v1/multi-speaker-separation/realtime" else ""
-
-// 录音背贴（设备管理）：可选功能，默认关闭；关闭时界面不出现设备入口，也不申请蓝牙权限。-Pmeeting.DEVICES=true 打开
-val devices = providers.gradleProperty("meeting.DEVICES").orElse("false").get().toBoolean()
+val globalStreamUrl = "wss://solution.$domain/v1/multi-speaker-separation/realtime"
+val devices = false
 
 // 版本标识：代码提交号（-Pmeeting.GIT_SHA 优先，否则读 git，取不到写 dev）和构建时间，显示在「设置 → 关于」，反馈问题时附上
 val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {
@@ -55,7 +48,8 @@ android {
         targetSdk = 36
         versionCode = 22
         versionName = "0.6.1"
-        buildConfigField("String", "DEFAULT_STREAM_URL", "\"$streamUrl\"")
+        if (environment == "test") applicationIdSuffix = ".cntest"
+        buildConfigField("String", "MEETING_DOMAIN", "\"$domain\"")
         buildConfigField("String", "GLOBAL_STREAM_URL", "\"$globalStreamUrl\"")
         buildConfigField("boolean", "DEVICES", "$devices")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")

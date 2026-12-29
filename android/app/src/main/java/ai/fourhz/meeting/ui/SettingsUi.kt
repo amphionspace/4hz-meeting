@@ -170,7 +170,7 @@ private fun SettingsHome(app: MeetingApp, version: Int, onConnect: () -> Unit, o
     SettingsGroup(stringResource(R.string.settings_group_transcription)) {
         SettingRow(Icons.Outlined.Cloud, stringResource(R.string.settings_transcription),
             stringResource(if (s.configured) R.string.settings_transcription_on else R.string.settings_transcription_off),
-            value = if (s.configured) stringResource(regionName(s.region)) else stringResource(R.string.settings_not_configured),
+            value = s.globalSession()?.email ?: stringResource(if (s.configured) R.string.region_global else R.string.settings_not_configured),
             valueTone = if (s.configured) Tone.OK else Tone.WARN, onClick = onConnect)
     }
     SettingsGroup(stringResource(R.string.settings_group_recording)) {

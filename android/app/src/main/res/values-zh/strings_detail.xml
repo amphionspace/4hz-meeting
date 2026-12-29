@@ -3,7 +3,7 @@
     <!-- 首页、会议详情、总结 -->
     <string name="home_welcome_tagline">按人记录发言，随时查找和回听原话。</string>
     <string name="home_privacy_title">录音与隐私</string>
-    <string name="home_continue">继续</string>
+    <string name="home_continue">使用邮箱继续</string>
     <string name="home_privacy_audio">会议音频会发送到你配置的转写服务</string>
     <string name="home_privacy_llm">生成会议总结时，会议文字和热词会发给你选的大模型</string>
     <string name="home_privacy_local">会议记录保存在本机</string>
@@ -129,4 +129,5 @@
     <plurals name="detail_tab_text">
         <item quantity="other">文字 · %d 句</item>
     </plurals>
+    <string name="welcome_title">欢迎使用 4Hz 会议</string>
 </resources>

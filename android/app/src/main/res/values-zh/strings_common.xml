@@ -10,7 +10,7 @@
     <string name="region_cn">中国大陆</string>
     <string name="region_global">海外</string>
     <string name="region_custom">自建服务</string>
-    <string name="connect_title">连接转写服务</string>
+    <string name="connect_title">4Hz 账号</string>
     <string name="connect_region">服务地区</string>
     <string name="connect_service_cn">4Hz（中国大陆）</string>
     <string name="connect_service_global">4Hz（海外）</string>

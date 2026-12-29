@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 首页、会议详情、总结 -->
-    <string name="home_welcome_tagline">Records who said what, so you can find and replay anything said.</string>
+    <string name="home_welcome_tagline">See who said what and replay any moment of your meeting.</string>
     <string name="home_privacy_title">Recording and privacy</string>
-    <string name="home_continue">Continue</string>
+    <string name="home_continue">Continue with email</string>
     <string name="home_privacy_audio">Meeting audio is sent to the transcription service you set up</string>
     <string name="home_privacy_llm">When you generate a summary, the transcript and hotwords are sent to the AI model you choose</string>
     <string name="home_privacy_local">Meeting records are stored on this phone</string>
@@ -133,4 +133,5 @@
         <item quantity="one">Text · %d line</item>
         <item quantity="other">Text · %d lines</item>
     </plurals>
+    <string name="welcome_title">Welcome to 4Hz Meeting</string>
 </resources>
