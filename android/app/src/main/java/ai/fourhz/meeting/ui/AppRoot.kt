@@ -79,8 +79,11 @@ fun AppRoot(app: MeetingApp, offerReturns: Int = 0) {
     }
 
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) beginMeeting(app, context, onAsk = { ask = it })
+    val phonePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        // 通知可选，麦克风授权成功即可开会。
+        if (grants[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) beginMeeting(app, context, onAsk = { ask = it })
         else if (!activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) ask = Ask.MicDenied
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -93,11 +96,13 @@ fun AppRoot(app: MeetingApp, offerReturns: Int = 0) {
 
     /** 用手机麦克风开会（原来的流程）。 */
     fun startPhoneMeeting() {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         if (!app.settings.configured) { route = Route.Connect(fromSettings = false); return }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) mic.launch(Manifest.permission.RECORD_AUDIO)
-        else beginMeeting(app, context, onAsk = { ask = it })
+        val missing = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) beginMeeting(app, context, onAsk = { ask = it })
+        else phonePermissions.launch(missing.toTypedArray())
     }
 
     /** 开始会议：背贴连着就用背贴录（不需要麦克风权限、联网或已配置转写）；背贴在等唤醒就提示按键；否则用手机。 */

@@ -62,6 +62,13 @@ class RecordingTaskTest {
         assertEquals("GET", requests.last().method)
     }
 
+    @Test fun unconfirmedCancelReturnsAndReusesReceipt() {
+        val job = task("accepted", "cancel_requested", "reconciling", "reconciling") { requests.isNotEmpty() }
+        assertEquals(RecordingTask.PENDING, assertThrows(RecordingFailure::class.java) { job.run() }.status)
+        assertTrue(task("succeeded").run().snapshot.done)
+        assertEquals(listOf("POST", "POST", "GET", "GET", "GET"), requests.map { it.method })
+    }
+
     @Test fun successCanWinCancellationRace() {
         assertTrue(task("accepted", "succeeded") { requests.isNotEmpty() }.run().snapshot.done)
     }

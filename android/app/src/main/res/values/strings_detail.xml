@@ -47,10 +47,11 @@
     <string name="detail_reason_network">Unstable network. Parts of the meeting weren\'t transcribed</string>
     <string name="detail_reason_service">The transcription service stopped partway. The rest wasn\'t transcribed</string>
     <string name="detail_reason_not_waited">The meeting ended before the last few lines were transcribed</string>
+    <string name="detail_reason_cancel_pending">Stopped waiting. Cancellation is unconfirmed. The recording is saved</string>
     <string name="detail_reason_stopped_import">Transcription of the import was stopped partway</string>
     <string name="detail_reason_interrupted">The app closed unexpectedly. Only the recording was kept</string>
     <string name="detail_reason_not_connected">Not connected to the transcription service during the meeting. Only the recording is available</string>
-    <string name="detail_retranscribe_hint">. You can use Re-transcribe in the top-right menu (takes as long as the recording)</string>
+    <string name="detail_retranscribe_hint">. You can use Re-transcribe in the top-right menu</string>
     <string name="detail_title">Meeting details</string>
     <string name="detail_opening">Opening…</string>
     <string name="detail_open_failed_title">Can\'t open this meeting</string>

@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -163,8 +164,8 @@ fun ImportScreen(live: LiveState) {
             }
         }
         if (!finishing) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).height(48.dp), enabled = live.importStage != ai.fourhz.meeting.stream.ImportStage.CANCELLING) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
-            Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.live_continue_background)) }
+            OutlinedButton({ confirmStop = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = live.importStage != ai.fourhz.meeting.stream.ImportStage.CANCELLING) { Text(stringResource(R.string.import_stop), color = Palette.danger) }
+            Button({ (context as Activity).moveTaskToBack(true) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(stringResource(R.string.live_continue_background), textAlign = TextAlign.Center) }
         }
     }
     if (confirmStop) AlertDialog(onDismissRequest = { confirmStop = false }, title = { Text(stringResource(R.string.import_stop_title)) },

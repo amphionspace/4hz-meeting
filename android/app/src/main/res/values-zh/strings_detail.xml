@@ -47,10 +47,11 @@
     <string name="detail_reason_network">网络不稳，部分时间没有转写</string>
     <string name="detail_reason_service">转写服务中途中断，后面的部分没有转写</string>
     <string name="detail_reason_not_waited">结束时没等完最后几句</string>
+    <string name="detail_reason_cancel_pending">已停止等待，录音已保存，转写任务尚未确认取消</string>
     <string name="detail_reason_stopped_import">导入转写时中途停止</string>
     <string name="detail_reason_interrupted">应用意外退出，只保留了录音</string>
     <string name="detail_reason_not_connected">开会时没连上转写服务，只有录音</string>
-    <string name="detail_retranscribe_hint">。可在右上角「重新转写」（需要和录音一样长的时间）</string>
+    <string name="detail_retranscribe_hint">。可在右上角「重新转写」</string>
     <string name="detail_title">会议详情</string>
     <string name="detail_opening">正在打开…</string>
     <string name="detail_open_failed_title">这场会议打不开</string>

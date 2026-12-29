@@ -83,7 +83,12 @@ object MeetingController {
     /** 服务收下这一场、线程还没跑起来时就算「准备中」，避免背贴同步在这几毫秒里误判。 */
     fun accepting() { stopRequested = false; preparing = true }
 
-    fun requestStop() { stopRequested = true }
+    @Volatile private var fileTask: RecordingTask? = null
+
+    fun requestStop() {
+        stopRequested = true
+        fileTask?.interruptTransfer()
+    }
     fun skipWaiting() { skipWait = true }
     fun consumeSaved() { _state.value = _state.value.copy(savedId = null) }
     fun clearError() { _state.value = _state.value.copy(error = null) }
@@ -129,7 +134,7 @@ object MeetingController {
 
     /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
     /** [startedAt]：会议实际开始的时刻（背贴录音取回后导入时是背贴开始录音的时刻），默认现在。 */
-    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, openSource: () -> AudioSource): String {
+    fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, previous: Meeting? = null, openSource: () -> AudioSource): String {
         skipWait = false
         reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
         val id = UUID.randomUUID().toString()
@@ -250,7 +255,7 @@ object MeetingController {
         if (imported) {
             val meeting = Meeting(id, title.ifBlank { MeetingStore.defaultTitle(createdAt) }, createdAt, duration,
                 MeetingStatus.INCOMPLETE, IncompleteReason.INTERRUPTED, true, emptyList(), emptyList())
-            return finishImport(settings, store, meeting, matcher)
+            return finishImport(settings, store, meeting, matcher, previous)
         }
         publish { it.copy(phase = Phase.FINISHING, elapsed = frames * 0.1) }
 
@@ -292,19 +297,21 @@ object MeetingController {
         return id
     }
 
-    private fun finishImport(settings: Settings, store: MeetingStore, draft: Meeting, matcher: VoiceMatcher?): String {
+    private fun finishImport(settings: Settings, store: MeetingStore, draft: Meeting, matcher: VoiceMatcher?, previous: Meeting?): String {
         val id = draft.id
         val audio = store.audio(id)
         store.save(draft)
         val task = RecordingTask(settings.streamUrl, settings.apiKey, audio, { stopRequested }, { stage ->
             publish { it.copy(importStage = stage) }
         })
+        fileTask = task
         val result = try {
             if (stopRequested) throw RecordingFailure(RecordingTask.CANCELLED)
             if (!settings.configured) throw RecordingFailure(401)
             task.run()
         } catch (error: Exception) {
             val reason = when ((error as? RecordingFailure)?.status) {
+                RecordingTask.PENDING -> IncompleteReason.CANCEL_PENDING
                 RecordingTask.CANCELLED -> IncompleteReason.STOPPED_IMPORT
                 401, 403 -> IncompleteReason.NOT_CONNECTED
                 null -> if (error is java.io.IOException) IncompleteReason.NETWORK else IncompleteReason.SERVICE
@@ -313,9 +320,11 @@ object MeetingController {
             store.save(draft.copy(reason = reason))
             saved = LiveState(savedId = id)
             return id
+        } finally {
+            fileTask = null
         }
         publish { it.copy(phase = Phase.FINISHING, importStage = ImportStage.SAVING) }
-        val snap = result.snapshot
+        val snap = result.snapshot.copy(lines = reviewImport(result.snapshot.lines, previous?.lines.orEmpty()))
         result.references.forEach { (speaker, sample) -> matcher?.offer(speaker, sample) }
         matcher?.finish(audio, snap, false)
         val names = _state.value.matchedNames

@@ -6,7 +6,7 @@
     <string name="app_mic_text">开会录音要用麦克风。请在系统设置里打开「麦克风」权限后再试。</string>
     <string name="app_open_settings">去系统设置</string>
     <string name="app_offline_title">现在连不上转写服务</string>
-    <string name="app_offline_text">可以先只录音，之后可以在会议详情里用「重新转写」补上文字（需要和录音一样长的时间）。</string>
+    <string name="app_offline_text">可以先只录音，之后可以在会议详情里用「重新转写」补上文字。</string>
     <string name="app_record_only">只录音</string>
     <string name="app_pen_title">按一下背贴按键</string>
     <string name="app_pen_text">背贴已休眠。按一下背贴上的按键唤醒，连上后会自动开始用背贴录音。</string>

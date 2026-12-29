@@ -157,6 +157,7 @@ object SummaryPrompt {
     val SYSTEM: String get() = Lang.pick(SYSTEM_ZH, SYSTEM_EN)
 
     private const val SYSTEM_ZH = """你是专业的会议纪要助手。只根据给出的会议转写写总结，不编造原文没有的内容。转写由语音识别生成，可能有错别字，说话人也可能分错，遇到明显的错别字按上下文理解。
+标有【待核对】的文字仅供回听核实。如果决定、否定意见、承诺、负责人或待办仅来自这些文字，将其列为待确认事项。相邻的未确认说话人可能是不同的人。
 输出要求（App 按这个格式排版，务必遵守）：
 - 用简体中文和 Markdown；直接从第一个小节开始，不要开场白、不要重复会议标题和时间、不要结尾客套话。
 - 小节标题只用「## 标题」；不要用表格、分隔线、代码块、引用。
@@ -165,6 +166,7 @@ object SummaryPrompt {
 - 人名按转写里的称呼；数字、时间、金额保持原文。"""
 
     private const val SYSTEM_EN = """You are a professional meeting-minutes assistant. Write the summary only from the meeting transcript provided, and don't add anything that isn't in it. The transcript comes from speech recognition, so it may contain misrecognized words and speakers may be mislabeled; when a word is obviously wrong, interpret it from context.
+Treat lines marked [Check] as uncertain. Keep decisions, objections, commitments, owners and tasks based solely on these lines unconfirmed. Adjacent unidentified speakers may be different people.
 Output requirements (the app lays out the summary based on this format, so follow it strictly):
 - Write in English, using Markdown. Start directly with the first section: no introduction, don't repeat the meeting title or time, and no closing remarks.
 - Use only "## Heading" for section headings. Don't use tables, horizontal rules, code blocks or block quotes.
@@ -181,10 +183,18 @@ Output requirements (the app lays out the summary based on this format, so follo
         var lastSpeaker: String? = null
         for (l in m.lines.sortedBy { it.start }) {
             if (l.text.isBlank()) continue
-            if (l.speakerId == lastSpeaker) { out.append(l.text.trim()); continue }
+            val text = l.text.trim()
+            val review = text.startsWith("【待核对】") || text.startsWith("[Check]")
+            val content = if (review) {
+                Lang.pick("【待核对】", "[Check] ") + text.removePrefix("【待核对】").removePrefix("[Check]").trimStart()
+            } else text
+            if (!review && l.speakerId.isNotBlank() && l.speakerId == lastSpeaker) {
+                out.append(content)
+                continue
+            }
             if (out.isNotEmpty()) out.append('\n')
-            out.append('[').append(MeetingReducer.clock(l.start)).append("] ").append(promptName(m.speakerName(l.speakerId))).append(Lang.pick("：", ": ")).append(l.text.trim())
-            lastSpeaker = l.speakerId
+            out.append('[').append(MeetingReducer.clock(l.start)).append("] ").append(promptName(m.speakerName(l.speakerId))).append(Lang.pick("：", ": ")).append(content)
+            lastSpeaker = if (review) null else l.speakerId
         }
         return out.toString()
     }

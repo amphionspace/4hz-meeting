@@ -102,11 +102,33 @@ internal class RecordingTask(
 
     fun completed() { receipt.delete() }
 
-    private fun request(request: Request, expected: Int): JSONObject {
+    @Volatile private var active: okhttp3.Call? = null
+
+    fun interruptTransfer() {
+        active?.cancel()
+    }
+
+    private fun waitUnlessStopped(millis: Long) {
+        var remaining = millis
+        while (remaining > 0 && !stopping()) {
+            val step = minOf(remaining, 100L)
+            pause(step)
+            remaining -= step
+        }
+    }
+
+    private fun request(request: Request, expected: Int, deadline: Long? = null): JSONObject {
         for (attempt in 0..2) {
             var delay = 1L shl attempt
             try {
-                http.newCall(request).execute().use { response ->
+                val call = http.newCall(request)
+                if (deadline != null) {
+                    call.timeout().deadlineNanoTime(deadline)
+                } else {
+                    active = call
+                    if (stopping()) throw RecordingFailure(PENDING)
+                }
+                call.execute().use { response ->
                     if (response.code == expected || (request.method == "POST" && expected == 200 && response.code == 202)) {
                         return JSONObject(response.body!!.string())
                     }
@@ -117,10 +139,13 @@ internal class RecordingTask(
             } catch (error: RecordingFailure) {
                 throw error
             } catch (error: IOException) {
-                if (attempt == 2) throw error
+                if (attempt == 2 || stopping()) throw error
+            } finally {
+                active = null
             }
+            if (deadline != null || stopping()) throw RecordingFailure(PENDING)
             stage(ImportStage.RETRYING)
-            pause(delay * 1000)
+            waitUnlessStopped(delay * 1000)
         }
         throw IOException()
     }
@@ -145,6 +170,9 @@ internal class RecordingTask(
                 } catch (failure: RecordingFailure) {
                     if (failure.status in listOf(400, 401, 403, 413, 415, 422)) completed()
                     throw failure
+                } catch (error: IOException) {
+                    if (stopping()) throw RecordingFailure(PENDING)
+                    throw error
                 }
                 require(task.isNotBlank() && task != "." && task != "..")
                 persist(state.put("task", task))
@@ -153,19 +181,24 @@ internal class RecordingTask(
             }
         }
         val url = endpoint.newBuilder().addPathSegment(task).build()
-        var cancelSent = false
+        var cancelDeadline: Long? = null
+        var checksLeft = 2
         val started = System.nanoTime()
         while (TimeUnit.NANOSECONDS.toHours(System.nanoTime() - started) < 4) {
-            val response = if (stopping() && !cancelSent) {
+            val cancel = stopping() && cancelDeadline == null
+            val query = if (cancel) {
                 stage(ImportStage.CANCELLING)
-                cancelSent = true
-                val cancel = url.newBuilder().addPathSegment("cancel").build()
-                request(builder().url(cancel).post(ByteArray(0).toRequestBody()).build(), 200)
-            } else try {
-                request(builder().url(url).build(), 200)
-            } catch (failure: RecordingFailure) {
-                if (failure.status == 410) completed()
-                throw failure
+                cancelDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+                val cancelUrl = url.newBuilder().addPathSegment("cancel").build()
+                builder().url(cancelUrl).post(ByteArray(0).toRequestBody()).build()
+            } else builder().url(url).build()
+            val response = try {
+                request(query, 200, cancelDeadline)
+            } catch (error: IOException) {
+                if (cancelDeadline != null) throw RecordingFailure(PENDING)
+                if (stopping()) continue
+                if (error is RecordingFailure && error.status == 410) completed()
+                throw error
             }
             require(response.getString("task_id") == task)
             when (response.getString("status")) {
@@ -174,10 +207,19 @@ internal class RecordingTask(
                     completed()
                     throw RecordingFailure(if (response.getString("status") == "cancelled") CANCELLED else 0)
                 }
-                "accepted", "queued", "submitted" -> stage(if (cancelSent) ImportStage.CANCELLING else ImportStage.QUEUED)
-                else -> stage(if (cancelSent) ImportStage.CANCELLING else ImportStage.RUNNING)
             }
-            pause(2000)
+            val deadline = cancelDeadline
+            if (deadline == null) {
+                val queued = response.getString("status") in listOf("accepted", "queued", "submitted")
+                stage(if (queued) ImportStage.QUEUED else ImportStage.RUNNING)
+                waitUnlessStopped(2000)
+            } else {
+                if (checksLeft == 0 || deadline - System.nanoTime() <= TimeUnit.SECONDS.toNanos(1)) {
+                    throw RecordingFailure(PENDING)
+                }
+                checksLeft--
+                pause(1000)
+            }
         }
         throw IOException()
     }
@@ -188,5 +230,6 @@ internal class RecordingTask(
             .readTimeout(90, TimeUnit.SECONDS).callTimeout(15, TimeUnit.MINUTES).build()
         const val LIMIT = 100L * 1024 * 1024
         const val CANCELLED = -1
+        const val PENDING = -2
     }
 }
