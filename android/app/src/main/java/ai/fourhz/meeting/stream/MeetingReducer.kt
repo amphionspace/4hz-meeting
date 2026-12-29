@@ -150,6 +150,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
     private val provisional = mutableMapOf<String, Line>()
     // partial 是整段累积的原文。轮次到达前先留存，避免候选人的空暂稿将其清掉。
     private val rawDrafts = mutableMapOf<String, MutableList<Line>>()
+    private val confirmedDrafts = mutableMapOf<String, MutableMap<String, String>>()
+    private val reviewBySegment = mutableMapOf<String, List<ReviewTurn>>()
     private val openingTurns = mutableMapOf<String, Line>()
     private var sessionId: String? = null
     private var readySeconds = initialReadySeconds
@@ -219,7 +221,20 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
             if (settled && end == Double.MAX_VALUE) end = start
             out += Line("plain:$segment", null, segment, start, end, rest.trim(), partial = source.partial, preliminary = false)
         }
-        if (settled && realtime) out += reviewLines(out)
+        if (settled && realtime) {
+            val mark = Lang.pick("【待核对】", "[Check] ")
+            val groups = out.groupBy { it.segment }.mapValues { (segment, lines) ->
+                val turns = reviewBySegment[segment].orEmpty()
+                if (turns.size < 2) return@mapValues lines
+                val canonical = turns.map { it.copy(speaker = it.speaker?.let(::canon)) }
+                val first = turns.first().speaker
+                val withdrawn = first != null && ("$first:$segment" in finished || "${canon(first)}:$segment" in finished)
+                reconcileTurns(canonical, lines, mark, withdrawn)
+            }
+            out.clear()
+            groups.values.forEach { out.addAll(it) }
+            out += reviewLines(out, groups, mark)
+        }
         return MeetingSnapshot(
             sessionId = sessionId,
             readySeconds = readySeconds,
@@ -288,9 +303,8 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
 
     // 分段边界调整时，两个相邻片段可能连续给出同一句暂稿，最后两段都为空。
     // 只在收尾保留重复出现且附近没有对应定稿的完整句，明确标注待核对。
-    private fun reviewLines(finals: List<Line>): List<Line> {
+    private fun reviewLines(finals: List<Line>, groups: Map<String, List<Line>>, mark: String): List<Line> {
         val result = mutableListOf<Line>()
-        val mark = Lang.pick("【待核对】", "[Check] ") // 标记写进句子文字，按生成时的界面语言
         for (copies in provisional.values.groupBy { it.text }.values) {
             val sorted = copies.sortedBy { it.start }
             for ((a, b) in sorted.zipWithNext()) {
@@ -303,16 +317,29 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                     text = mark + a.text, end = maxOf(a.end, b.end))
             }
         }
-        // 同一段后面的人可能有定稿，开头的人却只收到空定稿。仅保留有重复证据的原文，归属待核对。
-        for ((segment, draft) in openingTurns) {
-            val id = canon(draft.speakerId ?: continue)
-            if ("${draft.speakerId}:$segment" !in finished && "$id:$segment" !in finished) continue
-            if ("$id:$segment" in rows || "plain:$segment" in rows || "live:$segment" in rows) continue
-            val nearby = (finals.asSequence() + result.asSequence())
-                .filter { it.end >= draft.start - 1 && it.start <= draft.end + 1 }
-                .map { it.text }.toList()
-            if (remainder(draft.text, nearby).isBlank()) continue
-            result += draft.copy(key = "review:opening:$segment", speakerId = null, text = mark + draft.text)
+        for ((segment, turns) in reviewBySegment) {
+            val lines = groups[segment].orEmpty()
+            if (lines.any { it.speakerId == null }) continue
+            for ((index, turn) in turns.withIndex()) {
+                val id = canon(turn.speaker ?: continue)
+                if ("${turn.speaker}:$segment" !in finished && "$id:$segment" !in finished) continue
+                val own = lines.firstOrNull { it.speakerId == id }
+                if (own?.failed == true || own?.partial == true) continue
+                val opening = if (index == 0) openingTurns[segment] else null
+                val text = if (own == null) {
+                    opening?.text ?: turn.text ?: continue
+                } else {
+                    missingTail(turn.text ?: continue, own.text) ?: continue
+                }
+                val nearby = (finals.asSequence() + result.asSequence())
+                    .filter { it.end >= turn.start - 1 && it.start <= turn.end + 1 }
+                    .map { it.text.removePrefix(mark) }.toList()
+                val candidate = normalized(text)
+                if (nearby.any { normalized(it).contains(candidate) }) continue
+                if (meaningful(text) >= 4 && remainder(text, nearby).isBlank()) continue
+                result += Line("review:turn:$segment:$index", null, segment, turn.start, turn.end,
+                    mark + text, partial = false, preliminary = false)
+            }
         }
         return result
     }
@@ -349,8 +376,11 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
      * 和每个人在这段里开口的时间（按人转写只带整段起止）。
      */
     private fun realtimeTurns(segment: String, list: JSONArray) {
-        ended += segment
-        rawDrafts.remove(segment)?.let { rememberOpening(segment, list, it) }
+        if (!ended.add(segment)) return
+        val drafts = rawDrafts.remove(segment).orEmpty()
+        val confirmed = confirmedDrafts.remove(segment).orEmpty()
+        reviewBySegment[segment] = reviewTurns(list, drafts, confirmed)
+        if (drafts.isNotEmpty()) rememberOpening(segment, list, drafts.filter { meaningful(it.text) >= 6 })
         for (i in 0 until list.length()) {
             val t = list.getJSONObject(i)
             val who = t.optString("speaker_id").takeIf { it.isNotEmpty() && it != "null" }?.let(::canon) ?: continue
@@ -380,7 +410,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
             val position = updated.lastIndexOf(tail)
             val completed = position in 0..(text.length - tail.length) &&
                 updated.length - position - tail.length in 1..4 &&
-                candidate.text.lastOrNull() in listOf('。', '！', '？', '.', '!', '?') &&
+                candidate.text.lastOrNull() in sentenceEnds &&
                 drafts.any { it.end > candidate.end && it.text.startsWith(candidate.text) }
             corrected || completed
         }
@@ -482,7 +512,7 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                 val line = Line("live:$segment", null, segment, event.optDouble("start", prev?.start ?: Double.MAX_VALUE),
                     event.optDouble("end", Double.MAX_VALUE), text, partial = true, preliminary = false)
                 if (realtime) {
-                    if (line.end.isFinite() && line.end != Double.MAX_VALUE && meaningful(text) >= 6) {
+                    if (line.end.isFinite() && line.end != Double.MAX_VALUE && meaningful(text) >= 2) {
                         rawDrafts.getOrPut(segment) { mutableListOf() }.add(line)
                     }
                     if (rows.values.any { it.segment == segment && it.speakerId != null && !it.preliminary && it.text.isNotBlank() }) return false
@@ -530,8 +560,14 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
                 }
                 val s = start ?: 0.0
                 val line = Line(key, speaker, segment, s, event.optDouble("end", s), text, partial = partial, preliminary = false)
+                val previous = rows[key]
+                if (realtime && partial && segment !in ended && previous != null && previous.end < line.end &&
+                    meaningful(text) >= 3 && text.trimEnd().lastOrNull() in sentenceEnds && normalized(previous.text) == normalized(text)) {
+                    // 后续暂稿可能把两个人的发言拼在一起，保留最早稳定的完整句。
+                    confirmedDrafts.getOrPut(segment) { mutableMapOf() }.putIfAbsent(speaker, normalized(text))
+                }
                 rows[key] = line
-                if (realtime && partial && meaningful(text) >= 4 && text.lastOrNull() in listOf('。', '！', '？', '.', '!', '?')) {
+                if (realtime && partial && meaningful(text) >= 4 && text.lastOrNull() in sentenceEnds) {
                     provisional[key] = line
                 }
             }

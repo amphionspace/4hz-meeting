@@ -29,6 +29,18 @@ class SummaryPromptTest {
         assertEquals("[00:00] 王凯：先说进度。下周上线。\n[00:05] 说话人 2：我同意。\n[01:10] 未确认说话人：（未确认的人）", SummaryPrompt.transcript(m))
     }
 
+    @Test fun reviewAndUnknownTurnsKeepTheirOwnTimestamps() {
+        val m = meeting(listOf(
+            SavedLine("", 0.0, 1.0, "开始吧，"),
+            SavedLine("", 1.0, 2.0, "我先说两句。"),
+            SavedLine("a", 2.0, 3.0, "要不要加一台？"),
+            SavedLine("a", 3.0, 4.0, "[Check] 不要加。"),
+            SavedLine("a", 4.0, 5.0, "先讨论。"),
+        ))
+        assertEquals(5, SummaryPrompt.transcript(m).lines().size)
+        assertTrue(SummaryPrompt.transcript(m).contains("【待核对】不要加。"))
+    }
+
     @Test fun shortTranscriptIsOneChunk() {
         assertEquals(listOf("a\nb"), SummaryPrompt.chunks("a\nb", 10))
     }
