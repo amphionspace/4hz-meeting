@@ -53,6 +53,43 @@ class MeetingStore(context: Context) {
         parse(JSONObject(File(dir(id), "meeting.json").readText()))
     } catch (e: Exception) { null }
 
+    /** A previous transcription can supply timings only when its WAV is identical. */
+    internal fun playbackTimeline(meeting: Meeting): PlaybackTimeline {
+        val lines = meeting.lines
+        if (!meeting.imported || lines.distinctBy { it.start }.size == lines.size) return PlaybackTimeline(lines)
+        val source = audio(meeting.id)
+        val size = source.length()
+        if (size <= 44) return PlaybackTimeline(lines)
+        val reference = root.listFiles().orEmpty().asSequence()
+            .filter { it.name != meeting.id && audio(it.name).length() == size }
+            .mapNotNull { load(it.name) }
+            .filter { it.lines.isNotEmpty() && it.lines.distinctBy { l -> l.start }.size == it.lines.size }
+            .firstOrNull { candidate ->
+                try {
+                    sameRecording(source, audio(candidate.id))
+                } catch (_: java.io.IOException) { false }
+            }
+        return PlaybackTimeline(lines, reference?.lines.orEmpty())
+    }
+
+    private fun sameRecording(a: File, b: File): Boolean {
+        val left = ByteArray(65536)
+        val right = ByteArray(left.size)
+        java.io.DataInputStream(a.inputStream()).use { x ->
+            java.io.DataInputStream(b.inputStream()).use { y ->
+                var remaining = a.length()
+                while (remaining > 0) {
+                    val count = minOf(remaining, left.size.toLong()).toInt()
+                    x.readFully(left, 0, count)
+                    y.readFully(right, 0, count)
+                    if (!left.contentEquals(right)) return false
+                    remaining -= count
+                }
+                return x.read() == -1 && y.read() == -1
+            }
+        }
+    }
+
     fun save(meeting: Meeting) {
         val dir = dir(meeting.id).apply { mkdirs() }
         val tmp = File(dir, "meeting.json.tmp")

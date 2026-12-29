@@ -63,6 +63,7 @@
     <string name="detail_retranscribe_title">%1$s (re-transcribed)</string>
     <string name="detail_tab_summary">Summary</string>
     <string name="detail_hint_by_person">Long-press a name to rename</string>
+    <string name="detail_shared_time">Speakers sharing a time range play from the same point.</string>
     <string name="detail_hint_line">Long-press a line for more actions</string>
     <string name="detail_no_speech">No speech detected</string>
     <string name="detail_no_text">No transcript for this meeting</string>

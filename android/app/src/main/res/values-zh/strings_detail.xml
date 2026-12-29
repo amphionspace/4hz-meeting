@@ -63,6 +63,7 @@
     <string name="detail_retranscribe_title">%1$s（重新转写）</string>
     <string name="detail_tab_summary">总结</string>
     <string name="detail_hint_by_person">长按名字可以改名字</string>
+    <string name="detail_shared_time">同一时段的发言共用回听起点，点按可播放该时段。</string>
     <string name="detail_hint_line">长按一句话可以复制、改说话人、改名字</string>
     <string name="detail_no_speech">没有识别到说话</string>
     <string name="detail_no_text">这场没有文字</string>
@@ -92,7 +93,7 @@
     <string name="detail_search_position">第 %1$d / %2$d 处 · %3$s %4$s</string>
     <string name="detail_prev_match">上一处</string>
     <string name="detail_next_match">下一处</string>
-    <string name="detail_play_this">播放这句</string>
+    <string name="detail_play_this">播放这段</string>
     <string name="summary_generating">正在用「%1$s」生成总结 · %2$s</string>
     <string name="summary_generating_hint">一般要几十秒，可以先离开这个页面</string>
     <string name="summary_failed">「%1$s」没有生成：%2$s</string>
@@ -128,6 +129,6 @@
         <item quantity="other">%d 份总结</item>
     </plurals>
     <plurals name="detail_tab_text">
-        <item quantity="other">文字 · %d 句</item>
+        <item quantity="other">文字 · %d 条</item>
     </plurals>
 </resources>
