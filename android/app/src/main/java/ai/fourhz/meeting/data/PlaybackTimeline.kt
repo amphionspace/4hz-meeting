@@ -53,6 +53,14 @@ internal class PlaybackTimeline(lines: List<SavedLine>, reference: List<SavedLin
         return null
     }
 
+    // 同窗内缺少逐句时间。顺播标出整个时段，点按则只标出用户选择的行。
+    fun highlighted(index: Int, active: Int?, selected: Int?): Boolean {
+        if (active == null) return false
+        if (index == active) return true
+        if (active == selected || active !in shared || index !in shared) return false
+        return timed[index].start == timed[active].start && timed[index].end == timed[active].end
+    }
+
     private fun match(line: SavedLine, nearby: List<SavedLine>): SavedLine? {
         if (nearby.isEmpty()) return null
         val text = line.text.filter(Char::isLetterOrDigit).lowercase()

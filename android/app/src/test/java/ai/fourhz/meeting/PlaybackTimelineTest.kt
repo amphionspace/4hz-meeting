@@ -25,6 +25,17 @@ class PlaybackTimelineTest {
         assertNull(timeline.active(40.0, null))
     }
 
+    @Test fun sharedPlaybackHighlightsTheWindowUntilUserPicksASpecificLine() {
+        val timeline = PlaybackTimeline(group)
+        fun highlights(at: Double, selected: Int?) = group.indices.filter {
+            timeline.highlighted(it, timeline.active(at, selected), selected)
+        }
+        assertEquals(listOf(0, 1, 2), highlights(3.0, null))
+        assertEquals(listOf(2), highlights(3.0, 2))
+        assertEquals(listOf(3), highlights(20.0, 2))
+        assertTrue(highlights(40.0, 2).isEmpty())
+    }
+
     @Test fun exactRecordingRecoversOrderWithoutRewritingTextOrIdentity() {
         val previous = listOf(
             SavedLine("x", 0.7, 4.5, "今天对齐方案先确认核心需求"),

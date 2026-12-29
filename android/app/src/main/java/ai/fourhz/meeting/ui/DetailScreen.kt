@@ -216,7 +216,12 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         player?.setOnSeekCompleteListener { mp ->
             val next = queuedSeek
             queuedSeek = null
-            if (next == null) seeking = false else mp.seekTo(next, MediaPlayer.SEEK_CLOSEST)
+            if (next != null) {
+                mp.seekTo(next, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                seeking = false
+                if (playing) mp.start()
+            }
         }
         onDispose { player?.release() }
     }
@@ -238,10 +243,11 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         if (seeking) {
             queuedSeek = millis
         } else {
+            if (p.isPlaying) p.pause()
             seeking = true
             p.seekTo(millis, MediaPlayer.SEEK_CLOSEST)
         }
-        if (index != null && !playing) { p.start(); playing = true }
+        if (index != null) playing = true
     }
     fun segmentOf(i: Int) = player?.let { p -> lines.getOrNull(i)?.let { TranscriptSearch.segment(it, p.duration / 1000.0) } }
     fun playLine(i: Int) {
@@ -257,6 +263,9 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         seeking || stopAt != null -> selected
         else -> timeline.active(position.toDouble(), selected)
     }
+    fun highlighted(index: Int) = (playing || position > 0f) &&
+        timeline.highlighted(index, current, selected)
+
     val list = rememberLazyListState()
     val hit = hits.getOrNull(hitAt)
     // 分人：按句子在 m.lines 里的位置分组，位置也当列表的 key
@@ -272,16 +281,19 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
         val row = displayed.getValue(target)
         androidx.compose.runtime.snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > row }
         val info = list.layoutInfo
-        if (info.visibleItemsInfo.none { it.index == row && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }) {
-            if (kotlin.math.abs(row - list.firstVisibleItemIndex) > 5) list.scrollToItem(row)
-            else {
-                val visible = info.visibleItemsInfo.firstOrNull { it.index == row }
-                val overflow = visible?.let { it.offset + it.size - info.viewportEndOffset }
-                if (visible != null && visible.offset >= 0 && overflow != null && overflow > 0) {
-                    list.animateScrollBy(overflow.toFloat())
-                } else list.animateScrollToItem(row)
-            }
+        val visible = info.visibleItemsInfo.firstOrNull { it.index == row }
+        if (visible == null) {
+            // 顺播到屏外下一行时保留上一段上下文，远距离跳转避免滚过中间所有行。
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: row
+            val inset = (info.viewportEndOffset / 2).coerceAtLeast(0)
+            if (row == last + 1) list.animateScrollToItem(row, -inset)
+            else list.scrollToItem(row, -inset)
         }
+        val layout = list.layoutInfo
+        val item = layout.visibleItemsInfo.firstOrNull { it.index == row } ?: return@LaunchedEffect
+        val overflow = item.offset + item.size - layout.viewportEndOffset
+        if (item.offset < 0) list.animateScrollBy(item.offset.toFloat())
+        else if (overflow > 0) list.animateScrollBy(minOf(item.offset, overflow).toFloat())
     }
     // 横屏手机高度不够：提示收起，切换按钮和「文字 / 总结」放一行，日期行也收起
     val compact = isShortLayout()
@@ -341,7 +353,7 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
             focus = { g -> current?.let { g.items.indexOf(it).takeIf { index -> index >= 0 } } },
             onHeaderLong = nameOf) { i ->
             val l = lines[i]
-            SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, playing && i == current, showName = false, shared = i in timeline.shared, onClick = { seekTo(l.start, i) }, onLongClick = { lineAction = m.lines[i] })
+            SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, highlighted(i), showName = false, shared = i in timeline.shared, onClick = { seekTo(l.start, i) }, onLongClick = { lineAction = m.lines[i] })
         }
         else Box(Modifier.weight(1f).fillMaxWidth()) {
             if (lines.isEmpty()) Text(stringResource(if (m.status == MeetingStatus.COMPLETE) R.string.detail_no_speech else R.string.detail_no_text), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -349,21 +361,30 @@ fun DetailScreen(app: MeetingApp, id: String, summaryTab: Boolean, focusLine: In
                 items(timeline.order, key = { it }) { i ->
                     val l = lines[i]
                     val marks = if (searching) hits.firstOrNull { it.line == i }?.ranges.orEmpty() else emptyList()
-                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, i == current && playing, showName = true,
+                    SavedLineRow(l, m.speakers.firstOrNull { it.id == l.speakerId }, highlighted(i), showName = true,
                         marks = marks, focused = searching && hit?.line == i,
                         shared = i in timeline.shared, onClick = { seekTo(l.start, i) }, onLongClick = { lineAction = m.lines[i] })
                 }
             }
         }
         if (player != null) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.FilledIconButton({ stopAt = null; if (playing) { player.pause(); playing = false } else { player.start(); playing = true } }) {
+            androidx.compose.material3.FilledIconButton({
+                stopAt = null
+                playing = !playing
+                if (!seeking) {
+                    if (playing) {
+                        if (player.currentPosition >= player.duration) selected = null
+                        player.start()
+                    } else player.pause()
+                }
+            }) {
                 Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(if (playing) R.string.detail_pause else R.string.detail_play))
             }
             Slider(position, { position = it; dragging = true }, Modifier.weight(1f).padding(horizontal = 4.dp),
                 valueRange = 0f..(player.duration / 1000f).coerceAtLeast(1f),
                 onValueChangeFinished = { dragging = false; seekTo(position.toDouble(), null) })
             Text(MeetingReducer.clock(position.toDouble()) + " / " + MeetingReducer.clock(player.duration / 1000.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({ speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; runCatching { player.playbackParams = player.playbackParams.setSpeed(speed); if (!playing) player.pause() } }) { Text("${speed}x".replace(".0x", "x")) }
+            TextButton({ speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; runCatching { player.playbackParams = player.playbackParams.setSpeed(speed); if (!playing || seeking) player.pause() } }) { Text("${speed}x".replace(".0x", "x")) }
         } else when (audioState) {
             AudioState.LOADING -> Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
