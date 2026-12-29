@@ -73,12 +73,12 @@
     <string name="live_skip_wait">Don\'t wait, save now</string>
     <string name="import_retranscribe">Transcribe again</string>
     <string name="import_title">Import recording</string>
-    <string name="import_duration">Duration %1$s · Transcription takes about %2$s</string>
-    <string name="import_duration_unknown">Duration unknown. You can still import; transcription takes as long as the recording</string>
+    <string name="import_duration">Duration %1$s</string>
+    <string name="import_duration_unknown">Duration unknown</string>
     <string name="import_reading_duration">Reading duration…</string>
     <string name="import_meeting_name">Meeting name</string>
     <string name="import_too_long">This service transcribes up to 3 hours at a time. Split the recording before importing.</string>
-    <string name="import_realtime_hint">Transcription runs at the recording\'s original speed. You can lock the screen or switch apps, and you\'ll be notified when it\'s done.</string>
+    <string name="import_file_hint">Upload the recording for transcription. You can check its status in notifications.</string>
     <string name="import_summarize">Generate summary after transcription</string>
     <string name="import_no_model">No LLM set up yet</string>
     <string name="import_model_hint">Meeting text will be sent to the selected LLM</string>
@@ -89,9 +89,6 @@
     <string name="import_summary_template">Summary template</string>
     <string name="import_default_title">Imported recording</string>
     <string name="import_finishing">Finalizing</string>
-    <string name="import_finishing_hint">Transcription done. Waiting for the last few sentences</string>
-    <string name="import_less_than_minute">Less than 1 min left · You can lock the screen or switch apps</string>
-    <string name="import_minutes_left">About %1$d min left · You can lock the screen or switch apps</string>
     <string name="import_step_transcribe">Transcribe recording</string>
     <string name="import_step_done">Done</string>
     <string name="import_summary_detail">Template “%1$s”. Track progress on the details page after saving</string>
@@ -102,7 +99,7 @@
     <string name="import_recent_only">Showing the last 4 sentences. See all on the details page when done</string>
     <string name="import_stop">Stop import</string>
     <string name="import_stop_title">Stop import?</string>
-    <string name="import_stop_text">The transcribed part will be saved, and this meeting will be marked as incomplete. You can transcribe it again from the details page.</string>
+    <string name="import_stop_text">Request cancellation and keep the recording. If the task has finished, its transcript will be saved.</string>
     <string name="import_leave_text">It can keep going in the background, with progress in the notification. Tap the notification when it\'s done to come back.</string>
     <string name="import_stay">Stay here</string>
     <string name="import_reconnecting">Network lost. Reconnecting; transcription resumes where it left off</string>
@@ -132,7 +129,6 @@
     <string name="service_recording">Recording meeting</string>
     <string name="service_recording_time">Recording meeting %1$s</string>
     <string name="service_finishing">Finalizing last sentences</string>
-    <string name="service_importing">Importing %1$s / %2$s</string>
     <string name="service_end">End</string>
     <string name="service_channel_pen">AI PEN recorder</string>
     <string name="service_pen_paused">AI PEN recording paused</string>
@@ -141,7 +137,7 @@
     <string name="service_pen_downloading">Retrieving recording from AI PEN %1$d%%</string>
     <string name="service_pen_waiting">Waiting to retrieve recording from AI PEN</string>
     <string name="service_mic_busy">The microphone is in use by another app. Close it and try again</string>
-    <string name="service_too_long">The recording is longer than 4 hours. Trim it before importing</string>
+    <string name="service_too_long">Split recordings longer than 3 hours before importing.</string>
     <string name="service_too_short">The recording is too short (under 1 second). Try another file</string>
     <string name="service_unreadable">Can\'t read this file. Try another one</string>
     <string name="service_start_failed">Couldn\'t start recording. Please try again</string>
@@ -153,4 +149,11 @@
         <item quantity="one">Transcript · %1$d sentence</item>
         <item quantity="other">Transcript · %1$d sentences</item>
     </plurals>
+    <string name="import_uploading">Uploading recording</string>
+    <string name="import_queued">Waiting in queue</string>
+    <string name="import_processing">Transcribing recording</string>
+    <string name="import_retrying">Retrying connection</string>
+    <string name="import_cancelling">Waiting for cancellation</string>
+    <string name="import_network_error">Connection lost. Your recording and task details were saved.</string>
+    <string name="import_task_error">Transcription could not finish. Your recording was saved.</string>
 </resources>

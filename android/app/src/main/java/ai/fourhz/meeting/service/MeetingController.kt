@@ -16,6 +16,9 @@ import ai.fourhz.meeting.data.Voiceprints
 import ai.fourhz.meeting.stream.MeetingReducer
 import ai.fourhz.meeting.stream.MeetingSnapshot
 import ai.fourhz.meeting.data.StreamEndpoint
+import ai.fourhz.meeting.stream.ImportStage
+import ai.fourhz.meeting.stream.RecordingFailure
+import ai.fourhz.meeting.stream.RecordingTask
 import ai.fourhz.meeting.stream.StreamClient
 import ai.fourhz.meeting.stream.StreamFailure
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +59,7 @@ data class LiveState(
     val inputNotice: String? = null,
     /** 这场结束后要生成的总结（模板名），导入进度页的步骤用；null 表示不总结。 */
     val summaryPlan: String? = null,
+    val importStage: ImportStage = ImportStage.PREPARING,
 )
 
 /**
@@ -77,7 +81,7 @@ object MeetingController {
     @Volatile var preparing = false
         private set
     /** 服务收下这一场、线程还没跑起来时就算「准备中」，避免背贴同步在这几毫秒里误判。 */
-    fun accepting() { preparing = true }
+    fun accepting() { stopRequested = false; preparing = true }
 
     fun requestStop() { stopRequested = true }
     fun skipWaiting() { skipWait = true }
@@ -126,12 +130,17 @@ object MeetingController {
     /** 返回保存好的会议 id；调用方处理完（如启动总结）后调 [publishSaved] 让界面跳到详情。 */
     /** [startedAt]：会议实际开始的时刻（背贴录音取回后导入时是背贴开始录音的时刻），默认现在。 */
     fun run(settings: Settings, store: MeetingStore, imported: Boolean, title: String, summaryPlan: String?, startedAt: Long? = null, openSource: () -> AudioSource): String {
-        stopRequested = false; skipWait = false
+        skipWait = false
         reducer = MeetingReducer(settings.readySeconds, realtime = settings.realtime)
         val id = UUID.randomUUID().toString()
         val createdAt = startedAt ?: System.currentTimeMillis()
         preparing = true
+        if (imported) publish { LiveState(Phase.LIVE, id, true, title, summaryPlan = summaryPlan) }
         val source = try { openSource() } finally { preparing = false }
+        if (imported && (source.totalSeconds ?: 0.0) > 10800) {
+            source.close()
+            throw IllegalArgumentException("too long")
+        }
         val selected = if (settings.supportsVoices && settings.configured) settings.voiceSelection else emptyMap()
         publish { LiveState(Phase.LIVE, id, imported, title, 0.0, source.totalSeconds, if (settings.configured) Transcribing.CONNECTING else Transcribing.AUDIO_ONLY, summaryPlan = summaryPlan) }
         (source as? ai.fourhz.meeting.audio.MicSource)?.let { m ->
@@ -149,7 +158,7 @@ object MeetingController {
                 else current
             }
         }
-        val stream = if (!settings.configured) null else StreamClient(settings.streamUrl, settings.apiKey,
+        val stream = if (imported || !settings.configured) null else StreamClient(settings.streamUrl, settings.apiKey,
             onEvent = { text ->
                 val event = JSONObject(text)
                 val changed = synchronized(reducer) { reducer.receive(event) }
@@ -197,45 +206,53 @@ object MeetingController {
         var frames = 0L
         val started = System.nanoTime()
         var paused = 0L
-        var sourceEnded = false
         recordingFile = store.pcm(id)
-        FileOutputStream(store.pcm(id)).use { pcm ->
-            while (!stopRequested) {
-                val n = source.read(frame)
-                if (n <= 0) { sourceEnded = true; break }
-                pcm.write(frame, 0, n); pcm.flush()
-                frames++
-                if (stream != null) {
-                    val copy = frame.copyOf(n)
-                    if (audioAllowed.get()) {
-                        while (pending.isNotEmpty()) stream.sendAudio(pending.removeFirst())
-                        stream.sendAudio(copy)
-                        if (stream.stalled && _state.value.transcribing != Transcribing.PAUSED_NETWORK) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
-                    } else {
-                        // 丢最旧的而不是最新的：发出去的音频保持连续，和录音文件只差一个固定的开头
-                        if (pending.size >= 20) { pending.removeFirst(); audioOffset += 0.1 }
-                        pending.addLast(copy)
+        try {
+            FileOutputStream(store.pcm(id)).buffered().use { pcm ->
+                while (imported || !stopRequested) {
+                    val n = source.read(frame)
+                    if (n <= 0) break
+                    pcm.write(frame, 0, n)
+                    if (!imported) pcm.flush()
+                    frames++
+                    if (stream != null) {
+                        val copy = frame.copyOf(n)
+                        if (audioAllowed.get()) {
+                            while (pending.isNotEmpty()) stream.sendAudio(pending.removeFirst())
+                            stream.sendAudio(copy)
+                            if (stream.stalled && _state.value.transcribing != Transcribing.PAUSED_NETWORK) publish { it.copy(transcribing = Transcribing.PAUSED_NETWORK) }
+                        } else {
+                            // 丢最旧的而不是最新的：发出去的音频保持连续，和录音文件只差一个固定的开头
+                            if (pending.size >= 20) { pending.removeFirst(); audioOffset += 0.1 }
+                            pending.addLast(copy)
+                        }
                     }
-                }
-                if (frames % 2 == 0L) publish { it.copy(elapsed = frames * 0.1) }
-                // 导入的文件按原速推：服务端按实时处理。麦克风本身就是实时的。
-                if (source.totalSeconds != null) {
-                    // 断线重连期间先不读文件，接回后从这里接着推（不把整段文件攒在内存里）
-                    if (stream?.reconnecting == true) {
-                        while (stream.reconnecting && !stopRequested) Thread.sleep(200)
-                        paused = System.nanoTime() - (started + frames * 100_000_000L)
+                    if (!imported && frames % 2 == 0L) publish { it.copy(elapsed = frames * 0.1) }
+                    // 调试时用文件模拟麦克风，按录音原速发送。
+                    if (!imported && source.totalSeconds != null) {
+                        // 断线重连期间先不读文件，接回后从这里接着推（不把整段文件攒在内存里）
+                        if (stream?.reconnecting == true) {
+                            while (stream.reconnecting && !stopRequested) Thread.sleep(200)
+                            paused = System.nanoTime() - (started + frames * 100_000_000L)
+                        }
+                        val due = started + paused.coerceAtLeast(0) + frames * 100_000_000L
+                        val wait = due - System.nanoTime()
+                        if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
                     }
-                    val due = started + paused.coerceAtLeast(0) + frames * 100_000_000L
-                    val wait = due - System.nanoTime()
-                    if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
                 }
             }
+        } finally {
+            mic = null
+            recordingFile = null
+            source.close()
         }
-        mic = null
-        recordingFile = null
-        source.close()
-        publish { it.copy(phase = Phase.FINISHING, elapsed = frames * 0.1) }
         val duration = store.finishAudio(id)
+        if (imported) {
+            val meeting = Meeting(id, title.ifBlank { MeetingStore.defaultTitle(createdAt) }, createdAt, duration,
+                MeetingStatus.INCOMPLETE, IncompleteReason.INTERRUPTED, true, emptyList(), emptyList())
+            return finishImport(settings, store, meeting, matcher)
+        }
+        publish { it.copy(phase = Phase.FINISHING, elapsed = frames * 0.1) }
 
         // 收尾：发 stop，等 profiles 和 done，最多 180 秒；15 秒后允许「不等了」。
         var waited = false
@@ -260,7 +277,6 @@ object MeetingController {
             !audioAllowed.get() -> MeetingStatus.AUDIO_ONLY to IncompleteReason.NOT_CONNECTED
             stream?.stalled == true -> MeetingStatus.INCOMPLETE to IncompleteReason.NETWORK
             snap.gatewayClosed || failure.get() != null -> MeetingStatus.INCOMPLETE to IncompleteReason.SERVICE
-            imported && !sourceEnded -> MeetingStatus.INCOMPLETE to IncompleteReason.STOPPED_IMPORT
             !waited -> MeetingStatus.INCOMPLETE to IncompleteReason.NOT_WAITED
             else -> MeetingStatus.COMPLETE to null
         }
@@ -272,6 +288,42 @@ object MeetingController {
                 .put("enrollments", JSONObject(reducer.enrollments.mapValues { JSONObject().put("version", it.value.version).put("speech", it.value.speech).put("audio", it.value.audioBase64) }))
             java.io.File(dir, "speakers.json").writeText(raw.toString())
         }
+        saved = LiveState(savedId = id)
+        return id
+    }
+
+    private fun finishImport(settings: Settings, store: MeetingStore, draft: Meeting, matcher: VoiceMatcher?): String {
+        val id = draft.id
+        val audio = store.audio(id)
+        store.save(draft)
+        val task = RecordingTask(settings.streamUrl, settings.apiKey, audio, { stopRequested }, { stage ->
+            publish { it.copy(importStage = stage) }
+        })
+        val result = try {
+            if (stopRequested) throw RecordingFailure(RecordingTask.CANCELLED)
+            if (!settings.configured) throw RecordingFailure(401)
+            task.run()
+        } catch (error: Exception) {
+            val reason = when ((error as? RecordingFailure)?.status) {
+                RecordingTask.CANCELLED -> IncompleteReason.STOPPED_IMPORT
+                401, 403 -> IncompleteReason.NOT_CONNECTED
+                null -> if (error is java.io.IOException) IncompleteReason.NETWORK else IncompleteReason.SERVICE
+                else -> IncompleteReason.SERVICE
+            }
+            store.save(draft.copy(reason = reason))
+            saved = LiveState(savedId = id)
+            return id
+        }
+        publish { it.copy(phase = Phase.FINISHING, importStage = ImportStage.SAVING) }
+        val snap = result.snapshot
+        result.references.forEach { (speaker, sample) -> matcher?.offer(speaker, sample) }
+        matcher?.finish(audio, snap, false)
+        val names = _state.value.matchedNames
+        val speakers = snap.speakers.map { SavedSpeaker(it.id, it.label, names[it.id] ?: it.displayName()) }
+        store.save(draft.copy(status = MeetingStatus.COMPLETE, reason = null, speakers = speakers, lines = snap.lines.map { saved(it, 0.0) }))
+        val refs = JSONObject(result.references.mapValues { JSONObject().put("audio", it.value) })
+        task.completed()
+        runCatching { java.io.File(store.dir(id), "speakers.json").writeText(JSONObject().put("enrollments", refs).toString()) }
         saved = LiveState(savedId = id)
         return id
     }

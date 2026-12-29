@@ -5,6 +5,7 @@ import ai.fourhz.meeting.MeetingApp
 import ai.fourhz.meeting.R
 import ai.fourhz.meeting.audio.FileSource
 import ai.fourhz.meeting.audio.MicSource
+import ai.fourhz.meeting.stream.ImportStage
 import ai.fourhz.meeting.stream.MeetingReducer
 import android.app.Notification
 import android.app.NotificationChannel
@@ -76,10 +77,10 @@ class MeetingService : Service() {
                 if (s.phase == Phase.IDLE) return@collect
                 val text = when {
                     s.phase == Phase.FINISHING -> getString(R.string.service_finishing)
-                    s.imported -> getString(R.string.service_importing, MeetingReducer.clock(s.elapsed), MeetingReducer.clock(s.total ?: 0.0))
+                    s.imported -> getString(s.importStage.label())
                     else -> getString(R.string.service_recording_time, MeetingReducer.clock(s.elapsed))
                 }
-                val total = s.total?.toInt() ?: 0
+                val total = if (s.imported) 0 else s.total?.toInt() ?: 0
                 // 状态每秒会发布多次，只在通知内容变化时更新，避免超过系统每秒 5 次的上限被丢弃
                 val shown = Triple(text, s.elapsed.toInt(), total)
                 if (shown == lastShown) return@collect
@@ -135,4 +136,15 @@ class MeetingService : Service() {
                 .apply { if (startedAt != null) putExtra(EXTRA_STARTED, startedAt) })
         fun stop(context: Context) = context.startService(Intent(context, MeetingService::class.java).setAction(ACTION_STOP))
     }
+}
+
+
+internal fun ImportStage.label() = when (this) {
+    ImportStage.PREPARING -> R.string.service_preparing_import
+    ImportStage.UPLOADING -> R.string.import_uploading
+    ImportStage.QUEUED -> R.string.import_queued
+    ImportStage.RUNNING -> R.string.import_processing
+    ImportStage.RETRYING -> R.string.import_retrying
+    ImportStage.CANCELLING -> R.string.import_cancelling
+    ImportStage.SAVING -> R.string.service_finishing
 }

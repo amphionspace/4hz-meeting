@@ -114,8 +114,8 @@ import java.util.Locale
 private fun reasonText(m: Meeting): String? = when (m.status) {
     MeetingStatus.COMPLETE -> null
     else -> when (m.reason) {
-        IncompleteReason.NETWORK -> tr(R.string.detail_reason_network)
-        IncompleteReason.SERVICE -> tr(R.string.detail_reason_service)
+        IncompleteReason.NETWORK -> tr(if (m.imported) R.string.import_network_error else R.string.detail_reason_network)
+        IncompleteReason.SERVICE -> tr(if (m.imported) R.string.import_task_error else R.string.detail_reason_service)
         IncompleteReason.NOT_WAITED -> tr(R.string.detail_reason_not_waited)
         IncompleteReason.STOPPED_IMPORT -> tr(R.string.detail_reason_stopped_import)
         IncompleteReason.INTERRUPTED -> tr(R.string.detail_reason_interrupted)

@@ -73,12 +73,12 @@
     <string name="live_skip_wait">不等了，先保存</string>
     <string name="import_retranscribe">重新转写</string>
     <string name="import_title">导入录音</string>
-    <string name="import_duration">时长 %1$s · 转写约需 %2$s</string>
-    <string name="import_duration_unknown">时长未知，仍可导入；转写用时和录音一样长</string>
+    <string name="import_duration">时长 %1$s</string>
+    <string name="import_duration_unknown">时长未知</string>
     <string name="import_reading_duration">正在读取时长…</string>
     <string name="import_meeting_name">会议名称</string>
     <string name="import_too_long">当前服务单次最多转写 3 小时，请分段后导入。</string>
-    <string name="import_realtime_hint">转写按录音原速进行，期间可以锁屏或切到其他应用，完成后会通知你。</string>
+    <string name="import_file_hint">录音上传后由云端转写，可以在通知栏查看状态。</string>
     <string name="import_summarize">转写完成后生成总结</string>
     <string name="import_no_model">还没有配置大模型</string>
     <string name="import_model_hint">会议文字会发给所选的大模型</string>
@@ -89,9 +89,6 @@
     <string name="import_summary_template">总结模板</string>
     <string name="import_default_title">导入的录音</string>
     <string name="import_finishing">整理中</string>
-    <string name="import_finishing_hint">录音已转写完，正在等最后几句的结果</string>
-    <string name="import_less_than_minute">预计还要不到 1 分钟 · 可以锁屏或切到后台</string>
-    <string name="import_minutes_left">预计还要约 %1$d 分钟 · 可以锁屏或切到后台</string>
     <string name="import_step_transcribe">转写录音</string>
     <string name="import_step_done">已完成</string>
     <string name="import_summary_detail">模板「%1$s」，保存后在详情页查看进度</string>
@@ -102,7 +99,7 @@
     <string name="import_recent_only">只显示最近 4 句，完成后在详情页查看全部</string>
     <string name="import_stop">停止导入</string>
     <string name="import_stop_title">停止导入？</string>
-    <string name="import_stop_text">已转写的部分会保存，这场会标为「转写不完整」，之后可以在详情页重新转写。</string>
+    <string name="import_stop_text">将请求取消任务并保留录音。如果任务已经完成，会保存转写结果。</string>
     <string name="import_leave_text">可以退到后台继续，通知栏能看到进度。完成后点通知回来查看。</string>
     <string name="import_stay">留在这里</string>
     <string name="import_reconnecting">网络断了，正在重新连接；连上后从断开处接着转写</string>
@@ -132,7 +129,6 @@
     <string name="service_recording">会议录音中</string>
     <string name="service_recording_time">会议录音中 %1$s</string>
     <string name="service_finishing">正在整理最后几句</string>
-    <string name="service_importing">导入转写中 %1$s / %2$s</string>
     <string name="service_end">结束</string>
     <string name="service_channel_pen">录音背贴</string>
     <string name="service_pen_paused">背贴录音已暂停</string>
@@ -141,7 +137,7 @@
     <string name="service_pen_downloading">正在从背贴取回录音 %1$d%%</string>
     <string name="service_pen_waiting">等待从背贴取回录音</string>
     <string name="service_mic_busy">麦克风正被其他应用使用，关掉它再试一次</string>
-    <string name="service_too_long">录音超过 4 小时，请先剪短再导入</string>
+    <string name="service_too_long">录音超过 3 小时，请先分段再导入。</string>
     <string name="service_too_short">录音太短（不到 1 秒），换一个文件试试</string>
     <string name="service_unreadable">这个文件读不出来，换一个试试</string>
     <string name="service_start_failed">没能开始录音，请再试一次</string>
@@ -151,4 +147,11 @@
     <plurals name="import_transcript_count">
         <item quantity="other">转写内容 · %1$d 句</item>
     </plurals>
+    <string name="import_uploading">正在上传录音</string>
+    <string name="import_queued">正在排队</string>
+    <string name="import_processing">云端转写中</string>
+    <string name="import_retrying">正在重试连接</string>
+    <string name="import_cancelling">正在确认取消结果</string>
+    <string name="import_network_error">连接中断，已保留录音和任务信息。</string>
+    <string name="import_task_error">未能完成文件转写，已保留录音。</string>
 </resources>
