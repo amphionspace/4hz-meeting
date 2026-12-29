@@ -7,7 +7,6 @@ struct GlobalAccountView: View {
     @Binding var working: Bool
     @Binding var job: Task<Void, Never>?
     let done: () -> Void
-    let manual: () -> Void
     @State private var session: PortalSession?
     @State private var register = true
     @State private var email = ""
@@ -15,7 +14,7 @@ struct GlobalAccountView: View {
     @State private var code = ""
     @State private var sent = false
     @State private var error: String?
-    @State private var balance: String?
+    @State private var setup: MeetingSetup?
     @State private var connected = false
     @State private var initialized = false
 
@@ -24,10 +23,28 @@ struct GlobalAccountView: View {
 
     var body: some View {
         Group {
-            if let session { account(session) } else { credentials }
-            if working { ProgressView().frame(maxWidth: .infinity) }
-            if let error { Banner(kind: .error, text: error) }
-            Button("使用已有 API Key", action: manual)
+            if let session {
+                Form {
+                    account(session)
+                    feedback
+                }
+                .navigationTitle("4Hz 账号")
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        credentials
+                        feedback
+                    }
+                    .padding(.horizontal, 24).padding(.vertical, 28)
+                    .frame(maxWidth: 480)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .navigationBarTitleDisplayMode(.inline)
+                .background(Color.white.ignoresSafeArea())
+                .tint(.black)
+                .environment(\.colorScheme, .light)
+            }
         }
         .disabled(working)
         .onAppear {
@@ -40,66 +57,89 @@ struct GlobalAccountView: View {
         .onChange(of: phase) { if phase == .active { refresh() } }
     }
 
+    @ViewBuilder private var feedback: some View {
+        if working { ProgressView().frame(maxWidth: .infinity) }
+        if let error { Banner(kind: .error, text: error) }
+    }
+
     @ViewBuilder private var credentials: some View {
-        Section {
-            Picker(selection: $register) {
-                Text("注册").tag(true)
-                Text("登录").tag(false)
-            } label: { Text(verbatim: "FourHz") }
-                .pickerStyle(.segmented)
-                .onChange(of: register) { password = ""; code = ""; sent = false; error = nil }
-            TextField("邮箱", text: $email)
-                .keyboardType(.emailAddress).textContentType(.emailAddress)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: email) { sent = false; code = ""; error = nil }
-            if register {
-                HStack {
-                    TextField("邮箱验证码", text: $code).textContentType(.oneTimeCode).keyboardType(.numberPad)
-                    Button("发送验证码") {
-                        run {
-                            sent = false
-                            try await GlobalPortal.sendCode(address)
-                            sent = true
-                        }
-                    }.buttonStyle(.borderless).disabled(!valid)
-                }
-                if sent { Text("验证码已发送，请查收邮件。").font(.footnote) }
+        Text(register ? "创建账号" : "欢迎回来").font(.title.bold())
+        Text("使用邮箱登录 4Hz，开启会议转写。")
+            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 18)
+        TextField("邮箱", text: $email)
+            .keyboardType(.emailAddress).textContentType(.emailAddress)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .onChange(of: email) { sent = false; code = ""; error = nil }
+            .accountField()
+        if register {
+            HStack {
+                TextField("邮箱验证码", text: $code).textContentType(.oneTimeCode).keyboardType(.numberPad)
+                    .accountField()
+                Button("发送验证码") {
+                    run {
+                        sent = false
+                        try await GlobalPortal.sendCode(address)
+                        sent = true
+                    }
+                }.font(.subheadline.weight(.medium)).disabled(!valid).frame(minHeight: 44)
             }
-            SecureField("密码", text: $password).textContentType(register ? .newPassword : .password)
-        } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                if register { Text("6–32 位，包含英文字母和数字，不能有空格") }
-                Text("连接时会自动创建或复用此账号的会议 API Key。")
+            if sent { Text("验证码已发送，请查收邮件。").font(.footnote) }
+        }
+        SecureField("密码", text: $password).textContentType(register ? .newPassword : .password)
+            .accountField()
+        if register {
+            Text("6–32 位，包含英文字母和数字，不能有空格")
+                .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        let validForm = valid && !password.isEmpty && (!register || !code.isEmpty)
+        Button {
+            run {
+                let signed = try await GlobalPortal.authenticate(email: address, password: password,
+                                                                code: register ? code.trimmingCharacters(in: .whitespaces) : nil)
+                password = ""
+                code = ""
+                try settings.saveGlobalSession(signed)
+                connected = false
+                session = signed
+                try await connect(signed)
             }
+        } label: {
+            Text(register ? "注册" : "登录").font(.headline).frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(.white).background(validForm ? Color.black : Color.gray, in: Capsule())
         }
-        Section {
-            Button(register ? "注册并连接" : "登录并连接") {
-                run {
-                    let signed = try await GlobalPortal.authenticate(email: address, password: password,
-                                                                    code: register ? code.trimmingCharacters(in: .whitespaces) : nil)
-                    password = ""
-                    code = ""
-                    try settings.saveGlobalSession(signed)
-                    connected = false
-                    session = signed
-                    balance = try await GlobalPortal.balance(signed)
-                    try await connect(signed)
-                }
-            }.disabled(!valid || password.isEmpty || (register && code.isEmpty))
+        .disabled(!validForm)
+        Button(register ? "已有账号？登录" : "还没有账号？注册") {
+            register.toggle()
+            password = ""
+            sent = false
+            code = ""
+            error = nil
         }
+        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
     }
 
     @ViewBuilder private func account(_ account: PortalSession) -> some View {
         Section {
             Text(account.email)
-            LabeledContent("可用余额", value: balance ?? "—")
-            Button("刷新余额", action: refresh)
-            Button("前往网页兑换代金券") {
-                openURL(GlobalPortal.vouchers) { ok in
-                    if !ok { error = String(localized: "无法打开网页，请检查浏览器设置。") }
+            LabeledContent("可用余额", value: setup?.balance ?? "—")
+            Button("刷新", action: refresh)
+            if let setup {
+                switch setup.state {
+                case "available":
+                    Button("领取免费优惠") {
+                        run {
+                            let url = try await GlobalPortal.claimURL(account, keyID: setup.id)
+                            openURL(url) { ok in
+                                if !ok { error = String(localized: "无法打开网页，请检查浏览器设置。") }
+                            }
+                        }
+                    }
+                case "claimed": LabeledContent("已领取", value: setup.name)
+                case "conflict": Text("当前已绑定其他优惠。")
+                default: EmptyView()
                 }
             }
-        } footer: { Text("请在浏览器用同一邮箱登录，选择「兑换代金券」。返回后自动刷新余额。") }
+        }
         Section {
             if connected {
                 Button("完成", action: done)
@@ -110,7 +150,7 @@ struct GlobalAccountView: View {
                 run {
                     try settings.signOutGlobal()
                     session = nil
-                    balance = nil
+                    setup = nil
                     register = false
                     connected = false
                 }
@@ -119,15 +159,14 @@ struct GlobalAccountView: View {
     }
 
     private func connect(_ account: PortalSession) async throws {
-        var key = settings.pendingGlobalKey
-        if key.isEmpty {
-            key = try await GlobalPortal.meetingKey(account)
-            try settings.savePendingKey(key)
-        }
+        let result = try await GlobalPortal.bootstrap(account)
+        setup = result
+        let key = result.key
+        if connected && settings.apiKey == key { return }
+        connected = false
         let url = settings.urlOf(.global)
         let failure = await StreamClient.probe(url: url, key: key)
         try Task.checkCancellation()
-        if failure == .unauthorized { try settings.savePendingKey("") }
         guard failure == nil else { throw PortalFailure.probe }
         guard settings.saveConnection(region: .global, url: url, key: key, managed: true) else { throw PortalFailure.save }
         connected = true
@@ -136,8 +175,7 @@ struct GlobalAccountView: View {
     private func refresh() {
         guard let account = session else { return }
         run {
-            balance = nil
-            balance = try await GlobalPortal.balance(account)
+            try await connect(account)
         }
     }
 
@@ -154,11 +192,19 @@ struct GlobalAccountView: View {
                 if failure == .expired {
                     email = session?.email ?? ""
                     session = nil
-                    balance = nil
+                    setup = nil
                     register = false
                 }
+                if failure == .conflict { register = false }
                 self.error = failure.message
             }
         }
+    }
+}
+
+private extension View {
+    func accountField() -> some View {
+        padding(.horizontal, 16).frame(minHeight: 56)
+            .background(Color(white: 0.96), in: RoundedRectangle(cornerRadius: 16))
     }
 }

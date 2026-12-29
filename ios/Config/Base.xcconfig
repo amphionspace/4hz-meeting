@@ -2,8 +2,8 @@
 MEETING_VERSION = 0.6.1
 MEETING_BUILD = 3
 
-// 转写服务环境：production（默认）、preview、test。命令行可覆盖：xcodebuild MEETING_HOST=solution.preview.fourhz.cn
-MEETING_HOST = solution.fourhz.cn
+// 联调需同时指定 MEETING_HOST=solution.test.fourhz.cn 和独立的 .cntest Bundle ID。
+MEETING_HOST = solution.fourhz.ai
 
 // 签名团队写在不进仓库的 Signing.xcconfig 里（参考 Signing.xcconfig.example）。
 #include? "Signing.xcconfig"

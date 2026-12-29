@@ -10,15 +10,16 @@ enum StreamEndpoint {
         "wss://solution.fourhz.ai\(path)": "https://api.fourhz.ai/v1/",
     ]
     static let production = "wss://solution.fourhz.cn\(path)"
-    /// 海外正式服务；只有正式环境的构建提供（预览、测试环境没有海外版）。
-    static let global = "wss://solution.fourhz.ai\(path)"
-
-    static var globalDefault: String? { buildDefault == production ? global : nil }
-
-    static var buildDefault: String {
-        let value = Bundle.main.object(forInfoDictionaryKey: "MeetingStreamURL") as? String ?? ""
-        return value.hasPrefix("wss://") && !value.contains("$(") ? value : production
-    }
+    static let domain: String = {
+        #if DEBUG
+        if Bundle.main.bundleIdentifier?.hasSuffix(".cntest") == true,
+           Bundle.main.object(forInfoDictionaryKey: "MeetingStreamURL") as? String == "wss://solution.test.fourhz.cn\(path)" {
+            return "test.fourhz.cn"
+        }
+        #endif
+        return "fourhz.ai"
+    }()
+    static let global = "wss://solution.\(domain)\(path)"
 
     static func voiceRoot(_ streamUrl: String) -> String? { voiceRoots[streamUrl] }
 

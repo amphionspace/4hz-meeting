@@ -41,14 +41,15 @@ enum Keychain {
     @ObservationIgnored private let keyPrefix: String
 
     init(defaults: UserDefaults = .standard, keyPrefix: String = "",
-         cnDefault: String = StreamEndpoint.buildDefault, globalDefault: String? = StreamEndpoint.globalDefault, locale: Locale = .current) {
+         cnDefault: String = StreamEndpoint.production, globalDefault: String? = StreamEndpoint.global, locale: Locale = .current) {
         self.defaults = defaults
         self.keyPrefix = keyPrefix
         self.cnDefault = cnDefault
         self.globalDefault = globalDefault
         Self.migrateRegion(defaults, keyPrefix, cnDefault: cnDefault, globalDefault: globalDefault, locale: locale)
         let r = Region(rawValue: defaults.string(forKey: "region") ?? "") ?? .cn
-        let current = globalDefault == nil && r == .global ? Region.cn : r
+        // 旧地区仅参与迁移。上架版始终使用当前构建指定的海外账号空间。
+        let current = globalDefault == nil ? (r == .global ? Region.cn : r) : Region.global
         region = current
         customUrl = defaults.string(forKey: "custom_url") ?? ""
         keys = Dictionary(uniqueKeysWithValues: Region.allCases.map { ($0, Keychain.read(keyPrefix + "api_key_" + $0.rawValue)) })
@@ -103,14 +104,15 @@ enum Keychain {
 
     func saveGlobalSession(_ session: PortalSession) throws {
         let data = try JSONEncoder().encode(session)
-        if globalSession?.email != session.email { try signOutGlobal() }
+        if globalSession?.email != session.email {
+            try signOutGlobal()
+            if !keyOf(.global).isEmpty {
+                guard Keychain.write(keyPrefix + "api_key_global", "") else { throw PortalFailure.save }
+                keys[.global] = ""
+                voiceSelection = [:]
+            }
+        }
         guard Keychain.write(keyPrefix + "global_session", String(decoding: data, as: UTF8.self)) else { throw PortalFailure.save }
-    }
-
-    var pendingGlobalKey: String { Keychain.read(keyPrefix + "global_pending") }
-
-    func savePendingKey(_ key: String) throws {
-        guard Keychain.write(keyPrefix + "global_pending", key) else { throw PortalFailure.save }
     }
 
     func signOutGlobal() throws {
@@ -121,7 +123,7 @@ enum Keychain {
             if region == .global { voiceSelection = [:] }
             defaults.removeObject(forKey: "global_managed")
         }
-        try savePendingKey("")
+        Keychain.write(keyPrefix + "global_pending", "")
         guard Keychain.write(keyPrefix + "global_session", "") else { throw PortalFailure.save }
     }
     var configured: Bool { configured(region) }
@@ -229,10 +231,9 @@ enum Keychain {
     func reset() {
         for k in defaults.dictionaryRepresentation().keys { defaults.removeObject(forKey: k) }
         Keychain.deleteAll()
-        keys = [:]; customUrl = ""; region = .cn
+        keys = [:]; customUrl = ""; region = .global
         voiceSelection = [:]; models = []; customTemplates = []; hotwords = []
         summaryAuto = false; storedModelId = nil; nameRegisters = false
-        // 下次启动按系统语言重新选默认地区
         defaults.removeObject(forKey: "region")
     }
 }

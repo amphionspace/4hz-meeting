@@ -21,7 +21,7 @@ struct SettingsView: View {
                     HStack {
                         Label("连接转写服务", systemImage: "antenna.radiowaves.left.and.right")
                         Spacer()
-                        Text(settings.configured ? settings.region.name : String(localized: "未配置")).foregroundStyle(settings.configured ? Palette.ok : Palette.recordingInk)
+                        Text(verbatim: settings.globalSession?.email ?? (settings.configured ? settings.region.name : String(localized: "未配置"))).foregroundStyle(settings.configured ? Palette.ok : Palette.recordingInk)
                     }
                 }
                 NavigationLink { HotwordsView() } label: {

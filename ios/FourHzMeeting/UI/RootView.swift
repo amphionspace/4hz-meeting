@@ -42,6 +42,16 @@ struct RootView: View {
                             }
                         }
                 }
+                .onAppear {
+                    if path.isEmpty && !settings.configured && settings.globalSession != nil {
+                        path = [.connect]
+                    }
+                }
+                .onOpenURL { url in
+                    guard url.absoluteString == "fourhzmeeting://offer", live.phase == .idle,
+                          settings.globalSession != nil, path.last != .connect else { return }
+                    path.append(.connect)
+                }
                 #if DEBUG
                 .onAppear(perform: debugRoute)
                 #endif
@@ -71,7 +81,7 @@ struct RootView: View {
                              primaryButton: .default(Text("去系统设置")) { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) },
                              secondaryButton: .cancel(Text("取消")))
             case .needConnect:
-                return Alert(title: Text("先连接转写服务"), message: Text("填好转写服务的 API Key 才能出文字。也可以先只录音，之后在会议详情里重新转写。"),
+                return Alert(title: Text("先连接转写服务"), message: Text("登录后即可转写。也可以先录音，稍后在会议详情里转写。"),
                              primaryButton: .default(Text("去连接")) { path.append(.connect) },
                              secondaryButton: .default(Text("只录音")) { beginMic() })
             }
@@ -130,22 +140,50 @@ struct WelcomeView: View {
         String(localized: "注册声纹前请先取得本人同意。"),
     ]
 
+    @State private var privacy = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Spacer()
-            Image(systemName: "waveform.circle.fill").font(.system(size: 56)).foregroundStyle(Palette.brand)
-            Text("4Hz 会议").font(.largeTitle.weight(.semibold))
-            Text("按人记录发言，随时查找和回听原话。").font(.title3).foregroundStyle(Palette.muted)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("录音与隐私").font(.headline)
-                ForEach(lines, id: \.self) { Text(verbatim: "· " + $0).font(.subheadline).foregroundStyle(Palette.muted) }
+        VStack(spacing: 8) {
+            GeometryReader { space in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Image("WelcomeLogo").renderingMode(.original).resizable().frame(width: 160, height: 54)
+                            .accessibilityHidden(true)
+                        Text("欢迎使用 4Hz 会议").font(.system(size: 26, weight: .semibold))
+                            .padding(.top, 44)
+                        Text("按人记录发言，随时查找和回听原话。")
+                            .font(.subheadline).foregroundStyle(.secondary).lineSpacing(3)
+                            .frame(maxWidth: 310).padding(.top, 12)
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            Spacer()
-            Button(action: onContinue) { Text("继续").frame(maxWidth: .infinity).frame(minHeight: 44) }
-                .buttonStyle(.borderedProminent)
+            Button("录音与隐私") { privacy = true }
+                .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 44)
+            Button(action: onContinue) {
+                Text("使用邮箱继续").font(.headline).frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(.white).background(.black, in: Capsule())
+            }
         }
-        .padding(24)
-        .background(Palette.page)
+        .frame(maxWidth: 440)
+        .padding(.horizontal, 28).padding(.bottom, 16)
+        .environment(\.colorScheme, .light)
+        .background(Color.white.ignoresSafeArea())
+        .sheet(isPresented: $privacy) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(lines, id: \.self) { Text(verbatim: $0) }
+                    }.padding(24)
+                }
+                .navigationTitle("录音与隐私")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("完成") { privacy = false } }
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 }
 

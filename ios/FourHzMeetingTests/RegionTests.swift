@@ -33,12 +33,9 @@ final class RegionTests: XCTestCase {
         let account = PortalSession(email: "one@example.invalid", token: "test-session")
         try settings.saveGlobalSession(account)
         try settings.signOutGlobal()
-        XCTAssertEqual(settings.apiKey, "manual")
+        XCTAssertTrue(settings.apiKey.isEmpty)
         try settings.saveGlobalSession(account)
-        try settings.savePendingKey("pending")
-        XCTAssertEqual(make().pendingGlobalKey, "pending")
         settings.saveConnection(region: .global, url: global, key: "managed", managed: true)
-        XCTAssertTrue(settings.pendingGlobalKey.isEmpty)
         XCTAssertEqual(make().globalSession, account)
         try settings.saveGlobalSession(PortalSession(email: "two@example.invalid", token: "test-session-2"))
         XCTAssertTrue(settings.keyOf(.global).isEmpty)
@@ -47,36 +44,26 @@ final class RegionTests: XCTestCase {
         XCTAssertNil(make().globalSession)
     }
 
-    func testMeetingKeyCreationAndReuse() async throws {
-        var keys: [JSON] = [["key_name": "personal"]]
-        var creates = 0
-        func resolve() async throws -> String {
-            try await GlobalPortal.resolveKey { path, body in
-                if let body {
-                    XCTAssertEqual(body.str("key_name"), "4Hz Meeting")
-                    keys.append(["id": 9, "key_name": "4Hz Meeting", "has_secret": true])
-                    creates += 1
-                } else if path == "user/api-keys" {
-                    return ["keys": keys, "limit": 2]
-                } else {
-                    XCTAssertEqual(path, "user/api-keys/9/secret")
-                }
-                return ["raw_key": "fixture"]
-            }
-        }
-        let first = try await resolve()
-        let second = try await resolve()
-        XCTAssertEqual(first, "fixture")
-        XCTAssertEqual(first, second)
-        XCTAssertEqual(creates, 1)
+    func testMeetingSetupChecksIdentityAndKey() throws {
+        let session = PortalSession(email: "me@example.com", token: "fixture")
+        var data: JSON = ["email": session.email, "key_id": 7, "raw_key": "fixture", "currency": "USD",
+                          "balance": 0, "offer": ["state": "claimed", "name": "Welcome"]]
+        let setup = try GlobalPortal.parseSetup(data, session: session)
+        XCTAssertEqual(setup.state, "claimed")
+        XCTAssertEqual(setup.balance, "USD 0")
+        data["email"] = "other@example.com"
+        XCTAssertThrowsError(try GlobalPortal.parseSetup(data, session: session))
+        data["email"] = session.email
+        data["raw_key"] = ""
+        XCTAssertThrowsError(try GlobalPortal.parseSetup(data, session: session))
     }
 
-    func testFirstInstallPicksRegionFromLocale() {
-        XCTAssertEqual(make(locale: "zh_CN").region, .cn)
+    func testStoreUsesGlobalForEveryLocale() {
+        XCTAssertEqual(make(locale: "zh_CN").region, .global)
         defaults.removePersistentDomain(forName: suite)
         XCTAssertEqual(make(locale: "en_US").region, .global)
         defaults.removePersistentDomain(forName: suite)
-        XCTAssertEqual(make(locale: "en_CN").region, .cn)
+        XCTAssertEqual(make(locale: "en_CN").region, .global)
         defaults.removePersistentDomain(forName: suite)
         XCTAssertEqual(make(global: nil, locale: "en_US").region, .cn)
     }
@@ -95,7 +82,7 @@ final class RegionTests: XCTestCase {
         XCTAssertEqual(s.apiKey, "k-cn")
         XCTAssertEqual(s.voiceSelection, ["v1": "张三"])
         let again = make()
-        XCTAssertEqual(again.region, .cn)
+        XCTAssertEqual(again.region, .global)
         XCTAssertEqual(again.keyOf(.global), "k-global")
     }
 
@@ -125,9 +112,10 @@ final class RegionTests: XCTestCase {
         defaults.set(["v1": "张三"], forKey: "voice_selection")
         Keychain.write(prefix + "api_key", "old")
         let s = make(locale: "en_US")
-        XCTAssertEqual(s.region, .cn)
-        XCTAssertEqual(s.apiKey, "old")
-        XCTAssertEqual(s.voiceSelection, ["v1": "张三"])
+        XCTAssertEqual(s.region, .global)
+        XCTAssertTrue(s.apiKey.isEmpty)
+        XCTAssertEqual(s.keyOf(.cn), "old")
+        XCTAssertTrue(s.voiceSelection.isEmpty)
         XCTAssertNil(defaults.string(forKey: "stream_url"))
         XCTAssertEqual(Keychain.read(prefix + "api_key"), "")
     }
@@ -136,7 +124,7 @@ final class RegionTests: XCTestCase {
         defaults.set("wss://solution.preview.fourhz.cn/v1/multi-speaker-separation/realtime", forKey: "stream_url")
         Keychain.write(prefix + "api_key", "old")
         let s = make()
-        XCTAssertEqual(s.region, .cn)
+        XCTAssertEqual(s.region, .global)
         XCTAssertFalse(s.configured)
     }
 
@@ -146,9 +134,9 @@ final class RegionTests: XCTestCase {
         defaults.set(true, forKey: "stream_override")
         Keychain.write(prefix + "api_key", "old")
         let s = make()
-        XCTAssertEqual(s.region, .custom)
-        XCTAssertEqual(s.streamUrl, u)
-        XCTAssertEqual(s.apiKey, "old")
+        XCTAssertEqual(s.region, .global)
+        XCTAssertEqual(s.keyOf(.custom), "old")
+        XCTAssertTrue(s.apiKey.isEmpty)
     }
 
     func testBuildWithoutGlobalFallsBackToMainland() {
