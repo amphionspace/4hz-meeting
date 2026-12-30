@@ -37,7 +37,7 @@
     <string name="settings_language">语言</string>
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_privacy_hint">数据去向、清除本机数据</string>
-    <string name="settings_about_hint">版本、更新记录、源码</string>
+    <string name="settings_about_hint">版本与更新记录</string>
     <string name="settings_input_device">收音设备</string>
     <string name="settings_input_device_hint">录音笔、领夹麦等用 USB-C 连上后可以选</string>
     <string name="settings_keep_screen_on">录音时屏幕常亮</string>
@@ -67,9 +67,8 @@
     <string name="settings_update_hint">查看是否有新的正式版本</string>
     <string name="settings_update_new_version">新版本 %1$s</string>
     <string name="settings_changelog_hint">每个版本改了什么</string>
-    <string name="settings_source">源码</string>
     <string name="settings_license">开源许可</string>
-    <string name="settings_changelog_missing">这个安装包没有带更新记录，可以在源码仓库的 CHANGELOG.md 查看。</string>
+    <string name="settings_changelog_missing">此版本未提供更新记录。</string>
     <string name="llm_models_hint">会议总结使用这里的大模型。选官方服务商只要填 Key；中转站和自建服务填接口地址。Key 加密保存在这台手机上。</string>
     <string name="llm_models_empty">还没有添加大模型</string>
     <string name="llm_models_empty_hint">添加后可以生成会议总结</string>

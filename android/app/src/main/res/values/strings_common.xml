@@ -23,9 +23,8 @@
     <string name="connect_use_custom">Use self-hosted</string>
     <string name="connect_use_official">Use 4Hz service</string>
     <string name="connect_address">Service address</string>
-    <string name="connect_key_hint">Use an API key issued by the %1$s service. Keys for Mainland China and International are separate. The key is stored encrypted on this phone.</string>
+    <string name="connect_key_hint">Enter an API key for %1$s. Each region requires its own key. Contact your service provider to get one. The key is stored encrypted on this phone.</string>
     <string name="connect_key_hint_custom">Use an API key issued by this service. The key is stored encrypted on this phone.</string>
-    <string name="connect_get_key">No key? See how to get one</string>
     <string name="connect_busy">A meeting or import is in progress. Change the service after it ends.</string>
     <string name="connect_error_address">Enter a valid wss:// address</string>
     <string name="connect_error_save">Couldn\'t save the key. Unlock the phone and try again</string>

@@ -118,8 +118,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.resume
 
-const val SOURCE_URL = "https://github.com/amphionspace/4hz-meeting"
-
 @Composable
 fun WelcomeScreen(onContinue: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
@@ -205,8 +203,6 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
                 label = { Text("API Key") }, singleLine = true,
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, stringResource(if (show) R.string.action_hide else R.string.action_show)) } })
-            val context = LocalContext.current
-            if (region != Region.CUSTOM) TextButton({ context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(keyHelpUrl(context)))) }) { Text(stringResource(R.string.connect_get_key)) }
             if (busy) Text(stringResource(R.string.connect_busy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
@@ -241,11 +237,6 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
 
 fun regionName(r: Region) = when (r) { Region.CN -> R.string.region_cn; Region.GLOBAL -> R.string.region_global; Region.CUSTOM -> R.string.region_custom }
 private fun regionService(r: Region) = if (r == Region.GLOBAL) R.string.connect_service_global else R.string.connect_service_cn
-
-/** 获取 Key 的说明：按界面语言打开开源说明的对应章节。 */
-fun keyHelpUrl(context: android.content.Context) =
-    if (context.resources.configuration.locales[0].language == "zh") "$SOURCE_URL/blob/main/README.zh-CN.md#获取-api-key"
-    else "$SOURCE_URL#getting-an-api-key"
 
 /** 连一次服务：收到 ready 即成功并立刻断开（不推音频）。返回失败原因，成功为 null；15 秒没结果算连不上。 */
 suspend fun testConnection(url: String, key: String): StreamFailure? = withContext(Dispatchers.IO) {
