@@ -35,7 +35,6 @@ struct GlobalAccountView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         credentials
-                        feedback
                     }
                     .padding(.horizontal, 24).padding(.vertical, 28)
                     .frame(maxWidth: 480)
@@ -68,6 +67,7 @@ struct GlobalAccountView: View {
         Text(register ? "创建账号" : "欢迎回来").font(.title.bold())
         Text(register ? "用邮箱注册 4Hz 账号，开启会议转写。活动期间，符合条件的新用户可领取免费额度。" : "使用邮箱登录 4Hz，开启会议转写。")
             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 18)
+        feedback
         TextField("邮箱", text: $email)
             .keyboardType(.emailAddress).textContentType(.emailAddress)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -226,7 +226,12 @@ struct GlobalAccountView: View {
                     setup = nil
                     register = false
                 }
-                if failure == .conflict { register = false }
+                if failure == .conflict {
+                    register = false
+                    code = ""
+                    sent = false
+                    password = ""
+                }
                 self.error = failure.message
             }
         }

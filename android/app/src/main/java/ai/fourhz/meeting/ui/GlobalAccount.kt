@@ -65,6 +65,7 @@ internal fun ColumnScope.GlobalAccount(
                 }
                 if (e.messageId == R.string.account_conflict) {
                     register = false
+                    password = ""
                     code = ""
                     sent = false
                 }
@@ -100,6 +101,7 @@ internal fun ColumnScope.GlobalAccount(
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text(stringResource(if (register) R.string.account_signup_hint else R.string.account_auto), full, textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.height(8.dp))
         val fieldShape = RoundedCornerShape(16.dp)
         val fieldColors = TextFieldDefaults.colors(
@@ -222,5 +224,5 @@ internal fun ColumnScope.GlobalAccount(
         }
     }
     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    if (account != null) error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
 }

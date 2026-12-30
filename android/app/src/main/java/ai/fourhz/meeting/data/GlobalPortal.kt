@@ -32,7 +32,7 @@ object GlobalPortal {
             client.newCall(request.build()).execute().use { response ->
                 if (!response.isSuccessful) throw PortalFailure(when {
                     response.code == 429 -> R.string.account_limit
-                    response.code == 409 && path == "auth/register" -> R.string.account_conflict
+                    response.code == 409 && (path == "auth/send-code" || path == "auth/register") -> R.string.account_conflict
                     response.code == 401 && token != null -> R.string.account_expired
                     path == "meeting/delete" && response.code == 403 -> R.string.account_delete_password
                     path == "meeting/delete" && response.code == 409 -> R.string.account_delete_blocked

@@ -58,7 +58,7 @@ enum GlobalPortal {
         switch http.statusCode {
         case 200...299: break
         case 429: throw PortalFailure.limit
-        case 409 where path == "auth/register": throw PortalFailure.conflict
+        case 409 where path == "auth/send-code" || path == "auth/register": throw PortalFailure.conflict
         case 409 where path == "meeting/bootstrap": throw PortalFailure.key
         case 403 where path == "meeting/delete": throw PortalFailure.password
         case 409 where path == "meeting/delete": throw PortalFailure.linked
