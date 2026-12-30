@@ -93,6 +93,37 @@ class PrerecordedTest {
         assertEquals(listOf(1, 2), speakers.map { it.label })
     }
 
+    @Test fun removedOpeningActivityDoesNotClaimFirstLabel() {
+        val result = JSONObject("""{"speakers":[
+            {"speaker_id":"silent","transcripts":[]},
+            {"speaker_id":"late","transcripts":[
+              {"segment_id":"x","start":0,"end":1,"text":"会议马上开始","timing_basis":"speech_activity","enrollment_used":true,"final":true},
+              {"segment_id":"z","start":3,"end":4,"text":"收到","enrollment_used":true,"final":true}]},
+            {"speaker_id":"early","transcripts":[
+              {"segment_id":"y","start":0,"end":2,"text":"会议马上开始了","timing_basis":"speaker_presence","enrollment_used":true,"final":true}]}]}""")
+        val saved = prerecordedResult(result).snapshot(true)
+        assertEquals(listOf("early", "late"), saved.lines.map { it.speakerId })
+        assertEquals(listOf("early", "late", "silent"), saved.speakers.map { it.id })
+        assertEquals(listOf(1, 2, 3), saved.speakers.map { it.label })
+    }
+
+    @Test fun mergedOpeningKeepsBothTextsAndTheRetainedReference() {
+        val result = JSONObject("""{"speakers":[
+            {"speaker_id":"b","transcripts":[
+              {"segment_id":"2","start":4,"end":5,"text":"回应","enrollment_used":true,"final":true}]},
+            {"speaker_id":"keep","reference_audio":{"data_base64":"preferred"},"transcripts":[
+              {"segment_id":"1","start":2,"end":3,"text":"下半句","enrollment_used":true,"final":true}]},
+            {"speaker_id":"old","reference_audio":{"data_base64":"other"},"transcripts":[
+              {"segment_id":"1","start":0,"end":2,"text":"上半句","enrollment_used":true,"final":true}]}],
+            "merges":[{"gone":"old","keep":"keep"}]}""")
+        val reducer = prerecordedResult(result)
+        val saved = reducer.snapshot(true)
+        assertEquals(listOf("keep", "b"), saved.speakers.map { it.id })
+        assertEquals(listOf(1, 2), saved.speakers.map { it.label })
+        assertEquals(listOf("上半句 下半句", "回应"), saved.lines.map { it.text })
+        assertEquals("preferred", reducer.enrollments["keep"]?.audioBase64)
+    }
+
     @Test fun retainsSpeakerTimingWhenActivityRepeatsOnlyTheOpeningWords() {
         val result = JSONObject("""{"speakers":[
             {"speaker_id":"a","transcripts":[

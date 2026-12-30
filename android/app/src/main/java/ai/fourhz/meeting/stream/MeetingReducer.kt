@@ -145,7 +145,11 @@ object Coverage {
 }
 
 /** [realtime]：使用实时分离协议（StreamEndpoint.realtime）。 */
-class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Boolean = false) {
+class MeetingReducer(
+    initialReadySeconds: Double = 2.0,
+    private val realtime: Boolean = false,
+    private val numberByFirstLine: Boolean = false,
+) {
     private val pending = mutableSetOf<Pair<String, String>>()
     private val provisional = mutableMapOf<String, Line>()
     // partial 是整段累积的原文。轮次到达前先留存，避免候选人的空暂稿将其清掉。
@@ -235,11 +239,24 @@ class MeetingReducer(initialReadySeconds: Double = 2.0, private val realtime: Bo
             groups.values.forEach { out.addAll(it) }
             out += reviewLines(out, groups, mark)
         }
+        val lines = out.sortedWith(compareBy<Line> { it.start }
+            .thenBy { order[it.segment] ?: Int.MAX_VALUE }
+            .thenBy { it.speakerId?.let { id -> labels[id] } ?: Int.MAX_VALUE })
+        // 离线录音按去重、合并后的发言顺序编号，只有参考音频的人排在最后。
+        val speakers = if (numberByFirstLine) {
+            val ids = linkedSetOf<String>()
+            for (line in lines) {
+                val id = line.speakerId ?: continue
+                if (id in roster && !line.failed && line.text.isNotBlank()) ids.add(id)
+            }
+            ids.addAll(roster.keys)
+            ids.mapIndexed { index, id -> roster.getValue(id).copy(label = index + 1) }
+        } else roster.values.toList()
         return MeetingSnapshot(
             sessionId = sessionId,
             readySeconds = readySeconds,
-            speakers = roster.values.toList(),
-            lines = out.sortedWith(compareBy<Line> { it.start }.thenBy { order[it.segment] ?: Int.MAX_VALUE }.thenBy { it.speakerId?.let { id -> labels[id] } ?: Int.MAX_VALUE }),
+            speakers = speakers,
+            lines = lines,
             pendingTargets = pendingTargets,
             notices = notices.toSet(),
             done = done,
