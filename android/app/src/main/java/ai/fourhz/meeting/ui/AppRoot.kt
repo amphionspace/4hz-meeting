@@ -55,10 +55,15 @@ sealed interface Route {
 fun AppRoot(app: MeetingApp, offerReturns: Int = 0) {
     val context = LocalContext.current
     val live by MeetingController.state.collectAsStateWithLifecycle()
-    var route by remember { mutableStateOf(if (!app.settings.privacyAccepted) Route.Welcome else Route.Home as Route) }
+    fun accountRoute(): Route = when {
+        MeetingController.busy -> Route.Home
+        !app.settings.configured || app.settings.globalSession() == null -> Route.Connect(false)
+        else -> Route.Home
+    }
+    var route by remember { mutableStateOf(if (app.settings.privacyAccepted) accountRoute() else Route.Welcome) }
     LaunchedEffect(offerReturns) {
-        if (app.settings.privacyAccepted && !MeetingController.busy && app.settings.globalSession() != null &&
-            (offerReturns > 0 || !app.settings.configured) && route !is Route.Connect) {
+        if (offerReturns > 0 && app.settings.privacyAccepted && !MeetingController.busy &&
+            app.settings.globalSession() != null && route !is Route.Connect) {
             route = Route.Connect(fromSettings = false)
         }
     }
@@ -128,7 +133,7 @@ fun AppRoot(app: MeetingApp, offerReturns: Int = 0) {
     } else if (BuildConfig.DEVICES && pen.showing) {
         ai.fourhz.meeting.ui.device.PenMeetingScreen(app)
     } else when (val r = route) {
-        Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = if (app.settings.configured) Route.Home else Route.Connect(false) }
+        Route.Welcome -> WelcomeScreen { app.settings.privacyAccepted = true; route = accountRoute() }
         is Route.Connect -> {
             val parent = if (r.fromSettings) Route.Settings else Route.Home
             ConnectScreen(app.settings, canSkip = !r.fromSettings, onBack = { route = parent }, onDone = { route = parent })

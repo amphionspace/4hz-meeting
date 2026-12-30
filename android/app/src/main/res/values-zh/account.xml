@@ -22,8 +22,9 @@
     <string name="account_done">完成</string>
     <string name="account_browser_failed">无法打开网页，请检查浏览器设置。</string>
     <string name="account_probe">转写连接失败，请检查余额和网络后重试。</string>
+    <string name="account_signup_hint">用邮箱注册 4Hz 账号，开启会议转写。活动期间，符合条件的新用户可领取免费额度。</string>
     <string name="account_auto">使用邮箱登录 4Hz，开启会议转写。</string>
-    <string name="account_redeem">领取免费优惠</string>
+    <string name="account_redeem">领取免费额度</string>
     <string name="account_key_error">转写服务配置失败，请检查账号或重试。</string>
     <string name="account_refresh">刷新</string>
     <string name="account_claimed">已领取 · %1$s</string>

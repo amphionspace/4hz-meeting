@@ -22,8 +22,9 @@
     <string name="account_done">Done</string>
     <string name="account_browser_failed">Unable to open the page. Check your browser settings.</string>
     <string name="account_probe">Connection failed. Check your balance and network, then retry.</string>
+    <string name="account_signup_hint">Sign up with your email to transcribe meetings. Eligible new users can claim free credits during promotions.</string>
     <string name="account_auto">Use your 4Hz email for meeting transcripts.</string>
-    <string name="account_redeem">Claim your free offer</string>
+    <string name="account_redeem">Claim free credits</string>
     <string name="account_key_error">Could not set up transcription. Check your account or try again.</string>
     <string name="account_refresh">Refresh</string>
     <string name="account_claimed">Offer active · %1$s</string>

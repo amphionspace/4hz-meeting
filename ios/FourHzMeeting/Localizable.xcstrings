@@ -5927,18 +5927,18 @@
         }
       }
     },
-    "领取免费优惠": {
+    "领取免费额度": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claim your free offer"
+            "value": "Claim free credits"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "领取免费优惠"
+            "value": "领取免费额度"
           }
         }
       }
@@ -6039,18 +6039,18 @@
         }
       }
     },
-    "使用邮箱继续": {
+    "注册或登录": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue with email"
+            "value": "Sign up or sign in"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用邮箱继续"
+            "value": "注册或登录"
           }
         }
       }
@@ -6083,6 +6083,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "欢迎回来"
+          }
+        }
+      }
+    },
+    "用邮箱注册 4Hz 账号，开启会议转写。活动期间，符合条件的新用户可领取免费额度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign up with your email to transcribe meetings. Eligible new users can claim free credits during promotions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用邮箱注册 4Hz 账号，开启会议转写。活动期间，符合条件的新用户可领取免费额度。"
+          }
+        }
+      }
+    },
+    "登录 4Hz，查看可领取的新用户优惠。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to check for new user offers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 4Hz，查看可领取的新用户优惠。"
           }
         }
       }

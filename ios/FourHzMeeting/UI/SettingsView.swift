@@ -19,7 +19,7 @@ struct SettingsView: View {
             Section("转写服务") {
                 Button(action: openConnect) {
                     HStack {
-                        Label("连接转写服务", systemImage: "antenna.radiowaves.left.and.right")
+                        Label(settings.globalSession == nil ? "注册或登录" : "连接转写服务", systemImage: "antenna.radiowaves.left.and.right")
                         Spacer()
                         Text(verbatim: settings.globalSession?.email ?? (settings.configured ? settings.region.name : String(localized: "未配置"))).foregroundStyle(settings.configured ? Palette.ok : Palette.recordingInk)
                     }

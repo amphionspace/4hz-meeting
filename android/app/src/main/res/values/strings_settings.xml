@@ -21,7 +21,7 @@
     <string name="settings_group_transcription">Transcription</string>
     <string name="settings_transcription">Transcription service</string>
     <string name="settings_transcription_on">Live transcription during meetings</string>
-    <string name="settings_transcription_off">Enter a service key to start transcribing</string>
+    <string name="settings_transcription_off">Sign in to set up transcription automatically</string>
     <string name="settings_not_configured">Not set up</string>
     <string name="settings_group_recording">Recording</string>
     <string name="settings_recording_hotwords">Recording and hotwords</string>

@@ -3,7 +3,7 @@
     <!-- 首页、会议详情、总结 -->
     <string name="home_welcome_tagline">See who said what and replay any moment of your meeting.</string>
     <string name="home_privacy_title">Recording and privacy</string>
-    <string name="home_continue">Continue with email</string>
+    <string name="home_continue">Sign up or sign in</string>
     <string name="home_privacy_audio">Meeting audio is sent to the 4Hz transcription service under your account. The service may keep audio and transcripts</string>
     <string name="home_privacy_llm">When you generate a summary, the transcript and hotwords are sent to the AI model you choose</string>
     <string name="home_privacy_local">Meeting records are stored on this phone</string>
@@ -14,6 +14,7 @@
     <string name="home_search_cd">Search meetings</string>
     <string name="home_import">Import</string>
     <string name="home_not_connected">No transcription service connected. Connect one to transcribe meetings</string>
+    <string name="home_signup">Sign in to check for new user offers.</string>
     <string name="home_connect">Connect</string>
     <string name="home_got_it">Got it</string>
     <string name="home_retry">Retry</string>

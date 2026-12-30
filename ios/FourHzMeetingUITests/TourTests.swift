@@ -10,11 +10,11 @@ final class TourTests: XCTestCase {
         let hotwords: String, models: String, templates: String, privacy: String, recordOnly: String, newTemplate: String, cancel: String
         let end: String, endConfirm: String, back: String
     }
-    private static let zh = L(lang: "zh-Hans", cont: "使用邮箱继续", connectTitle: "创建账号", settings: "设置", search: "搜索会议文字",
+    private static let zh = L(lang: "zh-Hans", cont: "注册或登录", connectTitle: "创建账号", settings: "设置", search: "搜索会议文字",
                               start: "开始会议", demo: "产品周例会", playLine: "只播放这一句", summary: "总结", text: "文字",
                               searchIn: "在这场会里搜索", word: "周五", hotwords: "热词", models: "大模型", templates: "总结模板",
                               privacy: "录音与隐私", recordOnly: "只录音", newTemplate: "新建模板", cancel: "取消", end: "结束会议", endConfirm: "结束", back: "返回")
-    private static let en = L(lang: "en", cont: "Continue with email", connectTitle: "Create your account", settings: "Settings",
+    private static let en = L(lang: "en", cont: "Sign up or sign in", connectTitle: "Create your account", settings: "Settings",
                               search: "Search meeting text", start: "Start meeting", demo: "Weekly sync", playLine: "Play this line only",
                               summary: "Summary", text: "Text", searchIn: "Search this meeting", word: "Friday", hotwords: "Hotwords",
                               models: "AI models", templates: "Summary templates", privacy: "Recording and privacy",
@@ -38,12 +38,19 @@ final class TourTests: XCTestCase {
         if app.buttons[l.cont].waitForExistence(timeout: 5) {
             shot("welcome")
             app.buttons[l.cont].tap()
-            XCTAssertTrue(app.staticTexts[l.connectTitle].waitForExistence(timeout: 5))
-            shot("connect")
-            back()
         }
+        XCTAssertTrue(app.staticTexts[l.connectTitle].waitForExistence(timeout: 5))
+        shot("connect")
+        back()
         XCTAssertTrue(app.buttons[l.start].waitForExistence(timeout: 5))
         shot("home")
+
+        // 未完成注册时，重新启动应回到创建账号页，仍可返回查看本机录音。
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts[l.connectTitle].waitForExistence(timeout: 5))
+        back()
+        XCTAssertTrue(app.buttons[l.start].waitForExistence(timeout: 5))
 
         // 详情：单句播放、会内搜索、总结
         app.staticTexts[l.demo].firstMatch.tap()

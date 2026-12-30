@@ -16,6 +16,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Settings.self) private var settings
     @State var path: [Route] = []
+    @State private var checkedAccount = false
     @State private var importing = false
     @State private var pendingImport: PendingImport?
     @State private var ask: Ask?
@@ -26,7 +27,7 @@ struct RootView: View {
         let live = app.controller.state
         Group {
             if !settings.privacyAccepted {
-                WelcomeView { settings.privacyAccepted = true; if !settings.configured { path = [.connect] } }
+                WelcomeView { settings.privacyAccepted = true }
             } else {
                 NavigationStack(path: $path) {
                     HomeView(onStart: startMeeting, onImport: startImport, open: { path.append($0) })
@@ -44,7 +45,10 @@ struct RootView: View {
                         }
                 }
                 .onAppear {
-                    if path.isEmpty && !settings.configured && settings.globalSession != nil {
+                    // 冷启动时恢复未完成的注册或连接。主动返回首页后允许先录音。
+                    guard !checkedAccount else { return }
+                    checkedAccount = true
+                    if path.isEmpty && (!settings.configured || settings.globalSession == nil) {
                         path = [.connect]
                     }
                 }
@@ -83,7 +87,7 @@ struct RootView: View {
                              secondaryButton: .cancel(Text("取消")))
             case .needConnect:
                 return Alert(title: Text("先连接转写服务"), message: Text("登录后即可转写。也可以先录音，稍后在会议详情里转写。"),
-                             primaryButton: .default(Text("去连接")) { path.append(.connect) },
+                             primaryButton: .default(Text(settings.globalSession == nil ? "注册或登录" : "去连接")) { path.append(.connect) },
                              secondaryButton: .default(Text("只录音")) { beginMic() })
             }
         }
@@ -164,7 +168,7 @@ struct WelcomeView: View {
             Button("录音与隐私") { privacy = true }
                 .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 44)
             Button(action: onContinue) {
-                Text("使用邮箱继续").font(.headline).frame(maxWidth: .infinity, minHeight: 56)
+                Text("注册或登录").font(.headline).frame(maxWidth: .infinity, minHeight: 56)
                     .foregroundStyle(.white).background(.black, in: Capsule())
             }
         }

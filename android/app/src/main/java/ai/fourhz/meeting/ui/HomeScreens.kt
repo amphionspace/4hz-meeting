@@ -261,7 +261,11 @@ fun MeetingListScreen(app: MeetingApp, refresh: Int, modifier: Modifier, error: 
                 Text(stringResource(R.string.home_import))
             }
         }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        if (!app.settings.configured) Banner(stringResource(R.string.home_not_connected), stringResource(R.string.home_connect), onConnect, tone = Tone.BRAND)
+        if (app.settings.globalSession() == null) {
+            Banner(stringResource(R.string.home_signup), stringResource(R.string.home_continue), onConnect, tone = Tone.BRAND)
+        } else if (!app.settings.configured) {
+            Banner(stringResource(R.string.home_not_connected), stringResource(R.string.home_connect), onConnect, tone = Tone.BRAND)
+        }
         error?.let { Banner(it, stringResource(R.string.home_got_it), onDismissError, tone = Tone.ERROR) }
         opError?.let { (text, retry) -> Banner(text, stringResource(R.string.home_retry), retry, tone = Tone.ERROR) }
         update?.let { r -> Banner(stringResource(R.string.home_update, r.version), stringResource(R.string.home_view), {

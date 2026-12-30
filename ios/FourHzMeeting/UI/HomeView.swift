@@ -23,7 +23,10 @@ struct HomeView: View {
                 Banner(kind: .warning, text: String(localized: "上次会议意外中断，已保留录音（\(app.recovered) 场）"), onClose: { app.recovered = 0 })
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
-            if !settings.configured {
+            if settings.globalSession == nil {
+                Banner(kind: .info, text: String(localized: "登录 4Hz，查看可领取的新用户优惠。"), action: ("注册或登录", { open(.connect) }))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
+            } else if !settings.configured {
                 Banner(kind: .info, text: String(localized: "还没连接转写服务，开会只能录音。"), action: ("去连接", { open(.connect) }))
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }

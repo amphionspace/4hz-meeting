@@ -98,7 +98,7 @@ internal fun ColumnScope.GlobalAccount(
         Spacer(Modifier.height(12.dp))
         Text(stringResource(if (register) R.string.account_create else R.string.account_welcome), full,
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(stringResource(R.string.account_auto), full, textAlign = TextAlign.Center,
+        Text(stringResource(if (register) R.string.account_signup_hint else R.string.account_auto), full, textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(8.dp))
         val fieldShape = RoundedCornerShape(16.dp)

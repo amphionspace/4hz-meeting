@@ -21,7 +21,7 @@
     <string name="settings_group_transcription">转写</string>
     <string name="settings_transcription">转写服务</string>
     <string name="settings_transcription_on">开会时实时转写</string>
-    <string name="settings_transcription_off">填写服务密钥后才能转写</string>
+    <string name="settings_transcription_off">登录后自动连接转写服务</string>
     <string name="settings_not_configured">未配置</string>
     <string name="settings_group_recording">录音</string>
     <string name="settings_recording_hotwords">录音与热词</string>

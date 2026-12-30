@@ -66,7 +66,7 @@ struct GlobalAccountView: View {
 
     @ViewBuilder private var credentials: some View {
         Text(register ? "创建账号" : "欢迎回来").font(.title.bold())
-        Text("使用邮箱登录 4Hz，开启会议转写。")
+        Text(register ? "用邮箱注册 4Hz 账号，开启会议转写。活动期间，符合条件的新用户可领取免费额度。" : "使用邮箱登录 4Hz，开启会议转写。")
             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 18)
         TextField("邮箱", text: $email)
             .keyboardType(.emailAddress).textContentType(.emailAddress)
@@ -132,7 +132,7 @@ struct GlobalAccountView: View {
             if let setup {
                 switch setup.state {
                 case "available":
-                    Button("领取免费优惠") {
+                    Button("领取免费额度") {
                         run {
                             let url = try await GlobalPortal.claimURL(account, keyID: setup.id)
                             openURL(url) { ok in
