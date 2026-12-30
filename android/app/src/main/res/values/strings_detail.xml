@@ -135,5 +135,5 @@
         <item quantity="one">Text · %d line</item>
         <item quantity="other">Text · %d lines</item>
     </plurals>
-    <string name="welcome_title">Welcome to 4Hz Meeting</string>
+    <string name="welcome_title">Welcome to Tiro</string>
 </resources>
