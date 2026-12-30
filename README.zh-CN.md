@@ -22,6 +22,7 @@
 - [工作原理](#工作原理)
 - [快速开始](#快速开始)
 - [安卓 App](#安卓-app)
+- [iOS App](#ios-app)
 - [网页版](#网页版)
 - [配置](#配置)
 - [从源码构建](#从源码构建)
@@ -142,6 +143,33 @@ python3 -m venv .venv
 4. **自动总结**：打开后每场会议（包括导入的录音）保存后自动生成；也可以在详情页随时换模板、换模型再生成。
 
 长会议会先分段提炼再合并。失败时写明原因（Key 无效、模型名不对、超时等），可以重试。
+
+## iOS App
+
+[`ios/`](ios/) 是原生 SwiftUI 版（iPhone，iOS 17 及以上）。转写协议、声纹库和总结模板与安卓一致，会议只存在手机上。
+
+包含：录音实时转写、导入音频、会议列表和详情、会内和跨会议搜索并单句回听、给说话人起名并存入声纹库、声纹管理和注册录音、会议总结、热词。不包含 AI PEN 蓝牙录音背贴。
+
+Key 存在 iOS 钥匙串里（仅本机，不进备份）。锁屏后继续录音；导入转写时切到后台会暂停，约 5 分钟内回到 App 会接着同一场会话继续。
+
+### 构建
+
+需要 Xcode 26 或更新版本，没有第三方依赖。
+
+```bash
+cd ios
+cp Config/Signing.xcconfig.example Config/Signing.xcconfig   # 填 DEVELOPMENT_TEAM；这个文件不进 git
+open FourHzMeeting.xcodeproj
+```
+
+在模拟器上跑单测：
+
+```bash
+xcodebuild test -project FourHzMeeting.xcodeproj -scheme FourHzMeeting \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
+```
+
+版本号、构建号和默认服务地址在 `ios/Config/Base.xcconfig`（`MEETING_VERSION`、`MEETING_BUILD`、`MEETING_HOST`）。每次上传 App Store Connect 都要把 `MEETING_BUILD` 加 1。Bundle ID 是 `ai.fourhz.Openday`，派生项目请换成自己的。
 
 ## 网页版
 

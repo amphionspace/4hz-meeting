@@ -26,3 +26,10 @@ android/app/build/
 android/local.properties
 android/*.jks
 android/*.keystore
+
+# iOS
+ios/Config/Signing.xcconfig
+ios/build/
+ios/DerivedData/
+*.xcuserstate
+xcuserdata/
