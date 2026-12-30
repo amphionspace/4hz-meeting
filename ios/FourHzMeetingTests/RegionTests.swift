@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import FourHzMeeting
 
@@ -23,6 +24,37 @@ final class RegionTests: XCTestCase {
 
     private func make(global g: String? = StreamEndpoint.global, locale: String = "zh_CN") -> Settings {
         Settings(defaults: defaults, keyPrefix: prefix, cnDefault: cn, globalDefault: g, locale: Locale(identifier: locale))
+    }
+
+    func testHomeObservesLoginBeforeKeyBindingAndSignOut() throws {
+        let settings = make()
+        defer { settings.clearConnection() }
+        let account = PortalSession(email: "existing@example.invalid", token: "fixture")
+        let signedIn = expectation(description: "登录后刷新首页注册提示")
+        withObservationTracking {
+            XCTAssertNil(settings.globalSession)
+        } onChange: {
+            signedIn.fulfill()
+        }
+        try settings.saveGlobalSession(account)
+        wait(for: [signedIn], timeout: 1)
+        XCTAssertEqual(settings.globalSession, account)
+        XCTAssertFalse(settings.configured)
+
+        XCTAssertTrue(settings.saveConnection(region: .global, url: global, key: "app-key", managed: true))
+        let restored = make()
+        XCTAssertEqual(restored.globalSession, account)
+        XCTAssertEqual(restored.apiKey, "app-key")
+        let signedOut = expectation(description: "退出后恢复注册入口")
+        withObservationTracking {
+            XCTAssertEqual(restored.globalSession, account)
+        } onChange: {
+            signedOut.fulfill()
+        }
+        try restored.signOutGlobal()
+        wait(for: [signedOut], timeout: 1)
+        XCTAssertNil(restored.globalSession)
+        XCTAssertFalse(restored.configured)
     }
 
     func testPortalSessionSwitchClearsOnlyManagedGlobalKey() throws {

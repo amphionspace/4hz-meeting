@@ -52,6 +52,8 @@ enum Keychain {
         let current = globalDefault == nil ? (r == .global ? Region.cn : r) : Region.global
         region = current
         customUrl = defaults.string(forKey: "custom_url") ?? ""
+        let savedSession = Keychain.read(keyPrefix + "global_session")
+        globalSession = try? JSONDecoder().decode(PortalSession.self, from: Data(savedSession.utf8))
         keys = Dictionary(uniqueKeysWithValues: Region.allCases.map { ($0, Keychain.read(keyPrefix + "api_key_" + $0.rawValue)) })
         voiceSelection = (defaults.dictionary(forKey: "voice_selection_" + current.rawValue) as? [String: String]) ?? [:]
         nameRegisters = defaults.bool(forKey: "name_registers")
@@ -98,9 +100,8 @@ enum Keychain {
     var streamUrl: String { urlOf(region) }
     var apiKey: String { keyOf(region) }
     var globalManaged: Bool { defaults.bool(forKey: "global_managed") }
-    var globalSession: PortalSession? {
-        try? JSONDecoder().decode(PortalSession.self, from: Data(Keychain.read(keyPrefix + "global_session").utf8))
-    }
+    // 首页在未登录时只读取会话。钥匙串写入成功后要同步通知所有观察者。
+    private(set) var globalSession: PortalSession?
 
     func saveGlobalSession(_ session: PortalSession) throws {
         let data = try JSONEncoder().encode(session)
@@ -113,10 +114,11 @@ enum Keychain {
             }
         }
         guard Keychain.write(keyPrefix + "global_session", String(decoding: data, as: UTF8.self)) else { throw PortalFailure.save }
+        globalSession = session
     }
 
     func signOutGlobal() throws {
-        if globalManaged {
+        if globalManaged || globalSession != nil {
             guard Keychain.write(keyPrefix + "api_key_global", "") else { throw PortalFailure.save }
             keys[.global] = ""
             defaults.removeObject(forKey: "voice_selection_global")
@@ -125,6 +127,7 @@ enum Keychain {
         }
         Keychain.write(keyPrefix + "global_pending", "")
         guard Keychain.write(keyPrefix + "global_session", "") else { throw PortalFailure.save }
+        globalSession = nil
     }
     var configured: Bool { configured(region) }
     var supportsVoices: Bool { StreamEndpoint.voiceRoot(streamUrl) != nil }
@@ -138,7 +141,10 @@ enum Keychain {
         if r == .global {
             defaults.set(managed, forKey: "global_managed")
             Keychain.write(keyPrefix + "global_pending", "")
-            if !managed { Keychain.write(keyPrefix + "global_session", "") }
+            if !managed {
+                Keychain.write(keyPrefix + "global_session", "")
+                globalSession = nil
+            }
         }
         if r == .custom { customUrl = u; defaults.set(u, forKey: "custom_url") }
         if changed { defaults.removeObject(forKey: "voice_selection_" + r.rawValue) }
@@ -231,6 +237,7 @@ enum Keychain {
     func reset() {
         for k in defaults.dictionaryRepresentation().keys { defaults.removeObject(forKey: k) }
         Keychain.deleteAll()
+        globalSession = nil
         keys = [:]; customUrl = ""; region = .global
         voiceSelection = [:]; models = []; customTemplates = []; hotwords = []
         summaryAuto = false; storedModelId = nil; nameRegisters = false

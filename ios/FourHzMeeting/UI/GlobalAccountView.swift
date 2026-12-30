@@ -48,6 +48,7 @@ struct GlobalAccountView: View {
             }
         }
         .disabled(working)
+        .navigationBarBackButtonHidden(working && session != nil && !connected)
         .onAppear {
             guard !initialized else { return }
             initialized = true

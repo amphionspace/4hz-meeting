@@ -154,8 +154,9 @@ fun PrivacyText() {
 @Composable
 fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
-    BackHandler(onBack = onBack)
     val signedIn = settings.globalSession() != null
+    val binding = testing && signedIn && !settings.configured
+    BackHandler { if (!binding) onBack() }
     val colors = if (signedIn) MaterialTheme.colorScheme else androidx.compose.material3.lightColorScheme(
         primary = Palette.brandLight, surfaceTint = Palette.brandLight, surface = Color.White, onSurface = Color.Black,
         onSurfaceVariant = Color(0xff646469), surfaceVariant = Color(0xfff5f5f6),
@@ -163,7 +164,7 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
     MaterialTheme(colorScheme = colors) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column {
-                TopAppBar(title = { if (signedIn) Text(stringResource(R.string.connect_title)) }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } })
+                TopAppBar(title = { if (signedIn) Text(stringResource(R.string.connect_title)) }, navigationIcon = { IconButton(onBack, enabled = !binding) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } })
                 Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp)
                     .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     GlobalAccount(settings, MeetingController.busy, testing, { testing = it }, onDone)
