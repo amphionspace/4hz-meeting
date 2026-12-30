@@ -421,8 +421,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(MEETING_BUILD)";
 				ENABLE_PREVIEWS = YES;
+				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleName = Tiro;
 				INFOPLIST_KEY_CFBundleDisplayName = "4Hz 会议";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
@@ -436,11 +438,12 @@
 				);
 				MARKETING_VERSION = "$(MEETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = ai.fourhz.Openday;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = Tiro;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_MODULE_NAME = FourHzMeeting;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -455,8 +458,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(MEETING_BUILD)";
 				ENABLE_PREVIEWS = YES;
+				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleName = Tiro;
 				INFOPLIST_KEY_CFBundleDisplayName = "4Hz 会议";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
@@ -470,11 +475,12 @@
 				);
 				MARKETING_VERSION = "$(MEETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = ai.fourhz.Openday;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = Tiro;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_MODULE_NAME = FourHzMeeting;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -494,7 +500,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FourHzMeeting.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FourHzMeeting";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tiro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tiro";
 			};
 			name = Debug;
 		};
@@ -512,7 +518,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FourHzMeeting.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FourHzMeeting";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tiro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tiro";
 			};
 			name = Release;
 		};

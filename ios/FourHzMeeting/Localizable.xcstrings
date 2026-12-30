@@ -5767,18 +5767,18 @@
         }
       }
     },
-    "暂时无法连接 FourHz，请稍后重试。": {
+    "暂时无法连接 4Hz，请稍后重试。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not reach FourHz. Try again later."
+            "value": "Could not reach 4Hz. Try again later."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法连接 FourHz，请稍后重试。"
+            "value": "暂时无法连接 4Hz，请稍后重试。"
           }
         }
       }
@@ -6359,18 +6359,18 @@
         }
       }
     },
-    "该账号还用于其他 FourHz 服务，请到 FourHz 网站处理或联系客服。": {
+    "该账号还用于其他 4Hz 服务，请到 4Hz 网站处理或联系客服。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This account is also used for other FourHz services. Delete it from the FourHz website or contact support."
+            "value": "This account is also used for other 4Hz services. Delete it from the 4Hz website or contact support."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该账号还用于其他 FourHz 服务，请到 FourHz 网站处理或联系客服。"
+            "value": "该账号还用于其他 4Hz 服务，请到 4Hz 网站处理或联系客服。"
           }
         }
       }

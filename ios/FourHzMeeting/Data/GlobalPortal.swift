@@ -18,9 +18,9 @@ enum PortalFailure: Error {
         case .key: String(localized: "转写服务配置失败，请检查账号或重试。")
         case .save: String(localized: "无法在本机安全保存账号，请重试。")
         case .probe: String(localized: "转写连接失败，请检查余额和网络后重试。")
-        case .network: String(localized: "暂时无法连接 FourHz，请稍后重试。")
+        case .network: String(localized: "暂时无法连接 4Hz，请稍后重试。")
         case .password: String(localized: "密码不正确。")
-        case .linked: String(localized: "该账号还用于其他 FourHz 服务，请到 FourHz 网站处理或联系客服。")
+        case .linked: String(localized: "该账号还用于其他 4Hz 服务，请到 4Hz 网站处理或联系客服。")
         case .proof: String(localized: "无法验证当前应用，请从 App Store 安装后重试。")
         }
     }
