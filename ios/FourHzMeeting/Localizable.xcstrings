@@ -2559,22 +2559,6 @@
         }
       }
     },
-    "开源代码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Source code"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开源代码"
-          }
-        }
-      }
-    },
     "当前服务不支持声纹库": {
       "localizations": {
         "en": {

@@ -1,6 +1,6 @@
 // 版本号与 Android 保持一致；每次上传 TestFlight 把 MEETING_BUILD 加 1。
 MEETING_VERSION = 0.7.0
-MEETING_BUILD = 9
+MEETING_BUILD = 10
 
 #include "../../Theme.xcconfig"
 

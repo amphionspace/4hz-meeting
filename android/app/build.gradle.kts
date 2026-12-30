@@ -56,7 +56,7 @@ android {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
+        versionCode = 33
         versionName = "0.7.0"
         if (environment == "test") applicationIdSuffix = ".cntest"
         buildConfigField("String", "MEETING_DOMAIN", "\"$domain\"")

@@ -102,8 +102,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-const val SOURCE_URL = "https://github.com/amphionspace/4hz-meeting"
-
 @Composable
 fun WelcomeScreen(onContinue: () -> Unit) {
     var privacy by remember { mutableStateOf(false) }

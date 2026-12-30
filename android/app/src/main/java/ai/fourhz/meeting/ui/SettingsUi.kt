@@ -297,7 +297,7 @@ private fun PrivacyPage(app: MeetingApp, onCleared: () -> Unit) {
 fun versionInfo() = tr(R.string.settings_version_info, tr(R.string.app_name), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.GIT_SHA, BuildConfig.BUILD_TIME) +
     " · Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}"
 
-/** 设置 → 关于：版本标识、更新记录、源码、许可证。 */
+/** 设置 → 关于：版本标识、更新记录、许可证。 */
 @Composable
 private fun AboutPage(onChangelog: () -> Unit) {
     val context = LocalContext.current
@@ -340,7 +340,6 @@ private fun AboutPage(onChangelog: () -> Unit) {
             if (newer != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.pageUrl))) else check()
         }; RowDivider()
         SettingRow(null, stringResource(R.string.settings_page_changelog), stringResource(R.string.settings_changelog_hint), onClick = onChangelog); RowDivider()
-        SettingRow(null, stringResource(R.string.settings_source), SOURCE_URL.removePrefix("https://")) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL))) }; RowDivider()
         InfoRow(stringResource(R.string.settings_license), "Apache-2.0")
     }
 }

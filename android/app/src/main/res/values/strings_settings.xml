@@ -37,7 +37,7 @@
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_privacy_hint">Where data goes, clear data on this phone</string>
-    <string name="settings_about_hint">Version, what\'s new, source code</string>
+    <string name="settings_about_hint">Version, what\'s new, license</string>
     <string name="settings_input_device">Input device</string>
     <string name="settings_input_device_hint">Voice recorders, lavalier mics and other USB-C mics can be selected once connected</string>
     <string name="settings_keep_screen_on">Keep screen on while recording</string>
@@ -67,9 +67,8 @@
     <string name="settings_update_hint">See if a new release is available</string>
     <string name="settings_update_new_version">New: %1$s</string>
     <string name="settings_changelog_hint">Changes in each version</string>
-    <string name="settings_source">Source code</string>
     <string name="settings_license">License</string>
-    <string name="settings_changelog_missing">This build doesn\'t include release notes. See CHANGELOG.md in the source repository.</string>
+    <string name="settings_changelog_missing">This build doesn\'t include release notes.</string>
     <string name="llm_models_hint">Meeting summaries use the AI models listed here. For an official provider, just enter the key; for a relay or self-hosted service, enter its API address. Keys are stored encrypted on this phone.</string>
     <string name="llm_models_empty">No AI models yet</string>
     <string name="llm_models_empty_hint">Add one to generate meeting summaries</string>

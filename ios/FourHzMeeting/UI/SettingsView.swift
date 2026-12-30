@@ -62,7 +62,6 @@ struct SettingsView: View {
             } header: { Text("隐私与数据") }
             Section("关于") {
                 HStack { Text("版本"); Spacer(); Text(version).foregroundStyle(Palette.muted) }
-                Link(destination: URL(string: "https://github.com/amphionspace/4hz-meeting")!) { Label("开源代码", systemImage: "chevron.left.forwardslash.chevron.right") }
             }
         }
         .navigationTitle("设置")
