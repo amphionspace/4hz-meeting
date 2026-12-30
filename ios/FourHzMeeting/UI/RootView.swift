@@ -78,7 +78,7 @@ struct RootView: View {
         .alert(item: $ask) { a in
             switch a {
             case .micDenied:
-                return Alert(title: Text("需要麦克风权限"), message: Text("开会录音要用麦克风。请在系统设置里允许「4Hz 会议」使用麦克风后再试。"),
+                return Alert(title: Text("需要麦克风权限"), message: Text("开会录音要用麦克风。请在系统设置里允许「Tiro」使用麦克风后再试。"),
                              primaryButton: .default(Text("去系统设置")) { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) },
                              secondaryButton: .cancel(Text("取消")))
             case .needConnect:
@@ -150,7 +150,7 @@ struct WelcomeView: View {
                     VStack(spacing: 0) {
                         Image("WelcomeLogo").renderingMode(.original).resizable().frame(width: 160, height: 54)
                             .accessibilityHidden(true)
-                        Text("欢迎使用 4Hz 会议").font(.system(size: 26, weight: .semibold))
+                        Text("欢迎使用 Tiro").font(.system(size: 26, weight: .semibold))
                             .padding(.top, 44)
                         Text("按人记录发言，随时查找和回听原话。")
                             .font(.subheadline).foregroundStyle(.secondary).lineSpacing(3)

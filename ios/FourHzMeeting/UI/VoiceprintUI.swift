@@ -307,9 +307,9 @@ struct RegisterVoiceSheet: View {
         error = nil; notice = nil; seconds = 0; level = 0; paused = false
         switch AVAudioApplication.shared.recordPermission {
         case .granted: break
-        case .denied: error = String(localized: "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风"); return
+        case .denied: error = String(localized: "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风"); return
         default:
-            AVAudioApplication.requestRecordPermission { ok in DispatchQueue.main.async { if ok { begin() } else { error = String(localized: "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风") } } }
+            AVAudioApplication.requestRecordPermission { ok in DispatchQueue.main.async { if ok { begin() } else { error = String(localized: "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风") } } }
             return
         }
         let c = VoiceSample.Control()

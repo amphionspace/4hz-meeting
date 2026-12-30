@@ -2415,18 +2415,18 @@
         }
       }
     },
-    "开会录音要用麦克风。请在系统设置里允许「4Hz 会议」使用麦克风后再试。": {
+    "开会录音要用麦克风。请在系统设置里允许「Tiro」使用麦克风后再试。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recording a meeting needs the microphone. Allow “4Hz Meeting” to use the microphone in Settings, then try again."
+            "value": "Recording a meeting needs the microphone. Allow “Tiro” to use the microphone in Settings, then try again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开会录音要用麦克风。请在系统设置里允许「4Hz 会议」使用麦克风后再试。"
+            "value": "开会录音要用麦克风。请在系统设置里允许「Tiro」使用麦克风后再试。"
           }
         }
       }
@@ -3819,34 +3819,34 @@
         }
       }
     },
-    "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风": {
+    "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No microphone access. Allow “4Hz Meeting” to use the microphone in Settings"
+            "value": "No microphone access. Allow “Tiro” to use the microphone in Settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风"
+            "value": "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风"
           }
         }
       }
     },
-    "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风后再试": {
+    "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风后再试": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No microphone access. Allow “4Hz Meeting” to use the microphone in Settings, then try again"
+            "value": "No microphone access. Allow “Tiro” to use the microphone in Settings, then try again"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风后再试"
+            "value": "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风后再试"
           }
         }
       }
@@ -6023,18 +6023,18 @@
         }
       }
     },
-    "欢迎使用 4Hz 会议": {
+    "欢迎使用 Tiro": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to 4Hz Meeting"
+            "value": "Welcome to Tiro"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "欢迎使用 4Hz 会议"
+            "value": "欢迎使用 Tiro"
           }
         }
       }

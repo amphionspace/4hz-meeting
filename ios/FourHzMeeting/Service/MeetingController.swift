@@ -124,7 +124,7 @@ struct LiveState {
     private func failed(_ error: Error, imported: Bool) {
         let message: String
         switch error as? AudioFailure {
-        case .micDenied: message = String(localized: "没有麦克风权限。请在系统设置里允许「4Hz 会议」使用麦克风后再试")
+        case .micDenied: message = String(localized: "没有麦克风权限。请在系统设置里允许「Tiro」使用麦克风后再试")
         case .micUnavailable: message = String(localized: "麦克风正被其他应用使用，关掉它再试一次")
         case .tooLong: message = String(localized: "录音超过 4 小时，请先剪短再导入")
         case .tooShort: message = String(localized: "录音太短（不到 1 秒），换一个文件试试")
