@@ -1,5 +1,6 @@
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -16,6 +17,15 @@ val domain = when (environment) {
 }
 val globalStreamUrl = "wss://solution.$domain/v1/multi-speaker-separation/realtime"
 val devices = false
+
+// 与 iOS 共用默认主题色，命令行属性只覆盖本次构建。
+val themeFile = rootProject.layout.projectDirectory.file("../Theme.xcconfig")
+val brandRgb = providers.gradleProperty("TIRO_BRAND_RGB").orElse(
+    providers.fileContents(themeFile).asText.map { text ->
+        Properties().apply { load(text.reader()) }.getProperty("TIRO_BRAND_RGB").orEmpty()
+    }
+).get().trim()
+require(brandRgb.matches(Regex("[0-9a-fA-F]{6}"))) { "TIRO_BRAND_RGB 应为六位 RGB" }
 
 // 版本标识：代码提交号（-Pmeeting.GIT_SHA 优先，否则读 git，取不到写 dev）和构建时间，显示在「设置 → 关于」，反馈问题时附上
 val gitSha = (findProperty("meeting.GIT_SHA") as String?) ?: runCatching {
@@ -46,18 +56,20 @@ android {
         applicationId = "ai.fourhz.meeting"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
+        versionCode = 30
         versionName = "0.7.0"
         if (environment == "test") applicationIdSuffix = ".cntest"
         buildConfigField("String", "MEETING_DOMAIN", "\"$domain\"")
         buildConfigField("String", "GLOBAL_STREAM_URL", "\"$globalStreamUrl\"")
+        buildConfigField("int", "BRAND_COLOR", "0xFF$brandRgb")
+        resValue("color", "tiro_brand", "#$brandRgb")
         buildConfigField("boolean", "DEVICES", "$devices")
         // Play Integrity 所用的 Google Cloud 项目编号；没提供时不附带来源证明，注册的账号不能领取应用专属优惠
         buildConfigField("long", "PLAY_PROJECT", "${(findProperty("meeting.PLAY_PROJECT") as String?)?.toLong() ?: 0L}L")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures { compose = true; buildConfig = true; resValues = true }
     sourceSets["main"].assets.srcDir(appAssetsDir)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

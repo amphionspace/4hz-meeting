@@ -1,5 +1,6 @@
 <resources>
     <style name="Theme.Meeting" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/tiro_brand</item>
         <item name="android:windowBackground">@android:color/white</item>
     </style>
 </resources>

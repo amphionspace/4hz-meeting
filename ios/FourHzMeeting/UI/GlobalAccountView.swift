@@ -44,7 +44,7 @@ struct GlobalAccountView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .navigationBarTitleDisplayMode(.inline)
                 .background(Color.white.ignoresSafeArea())
-                .tint(.black)
+                .tint(Palette.brandLight)
                 .environment(\.colorScheme, .light)
             }
         }
@@ -111,7 +111,7 @@ struct GlobalAccountView: View {
             }
         } label: {
             Text(register ? "注册" : "登录").font(.headline).frame(maxWidth: .infinity, minHeight: 56)
-                .foregroundStyle(.white).background(validForm ? Color.black : Color.gray, in: Capsule())
+                .foregroundStyle(.white).background(validForm ? Palette.brandLight : Color.gray, in: Capsule())
         }
         .disabled(!validForm)
         Button(register ? "已有账号？登录" : "还没有账号？注册") {

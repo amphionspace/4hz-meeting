@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** 页面：欢迎 → 连接服务 → 会议列表；设置、会议详情从列表进入，会议中盖在最上面。 */
@@ -71,8 +72,17 @@ fun AppRoot(app: MeetingApp, offerReturns: Int = 0) {
     var refresh by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf<Ask?>(null) }
 
-    // 录音时屏幕常亮（设置里可关）
+    // 欢迎页和未登录表单固定白底，其余界面跟随系统深浅色。
     val activity = context as Activity
+    val lightBars = !Palette.dark || (live.phase == Phase.IDLE &&
+        (route == Route.Welcome || (route is Route.Connect && app.settings.globalSession() == null)))
+    LaunchedEffect(activity, lightBars) {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.isAppearanceLightStatusBars = lightBars
+        bars.isAppearanceLightNavigationBars = lightBars
+    }
+
+    // 录音时屏幕常亮（设置里可关）
     DisposableEffect(live.phase) {
         if (live.phase != Phase.IDLE && app.settings.keepScreenOn) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

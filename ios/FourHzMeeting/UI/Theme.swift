@@ -5,8 +5,23 @@ enum Palette {
     private static func pick(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
-    static let brand = pick(0x315AA6, 0x8FB0EC)
-    static let brandSoft = pick(0xE6EDFA, 0x22324D)
+    // 与 Android 同步：深色模式在主色中混入 55% 白色。
+    private static let accent: UIColor = {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "TiroBrandRGB") as? String,
+              value.count == 6, let rgb = UInt32(value, radix: 16) else {
+            assertionFailure("TIRO_BRAND_RGB 应为六位 RGB")
+            return .systemBlue
+        }
+        return UIColor(hex: rgb)
+    }()
+    static let brandLight = Color(accent)
+    static let brand = Color(UIColor { traits in
+        guard traits.userInterfaceStyle == .dark else { return accent }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        accent.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        return UIColor(red: 0.55 + red * 0.45, green: 0.55 + green * 0.45, blue: 0.55 + blue * 0.45, alpha: 1)
+    })
+    static let brandSoft = brand.opacity(0.10)
     static let ink = pick(0x24344E, 0xE6EDFB)
     static let muted = pick(0x566781, 0xB3C0D4)
     static let faint = pick(0x8A97AB, 0x7D8AA0)

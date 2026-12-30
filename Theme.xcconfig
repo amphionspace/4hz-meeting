@@ -1,0 +1,4 @@
+// Tiro 双端主色使用六位 RGB，选择适合白色按钮文字的深色。
+// 临时覆盖：xcodebuild ... TIRO_BRAND_RGB=006B57
+//          ./gradlew ... -PTIRO_BRAND_RGB=006B57
+TIRO_BRAND_RGB = 1754CC

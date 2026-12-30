@@ -169,7 +169,7 @@ struct WelcomeView: View {
                 .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 44)
             Button(action: onContinue) {
                 Text("注册或登录").font(.headline).frame(maxWidth: .infinity, minHeight: 56)
-                    .foregroundStyle(.white).background(.black, in: Capsule())
+                    .foregroundStyle(.white).background(Palette.brandLight, in: Capsule())
             }
         }
         .frame(maxWidth: 440)

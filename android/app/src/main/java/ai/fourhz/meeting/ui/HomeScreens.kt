@@ -78,6 +78,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -129,7 +130,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Button(onContinue, Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(min = 56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White)) {
+            colors = ButtonDefaults.buttonColors(containerColor = Palette.brandLight, contentColor = Color.White)) {
             Text(stringResource(R.string.home_continue), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -156,18 +157,20 @@ fun ConnectScreen(settings: Settings, canSkip: Boolean, onBack: () -> Unit, onDo
     BackHandler(onBack = onBack)
     val signedIn = settings.globalSession() != null
     val colors = if (signedIn) MaterialTheme.colorScheme else androidx.compose.material3.lightColorScheme(
-        primary = Color.Black, surface = Color.White, onSurface = Color.Black,
+        primary = Palette.brandLight, surfaceTint = Palette.brandLight, surface = Color.White, onSurface = Color.Black,
         onSurfaceVariant = Color(0xff646469), surfaceVariant = Color(0xfff5f5f6),
     )
     MaterialTheme(colorScheme = colors) {
-        Column(Modifier.fillMaxSize().background(colors.surface)) {
-            TopAppBar(title = { if (signedIn) Text(stringResource(R.string.connect_title)) }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } })
-            Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                GlobalAccount(settings, MeetingController.busy, testing, { testing = it }, onDone)
-                if (canSkip && !settings.configured) {
-                    TextButton(onDone, Modifier.align(Alignment.CenterHorizontally), enabled = !testing) {
-                        Text(stringResource(R.string.action_skip))
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column {
+                TopAppBar(title = { if (signedIn) Text(stringResource(R.string.connect_title)) }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back)) } })
+                Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp)
+                    .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    GlobalAccount(settings, MeetingController.busy, testing, { testing = it }, onDone)
+                    if (canSkip && !settings.configured) {
+                        TextButton(onDone, Modifier.align(Alignment.CenterHorizontally), enabled = !testing) {
+                            Text(stringResource(R.string.action_skip))
+                        }
                     }
                 }
             }

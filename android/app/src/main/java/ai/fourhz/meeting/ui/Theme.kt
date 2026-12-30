@@ -1,5 +1,6 @@
 package ai.fourhz.meeting.ui
 
+import ai.fourhz.meeting.BuildConfig
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 
 /**
@@ -22,9 +24,11 @@ object Palette {
     private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
 
     /** accent：主按钮、选中、链接、开关开启。 */
-    val brand get() = pick(0xFF315AA6, 0xFF8FB0EC)
+    val brandLight = Color(BuildConfig.BRAND_COLOR)
+    private val brandDark = Color.White.copy(alpha = 0.55f).compositeOver(brandLight)
+    val brand get() = if (dark) brandDark else brandLight
     /** accent-soft：次按钮底、图标底、选中行、信息提示条。 */
-    val brandSoft get() = pick(0xFFE6EDFA, 0xFF22324D)
+    val brandSoft get() = brand.copy(alpha = 0.10f).compositeOver(paper)
     val ink get() = pick(0xFF24344E, 0xFFE6EDFB)
     val muted get() = pick(0xFF566781, 0xFFB3C0D4)
     /** faint：占位、禁用文字。 */
@@ -63,9 +67,9 @@ fun MeetingTheme(content: @Composable () -> Unit) {
     // 先同步切换 Palette，再取色，保证这一帧取到的就是对应主题的值
     if (Palette.dark != dark) Palette.dark = dark
     val colors = if (dark) darkColorScheme(
-        primary = Palette.brand, onPrimary = Color(0xFF0E1E3A),
-        primaryContainer = Palette.brandSoft, onPrimaryContainer = Color(0xFFD6E2FA),
-        secondaryContainer = Palette.brandSoft, onSecondaryContainer = Color(0xFFD6E2FA),
+        primary = Palette.brand, surfaceTint = Palette.brand, onPrimary = Color(0xFF0E1E3A),
+        primaryContainer = Palette.brandSoft, onPrimaryContainer = Palette.brand,
+        secondaryContainer = Palette.brandSoft, onSecondaryContainer = Palette.brand,
         onSurface = Palette.ink, onBackground = Palette.ink, onSurfaceVariant = Palette.muted,
         outline = Palette.faint, outlineVariant = Palette.border,
         error = Palette.danger, onError = Color(0xFF3D1F22), errorContainer = Palette.dangerSoft, onErrorContainer = Palette.danger,
@@ -74,9 +78,9 @@ fun MeetingTheme(content: @Composable () -> Unit) {
         surfaceContainerHigh = Color(0xFF233049), surfaceContainerHighest = Color(0xFF2A3852),
     )
     else lightColorScheme(
-        primary = Palette.brand, onPrimary = Color.White,
-        primaryContainer = Palette.brandSoft, onPrimaryContainer = Color(0xFF1C3D78),
-        secondaryContainer = Palette.brandSoft, onSecondaryContainer = Color(0xFF1C3D78),
+        primary = Palette.brand, surfaceTint = Palette.brand, onPrimary = Color.White,
+        primaryContainer = Palette.brandSoft, onPrimaryContainer = Palette.brand,
+        secondaryContainer = Palette.brandSoft, onSecondaryContainer = Palette.brand,
         onSurface = Palette.ink, onBackground = Palette.ink, onSurfaceVariant = Palette.muted,
         outline = Color(0xFFB8C3D3), outlineVariant = Palette.border,
         error = Palette.danger, errorContainer = Palette.dangerSoft, onErrorContainer = Palette.danger,
