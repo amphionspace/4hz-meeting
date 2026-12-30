@@ -144,22 +144,61 @@ internal class PrerecordedClient(
 internal fun prerecordedResult(result: JSONObject): MeetingReducer {
     val reducer = MeetingReducer(realtime = true)
     val speakers = result.getJSONArray("speakers")
+    val mergedInto = mutableMapOf<String, String>()
+    val merges = result.optJSONArray("merges") ?: JSONArray()
+    for (i in 0 until merges.length()) {
+        val merge = merges.getJSONObject(i)
+        val keep = merge.getString("keep")
+        val gone = merge.optJSONArray("gone") ?: JSONArray().put(merge.getString("gone"))
+        for (j in 0 until gone.length()) mergedInto[gone.getString(j)] = keep
+    }
+    fun canonical(id: String): String {
+        var current = id
+        val seen = mutableSetOf<String>()
+        while (current in mergedInto && seen.add(current)) current = mergedInto.getValue(current)
+        return current
+    }
+
+    data class SpeakerData(
+        val id: String,
+        val firstStart: Double?,
+        val inputOrder: Int,
+        var speech: Double,
+        var ready: Boolean,
+        var audio: String?,
+    )
+
+    val speakerData = linkedMapOf<String, SpeakerData>()
     val roster = JSONArray()
     val transcriptsByStart = mutableMapOf<Double, MutableList<JSONObject>>()
     for (index in 0 until speakers.length()) {
         val speaker = speakers.getJSONObject(index)
-        val id = speaker.getString("speaker_id")
-        require(id.isNotBlank())
-        val item = JSONObject().put("id", id).put("speech", speaker.optDouble("speech_seconds", 0.0))
+        val originalId = speaker.getString("speaker_id")
+        require(originalId.isNotBlank())
+        val id = canonical(originalId)
         val audio = speaker.optJSONObject("reference_audio")?.optString("data_base64")
-        if (speaker.optBoolean("ready")) item.put("enroll", JSONObject())
+        val transcripts = speaker.getJSONArray("transcripts")
+        val firstStart = (0 until transcripts.length()).asSequence()
+            .map { transcripts.getJSONObject(it) }
+            .filter { it.getString("text").isNotBlank() }
+            .map { it.getDouble("start") }
+            .minOrNull()
+        val previous = speakerData[id]
+        speakerData[id] = if (previous == null) {
+            SpeakerData(id, firstStart, index, speaker.optDouble("speech_seconds", 0.0), speaker.optBoolean("ready"), audio)
+        } else {
+            previous.copy(
+                firstStart = listOfNotNull(previous.firstStart, firstStart).minOrNull(),
+                speech = maxOf(previous.speech, speaker.optDouble("speech_seconds", 0.0)),
+                ready = previous.ready || speaker.optBoolean("ready"),
+                audio = previous.audio ?: audio,
+            )
+        }
         if (!audio.isNullOrBlank()) {
             reducer.receive(JSONObject().put("type", "enrollment").put("speaker_id", id)
                 .put("wav_b64", audio).put("version", speaker.optString("version"))
                 .put("speech", speaker.optDouble("speech_seconds", 0.0)))
         }
-        roster.put(item)
-        val transcripts = speaker.getJSONArray("transcripts")
         for (i in 0 until transcripts.length()) {
             val line = transcripts.getJSONObject(i)
             if (line.getString("text").isBlank()) continue
@@ -170,19 +209,18 @@ internal fun prerecordedResult(result: JSONObject): MeetingReducer {
             transcriptsByStart.getOrPut(line.getDouble("start")) { mutableListOf() }.add(event)
         }
     }
+    speakerData.values.sortedWith(compareBy<SpeakerData> { it.firstStart ?: Double.POSITIVE_INFINITY }.thenBy { it.inputOrder })
+        .forEach { data ->
+            val item = JSONObject().put("id", data.id).put("speech", data.speech)
+            if (data.ready) item.put("enroll", JSONObject())
+            roster.put(item)
+        }
     for (group in transcriptsByStart.values) {
         for (event in group) {
             if (!isActivityDuplicate(event, group)) reducer.receive(event)
         }
     }
     reducer.receive(JSONObject().put("type", "speakers").put("speakers", roster))
-    val merges = result.optJSONArray("merges") ?: JSONArray()
-    for (i in 0 until merges.length()) {
-        val merge = merges.getJSONObject(i)
-        val gone = merge.get("gone")
-        reducer.receive(JSONObject().put("type", "merge").put("keep", merge.getString("keep"))
-            .put("gone", if (gone is JSONArray) gone else JSONArray().put(gone)))
-    }
     reducer.receive(JSONObject().put("type", "done"))
     return reducer
 }

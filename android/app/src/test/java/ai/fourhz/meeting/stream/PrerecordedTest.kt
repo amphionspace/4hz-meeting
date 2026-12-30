@@ -81,6 +81,18 @@ class PrerecordedTest {
         assertEquals("sample", reducer.enrollments["a"]?.audioBase64)
     }
 
+    @Test fun labelsSpeakersByFirstOpeningTimeInsteadOfServiceArrayOrder() {
+        val result = JSONObject("""{"speakers":[
+            {"speaker_id":"late","transcripts":[
+              {"segment_id":"2","start":12,"end":15,"text":"后说话","enrollment_used":true,"final":true}]},
+            {"speaker_id":"early","transcripts":[
+              {"segment_id":"1","start":2,"end":5,"text":"先说话","enrollment_used":true,"final":true}]}
+        ]}""")
+        val speakers = prerecordedResult(result).snapshot(true).speakers
+        assertEquals(listOf("early", "late"), speakers.map { it.id })
+        assertEquals(listOf(1, 2), speakers.map { it.label })
+    }
+
     @Test fun retainsSpeakerTimingWhenActivityRepeatsOnlyTheOpeningWords() {
         val result = JSONObject("""{"speakers":[
             {"speaker_id":"a","transcripts":[
